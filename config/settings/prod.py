@@ -1,3 +1,5 @@
+import os
+
 from .base import *
 from decouple import config
 from urllib.parse import urlparse
