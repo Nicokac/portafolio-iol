@@ -106,7 +106,7 @@ def test_build_portafolio_enriquecido_clasifica_caucion_como_liquidez():
 
 
 def test_build_portafolio_enriquecido_clasifica_fci_cash_management():
-    portafolio = [_make_activo('ADBAICA', 30000, tipo='FondoComundeInversion')]
+    portafolio = [_make_activo('PRPEDOB', 30000, tipo='FondoComundeInversion')]
     result = build_portafolio_enriquecido(portafolio, {})
     assert len(result['fci_cash_management']) == 1
     assert result['inversion'] == []

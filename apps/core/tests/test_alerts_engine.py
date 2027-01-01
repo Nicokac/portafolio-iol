@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from apps.core.services.alerts_engine import (
     AlertsEngine,
@@ -68,6 +70,15 @@ class TestAlertRules:
         rule = SectorExposureAlert(threshold=30.0)
         alert = rule.check({'concentracion_sector': {'Tecnología': 20.0}})
         assert not alert
+
+    def test_loss_alert_lists_positions_below_threshold_worst_first(self):
+        posiciones = [
+            {'activo': SimpleNamespace(simbolo=simbolo, ganancia_porcentaje=pct)}
+            for simbolo, pct in (('A', -21), ('B', -35.5), ('C', -20), ('D', 10))
+        ]
+        alert = LossAlert().check({'posiciones': posiciones})
+        assert alert['mensaje'] == 'Pérdida mayor a 20% en: B (-35.5%), A (-21.0%)'
+        assert (alert['simbolo'], alert['severidad']) == ('B', 'critical')
 
     def test_loss_alert_returns_empty(self):
         rule = LossAlert()

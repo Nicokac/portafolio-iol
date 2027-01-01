@@ -7,6 +7,7 @@ import pandas as pd
 from django.db.models import Max
 from django.utils import timezone
 
+from apps.core.services.fci_classification import CASH_MANAGEMENT_FCI_SYMBOLS
 from apps.core.services.analytics_v2.helpers import (
     aggregate_numeric_items,
     build_data_quality_flags,
@@ -37,7 +38,7 @@ class RiskContributionService:
 
     MIN_ASSET_OBSERVATIONS = 5
     TRADING_DAYS_PER_YEAR = 252
-    CASH_MANAGEMENT_SYMBOLS = {"ADBAICA", "IOLPORA", "PRPEDOB"}
+    CASH_MANAGEMENT_SYMBOLS = CASH_MANAGEMENT_FCI_SYMBOLS
     TOP_CONTRIBUTOR_THRESHOLD = 25.0
     TOP3_CONTRIBUTOR_THRESHOLD = 60.0
     TECH_CONTRIBUTION_THRESHOLD = 35.0

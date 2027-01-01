@@ -2,11 +2,16 @@ from collections import defaultdict
 from datetime import timedelta
 from typing import Dict, List
 
-from django.db.models import Case, IntegerField, When
 from django.utils import timezone
 from dateutil.relativedelta import relativedelta
 
-from apps.core.models import Alert
+from apps.core.services.account_valuation import (
+    convert_usd_positions_to_ars,
+    get_total_en_pesos,
+    get_us_account_total_usd,
+    get_usd_ars_rate,
+    normalize_currency,
+)
 from apps.parametros.models import ParametroActivo
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
 from apps.resumen_iol.models import ResumenCuentaSnapshot
@@ -54,6 +59,12 @@ def build_portafolio_clasificado_fecha(portafolio_fecha) -> Dict[str, List[Dict]
     }
 
 
+def _keep_latest_extraction(rows: list) -> list:
+    """Un dia puede tener varias sincronizaciones: solo cuenta la ultima."""
+    latest = max((row.fecha_extraccion for row in rows), default=None)
+    return [row for row in rows if row.fecha_extraccion == latest]
+
+
 def build_evolucion_historica(*, days: int = 30, max_points: int = 14) -> Dict[str, list]:
     fecha_fin = timezone.now()
     fecha_inicio = fecha_fin - relativedelta(days=days)
@@ -96,12 +107,19 @@ def build_evolucion_historica(*, days: int = 30, max_points: int = 14) -> Dict[s
     cash_vals = []
 
     for fecha in fechas_a_procesar:
-        portafolio_fecha = portafolio_por_dia.get(fecha, [])
-        resumen_fecha = resumen_por_dia.get(fecha, [])
+        portafolio_fecha = _keep_latest_extraction(portafolio_por_dia.get(fecha, []))
+        resumen_fecha = _keep_latest_extraction(resumen_por_dia.get(fecha, []))
+        usd_ars_rate = get_usd_ars_rate(resumen_fecha, as_of=fecha)
+        convert_usd_positions_to_ars(portafolio_fecha, usd_ars_rate)
+        rate = usd_ars_rate or 1
 
-        total_portafolio = sum(activo.valorizado for activo in portafolio_fecha)
-        total_cash = sum(cuenta.disponible for cuenta in resumen_fecha)
-        total_iol = total_portafolio + total_cash
+        cash_ars = sum(c.disponible for c in resumen_fecha if normalize_currency(c.moneda) == "ARS")
+        cash_usd = sum(c.disponible for c in resumen_fecha if normalize_currency(c.moneda) == "USD") * rate
+        total_en_pesos = get_total_en_pesos(resumen_fecha)
+        if total_en_pesos:
+            total_iol = total_en_pesos + get_us_account_total_usd(resumen_fecha) * rate
+        else:
+            total_iol = sum(activo.valorizado for activo in portafolio_fecha) + cash_ars + cash_usd
 
         portafolio_clasificado = build_portafolio_clasificado_fecha(portafolio_fecha)
 
@@ -110,8 +128,6 @@ def build_evolucion_historica(*, days: int = 30, max_points: int = 14) -> Dict[s
             for item in portafolio_clasificado.get("liquidez", [])
             if item["tipo_traducido"] == "Caucion"
         )
-        cash_ars = sum(cuenta.disponible for cuenta in resumen_fecha if cuenta.moneda == "ARS")
-        cash_usd = sum(cuenta.disponible for cuenta in resumen_fecha if cuenta.moneda == "USD")
         liquidez_operativa = caucion_valor + cash_ars + cash_usd
         portafolio_invertido = sum(
             item["activo"].valorizado for item in portafolio_clasificado.get("inversion", [])
@@ -328,28 +344,3 @@ def build_snapshot_coverage_summary(*, days: int = 90) -> Dict[str, float | int 
         "is_sufficient_for_volatility": is_sufficient,
         "status": "ok" if is_sufficient else "insufficient_history",
     }
-
-
-def build_active_alerts() -> list:
-    severity_order = Case(
-        When(severidad="critical", then=3),
-        When(severidad="warning", then=2),
-        When(severidad="info", then=1),
-        default=0,
-        output_field=IntegerField(),
-    )
-    alerts = Alert.objects.filter(is_active=True).order_by(-severity_order, "-created_at")
-    return list(
-        alerts.values(
-            "id",
-            "tipo",
-            "mensaje",
-            "severidad",
-            "valor",
-            "simbolo",
-            "sector",
-            "pais",
-            "created_at",
-            "is_acknowledged",
-        )
-    )

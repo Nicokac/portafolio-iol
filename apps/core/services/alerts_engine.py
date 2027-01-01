@@ -6,6 +6,7 @@ from apps.dashboard.selectors import (
     get_concentracion_sector,
     get_dashboard_kpis,
     get_liquidity_contract_summary,
+    get_portafolio_enriquecido_actual,
     get_senales_rebalanceo,
 )
 
@@ -134,9 +135,21 @@ class LossAlert(AlertRule):
         self.threshold = threshold
 
     def check(self, data: Dict) -> Dict:
-        # Esta requeriría datos detallados de posiciones
-        # Por ahora, placeholder
-        return {}
+        perdidas = sorted(
+            (float(item['activo'].ganancia_porcentaje or 0), item['activo'].simbolo)
+            for item in data.get('posiciones', [])
+        )
+        perdidas = [(pct, simbolo) for pct, simbolo in perdidas if pct < self.threshold]
+        if not perdidas:
+            return {}
+        detalle = ', '.join(f"{simbolo} ({pct:.1f}%)" for pct, simbolo in perdidas)
+        return {
+            'tipo': self.name,
+            'mensaje': f"Pérdida mayor a {abs(self.threshold):.0f}% en: {detalle}",
+            'severidad': self.severity,
+            'valor': perdidas[0][0],
+            'simbolo': perdidas[0][1],
+        }
 
 
 class AlertsEngine:
@@ -169,6 +182,7 @@ class AlertsEngine:
         # Datos para reglas
         data = {
             'kpis': kpis,
+            'posiciones': get_portafolio_enriquecido_actual()['inversion'],
             'concentracion_pais': concentracion_pais,
             'concentracion_sector': concentracion_sector,
             'top_10_concentracion': kpis.get('top_10_concentracion', 0),

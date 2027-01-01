@@ -1,0 +1,111 @@
+"""Valuacion en pesos de cuentas y posiciones en dolares.
+
+IOL informa `totalEnPesos` para las cuentas argentinas (pesos + dolares), sin incluir
+la cuenta de Estados Unidos. De ahi se deduce el tipo de cambio que aplica IOL.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import date
+from decimal import Decimal
+
+from apps.core.models import MacroSeriesSnapshot
+
+logger = logging.getLogger(__name__)
+
+# Con saldos menores, el redondeo a centavos distorsiona el tipo de cambio deducido.
+MIN_USD_FOR_IMPLIED_RATE = Decimal("10")
+FALLBACK_RATE_SERIES = ("usdars_mep", "usdars_oficial")
+
+_CURRENCY_ALIASES = {
+    "ARS": "ARS",
+    "peso_Argentino": "ARS",
+    "USD": "USD",
+    "dolar_Estadounidense": "USD",
+}
+
+
+def normalize_currency(moneda: str | None) -> str:
+    normalized = str(moneda or "").strip()
+    return _CURRENCY_ALIASES.get(normalized, normalized)
+
+
+def _decimal(value) -> Decimal:
+    return Decimal(str(value or 0))
+
+
+def is_us_account(cuenta) -> bool:
+    """Cuenta de Estados Unidos, que IOL no incluye en `totalEnPesos`."""
+    return "estados_unidos" in str(getattr(cuenta, "tipo_cuenta", "") or "").lower()
+
+
+def get_total_en_pesos(resumen: list) -> Decimal | None:
+    for cuenta in resumen:
+        total = getattr(cuenta, "total_en_pesos", None)
+        if total is not None:
+            return _decimal(total)
+    return None
+
+
+def get_implied_usd_ars_rate(resumen: list) -> Decimal | None:
+    """Tipo de cambio que aplica IOL: (total en pesos - cuentas ARS) / cuentas USD locales."""
+    total_en_pesos = get_total_en_pesos(resumen)
+    if total_en_pesos is None:
+        return None
+    local_accounts = [cuenta for cuenta in resumen if not is_us_account(cuenta)]
+    totals = {"ARS": Decimal("0"), "USD": Decimal("0")}
+    for cuenta in local_accounts:
+        currency = normalize_currency(cuenta.moneda)
+        if currency in totals:
+            totals[currency] += _decimal(getattr(cuenta, "total", 0))
+    if totals["USD"] < MIN_USD_FOR_IMPLIED_RATE:
+        return None
+    rate = (total_en_pesos - totals["ARS"]) / totals["USD"]
+    return rate.quantize(Decimal("0.01")) if rate > 0 else None
+
+
+def get_usd_ars_rate(resumen: list, *, as_of: date | None = None) -> Decimal | None:
+    """Tipo de cambio de IOL; si no se puede deducir, ultimo MEP u oficial persistido."""
+    implied = get_implied_usd_ars_rate(resumen)
+    if implied is not None:
+        return implied
+    for series_key in FALLBACK_RATE_SERIES:
+        rows = MacroSeriesSnapshot.objects.filter(series_key=series_key, value__gt=0)
+        if as_of is not None:
+            rows = rows.filter(fecha__lte=as_of)
+        latest = rows.order_by("-fecha").first()
+        if latest is not None:
+            return _decimal(latest.value)
+    return None
+
+
+def convert_usd_positions_to_ars(portafolio: list, usd_ars_rate: Decimal | None) -> list:
+    """Expresa en pesos las posiciones en dolares. Solo cambia las instancias en memoria."""
+    for activo in portafolio:
+        if normalize_currency(getattr(activo, "moneda", None)) != "USD":
+            continue
+        if not usd_ars_rate:
+            logger.warning("No USD/ARS rate available: %s stays in USD", activo.simbolo)
+            continue
+        activo.valorizado = _decimal(activo.valorizado) * usd_ars_rate
+        activo.ganancia_dinero = _decimal(activo.ganancia_dinero) * usd_ars_rate
+    return portafolio
+
+
+def has_usd_positions(portafolio: list) -> bool:
+    return any(normalize_currency(getattr(activo, "moneda", None)) == "USD" for activo in portafolio)
+
+
+def get_us_account_titles_usd(resumen: list) -> Decimal:
+    """Titulos de la cuenta de Estados Unidos, cuyo detalle por activo no se sincroniza."""
+    return sum(
+        (_decimal(getattr(cuenta, "titulos_valorizados", 0)) for cuenta in resumen if is_us_account(cuenta)),
+        Decimal("0"),
+    )
+
+
+def get_us_account_total_usd(resumen: list) -> Decimal:
+    return sum(
+        (_decimal(getattr(cuenta, "total", 0)) for cuenta in resumen if is_us_account(cuenta)),
+        Decimal("0"),
+    )

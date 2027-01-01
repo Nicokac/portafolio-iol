@@ -60,7 +60,7 @@ def test_risk_contribution_excludes_liquidity_and_cash_management_from_universe(
         tipo_patrimonial="Cash",
     )
     ParametroActivo.objects.create(
-        simbolo="ADBAICA",
+        simbolo="PRPEDOB",
         sector="Cash Mgmt",
         bloque_estrategico="Liquidez",
         pais_exposicion="Argentina",
@@ -71,7 +71,7 @@ def test_risk_contribution_excludes_liquidity_and_cash_management_from_universe(
         fecha = now - timedelta(days=4 - i)
         _make_asset_snapshot(fecha, "AAPL", value, tipo="ACCIONES", moneda="dolar_Estadounidense")
         _make_asset_snapshot(fecha, "CAU1", 500, tipo="CAUCIONESPESOS")
-        _make_asset_snapshot(fecha, "ADBAICA", 200, tipo="FondoComundeInversion")
+        _make_asset_snapshot(fecha, "PRPEDOB", 200, tipo="FondoComundeInversion")
 
     result = RiskContributionService().calculate()
 

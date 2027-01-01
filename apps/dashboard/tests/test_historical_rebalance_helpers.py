@@ -3,9 +3,7 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
-from apps.core.models import Alert
 from apps.dashboard.historical_rebalance import (
-    build_active_alerts,
     build_senales_rebalanceo,
     build_snapshot_coverage_summary,
     get_objetivos_rebalanceo,
@@ -69,14 +67,3 @@ def test_build_snapshot_coverage_summary_reports_sufficient_history():
     assert summary["history_span_days"] == 14
     assert summary["is_sufficient_for_volatility"] is True
     assert summary["status"] == "ok"
-
-
-@pytest.mark.django_db
-def test_build_active_alerts_orders_by_severity_and_recency():
-    info = Alert.objects.create(tipo="info", mensaje="info", severidad="info", is_active=True)
-    warning = Alert.objects.create(tipo="warning", mensaje="warning", severidad="warning", is_active=True)
-    critical = Alert.objects.create(tipo="critical", mensaje="critical", severidad="critical", is_active=True)
-
-    rows = build_active_alerts()
-
-    assert [row["id"] for row in rows[:3]] == [critical.id, warning.id, info.id]

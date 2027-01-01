@@ -24,6 +24,7 @@ from apps.dashboard.selectors import (
     get_analytics_v2_dashboard_summary,
     get_analytics_mensual,
     get_active_alerts,
+    get_actividad_reciente,
     get_concentracion_pais,
     get_concentracion_sector,
     get_concentracion_sector_agregado,
@@ -34,6 +35,7 @@ from apps.dashboard.selectors import (
     get_concentracion_moneda,
     get_concentracion_moneda_operativa,
     get_dashboard_kpis,
+    get_data_freshness,
     get_distribucion_moneda,
     get_distribucion_moneda_operativa,
     get_implicit_fx_summary,
@@ -45,6 +47,7 @@ from apps.dashboard.selectors import (
     get_finviz_opportunity_watchlist,
     get_finviz_portfolio_overlay,
     get_expected_return_detail,
+    get_exposicion_resto,
     get_incremental_proposal_history,
     get_macro_local_context,
     get_market_snapshot_feature_context,
@@ -58,6 +61,7 @@ from apps.dashboard.selectors import (
     get_riesgo_portafolio,
     get_riesgo_portafolio_detallado,
     get_snapshot_coverage_summary,
+    get_unclassified_positions_summary,
     get_senales_rebalanceo,
 )
 from apps.dashboard.dashboard_incremental_actions import (
@@ -203,10 +207,15 @@ class DashboardFinvizContextMixin(DashboardBaseContextMixin):
 
 
 class DashboardEvolutionContextMixin(DashboardBaseContextMixin):
+    evolution_days = 30
+    evolution_max_points = 14
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         to_json = self.serialize_chart_data
-        evolucion_historica_obj = get_evolucion_historica()
+        evolucion_historica_obj = get_evolucion_historica(
+            days=self.evolution_days, max_points=self.evolution_max_points
+        )
         context['evolucion_historica_obj'] = evolucion_historica_obj
         context['evolucion_historica'] = to_json(evolucion_historica_obj)
         return context
@@ -217,6 +226,7 @@ class DashboardAlertsContextMixin(DashboardBaseContextMixin):
         context = super().get_context_data(**kwargs)
         alerts = get_active_alerts()
         context['alerts'] = alerts
+        context['unclassified_positions'] = get_unclassified_positions_summary()
         context['alerts_critical_count'] = sum(1 for alert in alerts if alert.get('severidad') == 'critical')
         context['alerts_warning_count'] = sum(1 for alert in alerts if alert.get('severidad') == 'warning')
         return context
@@ -345,6 +355,15 @@ class ResumenView(
 ):
     template_name = 'dashboard/resumen.html'
     active_section = 'resumen'
+    evolution_days = 365
+    evolution_max_points = 120
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['freshness'] = get_data_freshness(context['macro_local'])
+        context['exposicion_resto'] = get_exposicion_resto()
+        context['actividad_reciente'] = get_actividad_reciente(days=30)
+        return context
 
 
 class AnalisisView(
@@ -624,7 +643,7 @@ class SyncLocalMacroView(StaffRequiredMixin, View):
                 details={'reason': 'exception', 'message': str(exc)},
             )
             messages.error(request, "No fue posible sincronizar macro local.")
-        return redirect('dashboard:ops')
+        return redirect('dashboard:dashboard' if request.POST.get('origen') == 'resumen' else 'dashboard:ops')
 
 
 class RefreshIOLMarketSnapshotView(StaffRequiredMixin, View):

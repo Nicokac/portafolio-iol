@@ -134,6 +134,13 @@ ASSET_METADATA = [
         "tipo_patrimonial": "Equity",
     },
     {
+        "simbolo": "O",
+        "sector": "Inmobiliario",
+        "bloque_estrategico": "Dividendos",
+        "pais_exposicion": "USA",
+        "tipo_patrimonial": "Equity",
+    },
+    {
         "simbolo": "MCD",
         "sector": "Consumo defensivo",
         "bloque_estrategico": "Dividendos",
@@ -171,6 +178,13 @@ ASSET_METADATA = [
     # Argentina
     {
         "simbolo": "YPFD",
+        "sector": "Energía",
+        "bloque_estrategico": "Argentina",
+        "pais_exposicion": "Argentina",
+        "tipo_patrimonial": "Equity",
+    },
+    {
+        "simbolo": "PAMP",
         "sector": "Energía",
         "bloque_estrategico": "Argentina",
         "pais_exposicion": "Argentina",
@@ -234,6 +248,13 @@ ASSET_METADATA = [
         "tipo_patrimonial": "Bond",
     },
     {
+        "simbolo": "TZXM7",
+        "sector": "CER",
+        "bloque_estrategico": "Argentina",
+        "pais_exposicion": "Argentina",
+        "tipo_patrimonial": "Bond",
+    },
+    {
         "simbolo": "BPOC7",
         "sector": "Corporativo",
         "bloque_estrategico": "Argentina",
@@ -243,15 +264,22 @@ ASSET_METADATA = [
     # FCI / cash management / liquidez
     {
         "simbolo": "ADBAICA",
-        "sector": "Cash Mgmt",
-        "bloque_estrategico": "Liquidez",
+        "sector": "FCI",
+        "bloque_estrategico": "Argentina",
         "pais_exposicion": "Argentina",
         "tipo_patrimonial": "FCI",
     },
     {
         "simbolo": "IOLPORA",
-        "sector": "Cash Mgmt",
-        "bloque_estrategico": "Liquidez",
+        "sector": "FCI",
+        "bloque_estrategico": "Argentina",
+        "pais_exposicion": "Argentina",
+        "tipo_patrimonial": "FCI",
+    },
+    {
+        "simbolo": "IOLDOLD",
+        "sector": "FCI",
+        "bloque_estrategico": "Argentina",
         "pais_exposicion": "Argentina",
         "tipo_patrimonial": "FCI",
     },

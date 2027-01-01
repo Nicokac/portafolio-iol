@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pandas as pd
 
 from apps.core.models import MacroSeriesSnapshot
 from apps.portafolio_iol.models import PortfolioSnapshot
 
 
-def build_context_summary(service, *, total_iol: float | None = None) -> dict:
+# La base del YTD debe ser un cierre de anio real, no el ultimo dato de meses antes.
+YTD_BASELINE_TOLERANCE_DAYS = 10
+# El IPC del mes M se publica a mediados de M+1: con mas atraso, ya no cubre el periodo.
+YTD_IPC_MAX_LAG_DAYS = 80
+
+
+def build_context_summary(service, *, total_iol: float | None = None, usd_ars_rate=None) -> dict:
     usdars_latest = service._get_latest_snapshot("usdars_oficial")
     usdars_mep_latest = service._get_latest_snapshot("usdars_mep")
     usdars_ccl_latest = service._get_latest_snapshot("usdars_ccl")
@@ -26,6 +34,9 @@ def build_context_summary(service, *, total_iol: float | None = None) -> dict:
     total_iol_usd = None
     if total_iol and usdars_latest and float(usdars_latest.value) > 0:
         total_iol_usd = float(total_iol) / float(usdars_latest.value)
+    total_usd_iol_rate = None
+    if total_iol and usd_ars_rate:
+        total_usd_iol_rate = float(total_iol) / float(usd_ars_rate)
     fx_context = build_fx_context_summary(
         service,
         official_snapshot=usdars_latest,
@@ -39,12 +50,14 @@ def build_context_summary(service, *, total_iol: float | None = None) -> dict:
     real_rate_badlar_vs_uva_30d = None
     if badlar_latest and uva_annualized_30d is not None:
         real_rate_badlar_vs_uva_30d = float(badlar_latest.value) - uva_annualized_30d
-    portfolio_ytd = calculate_portfolio_ytd(ipc_variation_ytd)
+    portfolio_ytd = calculate_portfolio_ytd(ipc_variation_ytd, ipc_latest.fecha if ipc_latest else None)
     badlar_ytd = calculate_badlar_ytd(service)
     portfolio_excess_ytd_vs_badlar = None
     if (
         portfolio_ytd.get("portfolio_return_ytd_nominal") is not None and
-        badlar_ytd is not None
+        badlar_ytd is not None and
+        not portfolio_ytd["portfolio_return_ytd_is_partial"] and
+        portfolio_ytd["portfolio_return_ytd_base_date"].year < badlar_latest.fecha.year
     ):
         portfolio_excess_ytd_vs_badlar = portfolio_ytd["portfolio_return_ytd_nominal"] - badlar_ytd
 
@@ -95,6 +108,8 @@ def build_context_summary(service, *, total_iol: float | None = None) -> dict:
         "ipc_nacional_variation_yoy": round(ipc_variation_yoy, 2) if ipc_variation_yoy is not None else None,
         "ipc_nacional_variation_ytd": round(ipc_variation_ytd, 2) if ipc_variation_ytd is not None else None,
         "total_iol_usd_oficial": round(total_iol_usd, 2) if total_iol_usd is not None else None,
+        "total_iol_usd": round(total_usd_iol_rate, 2) if total_usd_iol_rate is not None else None,
+        "total_iol_usd_rate": float(usd_ars_rate) if usd_ars_rate else None,
         "portfolio_excess_ytd_vs_badlar": round(portfolio_excess_ytd_vs_badlar, 2) if portfolio_excess_ytd_vs_badlar is not None else None,
         **portfolio_ytd,
     }
@@ -127,7 +142,11 @@ def calculate_ipc_variation_ytd(ipc_latest):
     return ((float(ipc_latest.value) / float(previous_december.value)) - 1) * 100
 
 
-def calculate_portfolio_ytd(ipc_variation_ytd: float | None) -> dict:
+def calculate_portfolio_ytd(ipc_variation_ytd: float | None, ipc_date=None) -> dict:
+    """Variacion del patrimonio en el anio y su version real.
+
+    La real solo se informa si cartera e inflacion cubren el mismo periodo.
+    """
     latest_snapshot = PortfolioSnapshot.objects.order_by("-fecha").first()
     if latest_snapshot is None:
         return {
@@ -138,7 +157,10 @@ def calculate_portfolio_ytd(ipc_variation_ytd: float | None) -> dict:
         }
 
     previous_year_end = latest_snapshot.fecha.replace(year=latest_snapshot.fecha.year - 1, month=12, day=31)
-    baseline_snapshot = PortfolioSnapshot.objects.filter(fecha__lte=previous_year_end).order_by("-fecha").first()
+    baseline_snapshot = PortfolioSnapshot.objects.filter(
+        fecha__lte=previous_year_end,
+        fecha__gte=previous_year_end - timedelta(days=YTD_BASELINE_TOLERANCE_DAYS),
+    ).order_by("-fecha").first()
     is_partial = False
 
     if baseline_snapshot is None:
@@ -161,7 +183,12 @@ def calculate_portfolio_ytd(ipc_variation_ytd: float | None) -> dict:
 
     nominal_return = ((float(latest_snapshot.total_iol) / float(baseline_snapshot.total_iol)) - 1) * 100
     real_return = None
-    if ipc_variation_ytd is not None:
+    ipc_covers_period = (
+        ipc_date is not None
+        and ipc_date.year == latest_snapshot.fecha.year
+        and (latest_snapshot.fecha - ipc_date).days <= YTD_IPC_MAX_LAG_DAYS
+    )
+    if ipc_variation_ytd is not None and ipc_covers_period and not is_partial:
         real_return = (((1 + (nominal_return / 100)) / (1 + (ipc_variation_ytd / 100))) - 1) * 100
 
     return {

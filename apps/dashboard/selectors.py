@@ -14,6 +14,11 @@ from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapsh
 from apps.core.models import Alert
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.iol_fci_catalog_service import IOLFCICatalogService
+from apps.core.services.account_valuation import (
+    convert_usd_positions_to_ars,
+    get_usd_ars_rate,
+    has_usd_positions,
+)
 from apps.core.services.iol_mep_service import IOLMEPService
 from apps.core.services.finviz import (
     FinvizOpportunityWatchlistService,
@@ -134,7 +139,6 @@ from apps.dashboard.operation_execution import (
     get_effective_operation_amount,
 )
 from apps.dashboard.historical_rebalance import (
-    build_active_alerts,
     build_evolucion_historica,
     build_portafolio_clasificado_fecha,
     build_senales_rebalanceo,
@@ -220,8 +224,11 @@ from apps.dashboard.dashboard_overview import (
 
 
 def get_latest_portafolio_data() -> List[ActivoPortafolioSnapshot]:
-    """Obtiene los datos más recientes del portafolio."""
-    return fetch_latest_portafolio_data()
+    """Obtiene los datos más recientes del portafolio, valuados en pesos."""
+    portafolio = fetch_latest_portafolio_data()
+    if not has_usd_positions(portafolio):
+        return portafolio
+    return convert_usd_positions_to_ars(portafolio, get_usd_ars_rate(get_latest_resumen_data()))
 
 
 def get_latest_resumen_data() -> List:
@@ -313,7 +320,12 @@ def get_dashboard_kpis() -> Dict:
             get_latest_portafolio_data_fn=get_latest_portafolio_data,
             get_latest_resumen_data_fn=get_latest_resumen_data,
             get_portafolio_enriquecido_actual_fn=get_portafolio_enriquecido_actual,
-            build_dashboard_kpis_fn=_build_dashboard_kpis,
+            build_dashboard_kpis_fn=lambda portafolio, clasificado, resumen: _build_dashboard_kpis(
+                portafolio,
+                clasificado,
+                resumen,
+                usd_ars_rate=get_usd_ars_rate(resumen),
+            ),
         )
 
     return _get_cached_selector_result("dashboard_kpis", build)
@@ -323,7 +335,8 @@ def get_macro_local_context(total_iol: float | None = None) -> Dict:
     """Obtiene contexto macro local persistido para enriquecer el analisis."""
 
     def build():
-        return build_macro_local_context_payload(total_iol=total_iol)
+        usd_ars_rate = get_dashboard_kpis().get('usd_ars_rate') if total_iol is not None else None
+        return build_macro_local_context_payload(total_iol=total_iol, usd_ars_rate=usd_ars_rate)
 
     total_stamp = round(float(total_iol), 2) if total_iol is not None else "none"
     return _get_cached_selector_result(f"macro_local_context:{total_stamp}", build)
@@ -350,7 +363,10 @@ def get_distribucion_pais(base: str = 'portafolio_invertido') -> Dict[str, float
         get_activos_invertidos_fn=_get_activos_invertidos,
         get_activos_valorizados_con_metadata_fn=_get_activos_valorizados_con_metadata,
         get_latest_resumen_data_fn=get_latest_resumen_data,
-        build_resumen_cash_distribution_by_country_fn=build_resumen_cash_distribution_by_country,
+        build_resumen_cash_distribution_by_country_fn=lambda resumen: build_resumen_cash_distribution_by_country(
+            resumen,
+            usd_ars_rate=get_usd_ars_rate(resumen),
+        ),
         base=base,
         build_distribucion_pais_fn=build_distribucion_pais,
     )
@@ -369,7 +385,11 @@ def get_distribucion_moneda() -> Dict[str, float]:
     return build_distribucion_moneda_payload(
         get_latest_portafolio_data_fn=get_latest_portafolio_data,
         get_latest_resumen_data_fn=get_latest_resumen_data,
-        build_distribucion_moneda_fn=build_distribucion_moneda,
+        build_distribucion_moneda_fn=lambda *, portafolio, resumen: build_distribucion_moneda(
+            portafolio=portafolio,
+            resumen=resumen,
+            usd_ars_rate=get_usd_ars_rate(resumen),
+        ),
     )
 
 
@@ -377,7 +397,11 @@ def get_distribucion_moneda_operativa() -> Dict[str, float]:
     return build_distribucion_moneda_operativa_payload(
         get_latest_portafolio_data_fn=get_latest_portafolio_data,
         get_latest_resumen_data_fn=get_latest_resumen_data,
-        build_distribucion_moneda_operativa_fn=build_distribucion_moneda_operativa,
+        build_distribucion_moneda_operativa_fn=lambda *, portafolio, resumen: build_distribucion_moneda_operativa(
+            portafolio=portafolio,
+            resumen=resumen,
+            usd_ars_rate=get_usd_ars_rate(resumen),
+        ),
     )
 
 
@@ -463,7 +487,25 @@ def get_riesgo_portafolio() -> Dict[str, float]:
     )
 
 def get_analytics_mensual() -> Dict[str, float]:
-    return build_analytics_mensual()
+    return _build_operations_activity()
+
+
+def get_actividad_reciente(days: int = 30) -> Dict[str, float]:
+    """Igual que `get_analytics_mensual`, sobre los ultimos dias en lugar del mes calendario."""
+    return _build_operations_activity(days=days)
+
+
+def _build_operations_activity(days: int | None = None) -> Dict[str, float]:
+    usd_symbols = frozenset(
+        ActivoPortafolioSnapshot.objects.filter(moneda__in=("dolar_Estadounidense", "USD"))
+        .order_by()
+        .values_list("simbolo", flat=True)
+        .distinct()
+    )
+    return build_analytics_mensual(
+        usd_ars_rate=get_usd_ars_rate(get_latest_resumen_data()), usd_symbols=usd_symbols, days=days
+    )
+
 
 def get_portafolio_clasificado_fecha(portafolio_fecha) -> Dict[str, List[Dict]]:
     """Clasifica un portafolio historico en categorias (version simplificada para evolucion historica)."""
@@ -500,8 +542,81 @@ def get_snapshot_coverage_summary(days: int = 90) -> Dict[str, float | int | str
 
 
 def get_active_alerts() -> list:
-    """Obtiene todas las alertas activas ordenadas por severidad y fecha."""
-    return build_active_alerts()
+    """Evalua las reglas sobre los datos actuales, sin depender de la tarea periodica de Celery."""
+    # Import local: el motor de alertas importa selectors de este modulo.
+    from apps.core.services.alerts_engine import AlertsEngine
+
+    severity_order = {"critical": 0, "warning": 1, "info": 2}
+    tipo_labels = dict(Alert.ALERT_TYPES)
+    alerts = [
+        {**alert, "tipo_label": tipo_labels.get(alert["tipo"], alert["tipo"])}
+        for alert in AlertsEngine().generate_alerts()
+    ]
+    return sorted(alerts, key=lambda alert: severity_order.get(alert["severidad"], 3))
+
+
+# Dias desde los que un dato se considera atrasado. El IPC es mensual y se publica con demora.
+PORTFOLIO_STALE_DAYS = 4
+MACRO_STALE_DAYS = {
+    "usdars_oficial": ("Dólar oficial", 7),
+    "usdars_mep": ("Dólar MEP", 7),
+    "riesgo_pais_arg": ("Riesgo país", 7),
+    "badlar_privada": ("BADLAR", 7),
+    "uva": ("UVA", 7),
+    "ipc_nacional": ("IPC", 80),
+}
+
+
+def get_data_freshness(macro_local: Dict) -> Dict:
+    """Fecha de los datos de cartera y series macro atrasadas."""
+    today = timezone.localdate()
+    portfolio_at = (
+        ActivoPortafolioSnapshot.objects.order_by("-fecha_extraccion").values_list("fecha_extraccion", flat=True).first()
+    )
+    portfolio_age = (today - timezone.localtime(portfolio_at).date()).days if portfolio_at else None
+    stale_series = []
+    for key, (label, max_days) in MACRO_STALE_DAYS.items():
+        fecha = macro_local.get(f"{key}_date")
+        if fecha and (today - fecha).days > max_days:
+            stale_series.append({"label": label, "fecha": fecha})
+    return {
+        "portfolio_at": portfolio_at,
+        "portfolio_age_days": portfolio_age,
+        "portfolio_is_stale": portfolio_age is not None and portfolio_age >= PORTFOLIO_STALE_DAYS,
+        "macro_stale_series": stale_series,
+    }
+
+
+def get_exposicion_resto() -> Dict:
+    """Parte de lo invertido fuera de USA y Argentina, con su detalle por pais o region."""
+    inversion = get_portafolio_enriquecido_actual()["inversion"]
+    total = sum(item["activo"].valorizado for item in inversion)
+    if not total:
+        return {"pct": 0.0, "detalle": []}
+    por_pais: Dict[str, Decimal] = {}
+    for item in inversion:
+        pais = item["pais_exposicion"]
+        if pais in ("USA", "Estados Unidos", "Argentina"):
+            continue
+        label = {"N/A": "Sin clasificar", "EM": "Emergentes"}.get(pais, pais)
+        por_pais[label] = por_pais.get(label, 0) + item["activo"].valorizado
+    detalle = [
+        {"pais": pais, "pct": float(valor / total * 100)}
+        for pais, valor in sorted(por_pais.items(), key=lambda row: row[1], reverse=True)
+    ]
+    return {"pct": sum(row["pct"] for row in detalle), "detalle": detalle}
+
+
+def get_unclassified_positions_summary() -> Dict:
+    """Posiciones invertidas sin ParametroActivo: no suman a exposicion por pais ni sector."""
+    inversion = get_portafolio_enriquecido_actual()["inversion"]
+    unclassified = [item["activo"] for item in inversion if item["sector"] == "N/A"]
+    total = sum(item["activo"].valorizado for item in inversion)
+    value = sum(activo.valorizado for activo in unclassified)
+    return {
+        "symbols": [activo.simbolo for activo in unclassified],
+        "pct_invertido": float(value / total * 100) if total else 0.0,
+    }
 
 
 

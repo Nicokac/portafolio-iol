@@ -6,7 +6,7 @@
                 <small class="text-muted">{{ subtitle }}</small>
             </div>
             <div class="small text-muted">
-                {{ analytics_mensual.operaciones_ejecutadas_count|default:0 }} operación(es) ejecutadas este mes
+                {{ analytics_mensual.operaciones_ejecutadas_count|default:0 }} operación(es) ejecutadas {{ period_label|default:'este mes' }}
             </div>
         </div>
     </div>
@@ -83,6 +83,9 @@
         </div>
         {% endif %}
 
+        {% if analytics_mensual.amortizaciones %}
+        <div class="small text-muted mb-3">Amortizaciones cobradas: {{ analytics_mensual.amortizaciones|currency:0 }}</div>
+        {% endif %}
         {% if analytics_mensual.recent_operations %}
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0">
@@ -100,7 +103,7 @@
                             <strong>{{ op.simbolo }}</strong>
                             <div class="small text-muted">{{ op.tipo }} · {{ op.fecha_label }}</div>
                         </td>
-                        <td class="text-end">{{ op.monto|currency:0 }}</td>
+                        <td class="text-end">{% if op.es_usd %}US$ {{ op.monto|floatformat:"2g" }}{% else %}{{ op.monto|currency:0 }}{% endif %}</td>
                         <td>
                             <div>{{ op.estado }}</div>
                             <div class="small text-muted">{{ op.plazo|default:"Sin plazo" }}</div>
@@ -112,7 +115,7 @@
         </div>
         {% else %}
         <div class="empty-state py-3">
-            <div class="empty-state-title">Sin actividad operativa ejecutada este mes</div>
+            <div class="empty-state-title">Sin operaciones ejecutadas {{ period_label|default:'este mes' }}</div>
             <div class="empty-state-description mb-0">Todavía no hay compras, ventas, dividendos o suscripciones FCI cerradas para este corte.</div>
         </div>
         {% endif %}

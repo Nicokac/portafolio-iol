@@ -471,3 +471,75 @@ Fuera de alcance por ahora:
 - la valuacion MEP puede tener hasta 15 minutos de atraso, aun despues de `Actualizar IOL`
 - la primera carga sin cache sigue consultando los simbolos de a uno
 - en `dev` el cache es por proceso: reiniciar el servidor o usar un comando de consola habilita un nuevo intento de login
+
+---
+
+## D-012 - Valuacion de dolares, cuenta de EE.UU. y FCI de inversion
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado en `Resumen` y evolucion historica
+
+### Contexto
+
+Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia la cuenta de Estados Unidos, que IOL no incluye en `totalEnPesos`. El total en dolares usaba la ultima cotizacion oficial guardada, sin importar su antiguedad, y el rendimiento real comparaba periodos distintos de cartera e inflacion.
+
+### Decision
+
+- el tipo de cambio es el que aplica IOL: `(totalEnPesos - cuentas en pesos) / cuentas en dolares locales`
+- si no se puede deducir (menos de US$ 10 en cuentas locales o sin `totalEnPesos`), se usa el ultimo MEP guardado y, si no hay, el oficial
+- la conversion ocurre al leer; la base conserva los valores originales de IOL
+- el total suma la cuenta de Estados Unidos; sus titulos se muestran aparte porque no se sincroniza el detalle por activo
+- `ADBAICA`, `IOLPORA` e `IOLDOLD` son FCI de inversion, no liquidez; la lista vive en `apps/core/services/fci_classification.py`
+- el rendimiento real solo se informa con un cierre de diciembre (hasta 10 dias antes) e IPC del mismo anio con menos de 80 dias de atraso
+- la evolucion historica usa solo la ultima sincronizacion de cada dia
+
+### Riesgo aceptado
+
+- riesgo, stress, escenarios, liquidez y atribucion leen posiciones crudas y todavia cuentan las posiciones en dolares como pesos
+- la cuenta de Estados Unidos no participa en exposicion, concentracion ni rendimiento por activo
+- los `PortfolioSnapshot` ya guardados conservan la clasificacion y el total anteriores
+- IOL no informa depositos ni retiros en estos endpoints: la variacion anual del patrimonio los incluye
+
+---
+
+## D-013 - Alertas de Resumen evaluadas al abrir la pagina
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Contexto
+
+`Resumen` solo mostraba alertas guardadas por la tarea periodica de Celery. Sin Celery, la tabla quedaba vacia y la pagina informaba un portafolio estable sin haber evaluado nada. La regla de perdida por activo nunca se habia implementado.
+
+### Decision
+
+- `Resumen` evalua `AlertsEngine` con los mismos datos que muestra la pagina; no escribe en la base
+- la tarea de Celery sigue guardando el historial en `Alert`
+- la regla de perdida avisa cuando una posicion invertida pierde mas de 20%
+- `Resumen` nombra las posiciones sin `ParametroActivo`, que no suman a exposicion por pais ni sector
+
+### Riesgo aceptado
+
+- una alerta marcada como reconocida en la base se sigue mostrando mientras la regla se cumpla
+
+---
+
+## D-014 - Vigencia y moneda de los datos de Resumen
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- `Resumen` informa la fecha de la cartera y avisa si tiene 4 dias o mas
+- avisa que series macro estan atrasadas: mas de 7 dias, u 80 para el IPC
+- la caucion se descuenta de `Cash a liquidar`, porque IOL la informa tambien como saldo a 24 horas
+- la exposicion suma 100%: se agrega el resto de paises, con lo que falte clasificar
+- la evolucion muestra el ultimo anio con un eje de fechas real
+- la actividad usa los ultimos 30 dias; `Planeacion` mantiene el mes calendario por su objetivo mensual
+- dividendos, suscripciones y otras operaciones en dolares se convierten a pesos; como IOL no informa la moneda, se deduce del simbolo, el mercado o el fondo
+
+### Riesgo aceptado
+
+- las operaciones se convierten al tipo de cambio actual, no al del dia en que ocurrieron
+- los saldos a liquidar que no son caucion siguen fuera del total modelado

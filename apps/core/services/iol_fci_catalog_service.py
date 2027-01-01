@@ -9,6 +9,7 @@ from django.db.models import Max, QuerySet
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from apps.core.services.fci_classification import CASH_MANAGEMENT_FCI_SYMBOLS, INVESTMENT_FCI_SYMBOLS
 from apps.core.models import IOLFCICatalogSnapshot
 from apps.core.services.iol_api_client import IOLAPIClient
 
@@ -17,7 +18,7 @@ class IOLFCICatalogService:
     """Persistencia y lectura del catalogo diario de FCI expuesto por IOL."""
 
     SOURCE_KEY = "iol"
-    CASH_MANAGEMENT_SYMBOLS = frozenset({"ADBAICA", "IOLPORA", "PRPEDOB", "IOLCAMA"})
+    CASH_MANAGEMENT_SYMBOLS = CASH_MANAGEMENT_FCI_SYMBOLS | {"IOLCAMA"}
 
     def __init__(self, client: IOLAPIClient | None = None):
         self.client = client or IOLAPIClient()
@@ -282,6 +283,8 @@ class IOLFCICatalogService:
         horizonte_inversion: str,
         rescate: str,
     ) -> bool:
+        if simbolo in INVESTMENT_FCI_SYMBOLS:
+            return False
         if simbolo in self.CASH_MANAGEMENT_SYMBOLS:
             return True
 

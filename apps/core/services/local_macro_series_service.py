@@ -115,8 +115,8 @@ class LocalMacroSeriesService:
             "updated": updated,
         }
 
-    def get_context_summary(self, total_iol: float | None = None) -> dict:
-        return build_context_summary(self, total_iol=total_iol)
+    def get_context_summary(self, total_iol: float | None = None, usd_ars_rate=None) -> dict:
+        return build_context_summary(self, total_iol=total_iol, usd_ars_rate=usd_ars_rate)
 
     def get_status_summary(self) -> list[dict]:
         today = timezone.localdate()
@@ -265,8 +265,8 @@ class LocalMacroSeriesService:
     def _calculate_ipc_variation_ytd(self, ipc_latest):
         return calculate_ipc_variation_ytd(ipc_latest)
 
-    def _calculate_portfolio_ytd(self, ipc_variation_ytd: float | None) -> dict:
-        return calculate_portfolio_ytd(ipc_variation_ytd)
+    def _calculate_portfolio_ytd(self, ipc_variation_ytd: float | None, ipc_date=None) -> dict:
+        return calculate_portfolio_ytd(ipc_variation_ytd, ipc_date)
 
     def _calculate_badlar_ytd(self):
         return calculate_badlar_ytd(self)

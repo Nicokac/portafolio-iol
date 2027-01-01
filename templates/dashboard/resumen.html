@@ -7,6 +7,11 @@
         <div>
             <h1 class="mb-1">Resumen diario</h1>
             <p class="text-muted mb-0">Vista compacta para controlar salud del portafolio sin sobrecarga.</p>
+            {% if freshness.portfolio_at %}
+            <p class="small mb-0 mt-1 {% if freshness.portfolio_is_stale %}text-danger fw-semibold{% else %}text-muted{% endif %}">
+                Cartera al {{ freshness.portfolio_at|date:"d/m/Y H:i" }}{% if freshness.portfolio_is_stale %} · atrasada {{ freshness.portfolio_age_days }} días: actualizá IOL{% endif %}
+            </p>
+            {% endif %}
         </div>
         <div class="d-flex gap-2">
             {% if user.is_staff %}
@@ -55,9 +60,11 @@
     <div class="col-md-3">
         <div class="card h-100 kpi-card">
             <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Total patrimonial modelado para lectura diaria: capital invertido analizado + FCI cash management + cash disponible broker.">Total patrimonio modelado</div>
+                <div class="text-muted small" data-bs-toggle="tooltip" title="Capital invertido analizado + FCI cash management + cash + caución + cuenta de EE.UU. Los dólares se convierten al tipo de cambio que aplica IOL.">Total patrimonio modelado</div>
                 <div class="kpi-value text-primary">{{ kpis.total_patrimonio_modelado|currency:0 }}</div>
-                <div class="text-body-secondary small">Invertido + FCI + cash broker</div>
+                <div class="text-body-secondary small">
+                    {% if kpis.usd_ars_rate %}Dólares a {{ kpis.usd_ars_rate|currency:0 }} (tipo de cambio IOL){% else %}Sin tipo de cambio: dólares sin convertir{% endif %}
+                </div>
             </div>
         </div>
     </div>
@@ -67,18 +74,23 @@
                 <div class="text-muted small" data-bs-toggle="tooltip" title="Cash real disponible en broker. Incluye saldos ARS/USD y no trata FCI cash management como dinero en cuenta.">Liquidez operativa</div>
                 <div class="kpi-value text-success">{{ kpis.cash_disponible_broker|currency:0 }}</div>
                 <div class="text-body-secondary small">{{ kpis.pct_liquidez_operativa|pct:1 }} del total modelado</div>
+                {% if kpis.cash_usd %}
+                <div class="text-body-secondary small">Incluye US$ {{ kpis.cash_usd|floatformat:2 }}</div>
+                {% endif %}
             </div>
         </div>
     </div>
+    {% if kpis.cash_a_liquidar_sin_caucion %}
     <div class="col-md-3">
         <div class="card h-100 kpi-card">
             <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Saldos a liquidar provenientes de estadocuenta. No son cash inmediato, pero forman parte del capital broker que entra en próximas liquidaciones.">Cash a liquidar</div>
-                <div class="kpi-value text-warning-emphasis">{{ kpis.cash_a_liquidar_broker|currency:0 }}</div>
-                <div class="text-body-secondary small">No inmediato en broker</div>
+                <div class="text-muted small" data-bs-toggle="tooltip" title="Saldos que se acreditan en las próximas liquidaciones, por ejemplo por ventas. No incluye la caución colocada, que se muestra aparte, ni suma al total modelado.">Cash a liquidar</div>
+                <div class="kpi-value text-warning-emphasis">{{ kpis.cash_a_liquidar_sin_caucion|currency:0 }}</div>
+                <div class="text-body-secondary small">Sin contar la caución</div>
             </div>
         </div>
     </div>
+    {% endif %}
     <div class="col-md-3">
         <div class="card h-100 kpi-card">
             <div class="card-body">
@@ -94,7 +106,7 @@
         <div class="card h-100 kpi-card">
             <div class="card-body">
                 <div class="text-muted small" data-bs-toggle="tooltip" title="Peso conjunto de las 10 posiciones más grandes. Sirve para detectar concentración excesiva.">Riesgo Concentración</div>
-                <div class="kpi-value {% if kpis.top_10_concentracion > 75 %}text-danger{% elif kpis.top_10_concentracion > 60 %}text-warning-emphasis{% else %}text-success{% endif %}">
+                <div class="kpi-value {% if kpis.top_10_concentracion > 75 %}text-danger{% elif kpis.top_10_concentracion > 50 %}text-warning-emphasis{% else %}text-success{% endif %}">
                     {{ kpis.top_10_concentracion|pct:1 }}
                 </div>
                 <div class="text-body-secondary small">Top 10 posiciones</div>
@@ -105,7 +117,7 @@
         <div class="card h-100 kpi-card">
             <div class="card-body">
                 <div class="text-muted small" data-bs-toggle="tooltip" title="Exposición económica real a activos con subyacente USA. Base: portafolio invertido.">Exposición USA</div>
-                <div class="kpi-value text-primary">{{ riesgo_portafolio_detallado.pct_usa|pct:0 }}</div>
+                <div class="kpi-value text-primary">{{ riesgo_portafolio_detallado.pct_usa|pct:1 }}</div>
                 <div class="text-body-secondary small">Base: portafolio invertido</div>
             </div>
         </div>
@@ -114,8 +126,17 @@
         <div class="card h-100 kpi-card">
             <div class="card-body">
                 <div class="text-muted small" data-bs-toggle="tooltip" title="Exposición económica real a activos argentinos. Base: portafolio invertido.">Exposición Argentina</div>
-                <div class="kpi-value text-warning-emphasis">{{ riesgo_portafolio_detallado.pct_argentina|pct:0 }}</div>
+                <div class="kpi-value text-warning-emphasis">{{ riesgo_portafolio_detallado.pct_argentina|pct:1 }}</div>
                 <div class="text-body-secondary small">Base: portafolio invertido</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card h-100 kpi-card">
+            <div class="card-body">
+                <div class="text-muted small" data-bs-toggle="tooltip" title="Exposición económica fuera de USA y Argentina. Base: portafolio invertido.">Exposición resto</div>
+                <div class="kpi-value text-secondary">{{ exposicion_resto.pct|pct:1 }}</div>
+                <div class="text-body-secondary small">{% for row in exposicion_resto.detalle %}{{ row.pais }} {{ row.pct|pct:1 }}{% if not forloop.last %} · {% endif %}{% empty %}Base: portafolio invertido{% endfor %}</div>
             </div>
         </div>
     </div>
@@ -146,6 +167,17 @@
             </div>
         </div>
     </div>
+    {% if kpis.titulos_eeuu %}
+    <div class="col-md-3">
+        <div class="card h-100 kpi-card">
+            <div class="card-body">
+                <div class="text-muted small" data-bs-toggle="tooltip" title="Títulos de la cuenta de EE.UU. según el estado de cuenta. IOL no los incluye en su total en pesos. No entran en exposición, concentración ni rendimiento porque su detalle por activo todavía no se sincroniza.">Títulos en cuenta EE.UU.</div>
+                <div class="kpi-value text-primary">{{ kpis.titulos_eeuu|currency:0 }}</div>
+                <div class="text-body-secondary small">US$ {{ kpis.titulos_eeuu_usd|floatformat:2 }} · sin detalle por activo</div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 </section>
 
 <section class="mb-4">
@@ -153,7 +185,7 @@
 </section>
 
 <section class="mb-4">
-    {% include 'dashboard/operations_flow_panel.html' with title='Actividad operativa reciente' subtitle='Flujos recientes que ya impactan aportes, dividendos y movimiento real del mes.' row_limit=':3' panel_mode='compact' %}
+    {% include 'dashboard/operations_flow_panel.html' with title='Actividad operativa reciente' subtitle='Operaciones de los últimos 30 días. Los dólares se convierten al tipo de cambio de IOL.' analytics_mensual=actividad_reciente period_label='en los últimos 30 días' row_limit=':3' panel_mode='compact' %}
 </section>
 
 <section class="mb-4">
@@ -165,6 +197,21 @@
         <h2 class="mb-1">Contexto macro local</h2>
         <p class="text-muted mb-0">Dólar oficial y financiero, inflación, BADLAR, UVA y lectura real del patrimonio.</p>
     </div>
+    {% if freshness.macro_stale_series %}
+    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <strong>Datos macro atrasados.</strong>
+            {% for serie in freshness.macro_stale_series %}{{ serie.label }} al {{ serie.fecha|date:"d/m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+        </div>
+        {% if user.is_staff %}
+        <form method="post" action="{% url 'dashboard:sync_local_macro' %}">
+            {% csrf_token %}
+            <input type="hidden" name="origen" value="resumen">
+            <button type="submit" class="btn btn-sm btn-outline-dark">Actualizar macro</button>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
 </section>
 
 <section class="row g-3 mb-4">
@@ -219,15 +266,15 @@
     <div class="col-md-3">
         <div class="card h-100 kpi-card">
             <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Estimación del patrimonio total expresado en USD usando el tipo de cambio mayorista BCRA.">Total IOL USD oficial</div>
+                <div class="text-muted small" data-bs-toggle="tooltip" title="Patrimonio total, incluida la cuenta de EE.UU., expresado en dólares al tipo de cambio que aplica IOL.">Total en dólares</div>
                 <div class="kpi-value text-success">
-                    {% if macro_local.total_iol_usd_oficial %}
-                    {{ macro_local.total_iol_usd_oficial|floatformat:2 }}
+                    {% if macro_local.total_iol_usd %}
+                    US$ {{ macro_local.total_iol_usd|floatformat:"0g" }}
                     {% else %}
                     N/D
                     {% endif %}
                 </div>
-                <div class="text-body-secondary small">Estimado con TC mayorista BCRA</div>
+                <div class="text-body-secondary small">{% if macro_local.total_iol_usd_rate %}A {{ macro_local.total_iol_usd_rate|currency:0 }} por dólar (IOL){% else %}Sin tipo de cambio disponible{% endif %}</div>
                 <div class="text-body-secondary small">
                     BADLAR:
                     {% if macro_local.badlar_privada is not None %}
@@ -242,7 +289,7 @@
     <div class="col-md-3">
         <div class="card h-100 kpi-card">
             <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Rendimiento acumulado del año deflactado por inflación. Compara retorno nominal contra IPC YTD.">Rendimiento real YTD</div>
+                <div class="text-muted small" data-bs-toggle="tooltip" title="Variación del patrimonio en el año, descontada la inflación. Incluye aportes y retiros, porque IOL no los informa. Solo se calcula si hay un cierre de diciembre e inflación del mismo período.">Variación real en el año</div>
                 <div class="kpi-value {% if macro_local.portfolio_return_ytd_real is not None and macro_local.portfolio_return_ytd_real >= 0 %}text-success{% elif macro_local.portfolio_return_ytd_real is not None %}text-danger{% else %}text-muted{% endif %}">
                     {% if macro_local.portfolio_return_ytd_real is not None %}
                     {{ macro_local.portfolio_return_ytd_real|pct:2 }}
@@ -251,7 +298,7 @@
                     {% endif %}
                 </div>
                 <div class="text-body-secondary small">
-                    Nominal YTD:
+                    Nominal en el año:
                     {% if macro_local.portfolio_return_ytd_nominal is not None %}
                     {{ macro_local.portfolio_return_ytd_nominal|pct:2 }}
                     {% else %}
@@ -259,7 +306,7 @@
                     {% endif %}
                 </div>
                 <div class="text-body-secondary small">
-                    Base: {% if macro_local.portfolio_return_ytd_base_date %}{{ macro_local.portfolio_return_ytd_base_date }}{% else %}-{% endif %}
+                    {% if macro_local.portfolio_return_ytd_nominal is None %}Sin foto de cierre de año para comparar{% elif macro_local.portfolio_return_ytd_real is None %}Sin inflación del mismo período · Base: {{ macro_local.portfolio_return_ytd_base_date }}{% else %}Base: {{ macro_local.portfolio_return_ytd_base_date }}{% endif %}
                     {% if macro_local.portfolio_return_ytd_is_partial %}
                     <span class="badge text-bg-warning ms-1">Parcial</span>
                     {% endif %}
@@ -379,6 +426,9 @@
         <div class="card h-100">
             <div class="card-header bg-transparent">
                 <h5 class="mb-0">Evolución del Portafolio</h5>
+                {% if evolucion_historica_obj.tiene_datos %}
+                <small class="text-muted">Último año · {{ evolucion_historica_obj.fechas|length }} días con datos. Entre puntos alejados, la línea solo los une.</small>
+                {% endif %}
             </div>
             <div class="card-body">
                 {% if evolucion_historica_obj.tiene_datos %}
@@ -403,13 +453,13 @@
             <div class="card-body">
                 <div class="d-flex gap-2 mb-3">
                     <span class="badge text-bg-danger">Críticas: {{ alerts_critical_count }}</span>
-                    <span class="badge text-bg-warning">Warning: {{ alerts_warning_count }}</span>
+                    <span class="badge text-bg-warning">Advertencias: {{ alerts_warning_count }}</span>
                 </div>
                 {% if alerts %}
                     <div class="list-group list-group-flush">
                         {% for alert in alerts|slice:":5" %}
                         <div class="list-group-item px-0">
-                            <div class="fw-semibold">{{ alert.tipo|title }}</div>
+                            <div class="fw-semibold">{{ alert.tipo_label }}</div>
                             <div class="small text-muted">{{ alert.mensaje }}</div>
                         </div>
                         {% endfor %}
@@ -417,7 +467,13 @@
                 {% else %}
                     <div class="empty-state py-3">
                         <div class="empty-state-title">Sin alertas activas</div>
-                        <div class="empty-state-description mb-0">Estado estable del portafolio.</div>
+                        <div class="empty-state-description mb-0">Ninguna regla supera su umbral: top 10 (50%), liquidez (40%), país (60%), sector (30%) y pérdida por activo (20%).</div>
+                    </div>
+                {% endif %}
+                {% if unclassified_positions.symbols %}
+                    <div class="small text-muted border-top pt-2 mt-2">
+                        Sin clasificar: {{ unclassified_positions.symbols|join:", " }}
+                        ({{ unclassified_positions.pct_invertido|pct:1 }} de lo invertido). No suman a país ni sector.
                     </div>
                 {% endif %}
             </div>
@@ -432,6 +488,9 @@ const resumenEvolution = {{ evolucion_historica|safe }};
 
 document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
 
+// Eje por fecha real: las fechas llegan como AAAA-MM-DD, en UTC.
+const formatResumenDate = value => new Date(value).toLocaleDateString('es-AR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: '2-digit' });
+
 function createResumenEvolutionChart() {
     const canvas = document.getElementById('evolucionResumenChart');
     if (!canvas || !resumenEvolution.tiene_datos) return;
@@ -443,15 +502,14 @@ function createResumenEvolutionChart() {
     new Chart(ctx, {
         type: 'line',
         data: {
-            labels: resumenEvolution.fechas,
             datasets: [{
                 label: 'Total IOL',
-                data: resumenEvolution.total_iol,
+                data: resumenEvolution.fechas.map((fecha, i) => ({ x: Date.parse(fecha), y: resumenEvolution.total_iol[i] })),
                 borderColor: '#2563EB',
                 backgroundColor: gradient,
                 fill: true,
-                tension: 0.35,
-                pointRadius: 0,
+                tension: 0,
+                pointRadius: 3,
             }]
         },
         options: {
@@ -462,13 +520,14 @@ function createResumenEvolutionChart() {
                 legend: { display: false },
                 tooltip: {
                     callbacks: {
-                        label: function(ctx) { return ` ${window.formatCurrencyAr(ctx.raw, 0)}`; }
+                        title: items => formatResumenDate(items[0].parsed.x),
+                        label: function(ctx) { return ` ${window.formatCurrencyAr(ctx.parsed.y, 0)}`; }
                     }
                 }
             },
             scales: {
-                x: { grid: { display: false } },
-                y: { grid: { color: 'rgba(148,163,184,0.2)' } }
+                x: { type: 'linear', grid: { display: false }, ticks: { maxTicksLimit: 7, callback: value => formatResumenDate(value) } },
+                y: { grid: { color: 'rgba(148,163,184,0.2)' }, ticks: { callback: value => window.formatCurrencyAr(value, 0) } }
             }
         }
     });

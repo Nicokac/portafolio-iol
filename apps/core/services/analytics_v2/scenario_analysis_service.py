@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from django.db.models import Max
 
+from apps.core.services.fci_classification import CASH_MANAGEMENT_FCI_SYMBOLS
 from apps.core.services.analytics_v2.helpers import (
     aggregate_numeric_items,
     build_data_quality_flags,
@@ -26,7 +27,7 @@ from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 class ScenarioAnalysisService:
     """Calcula impacto heuristico de escenarios MVP sobre posiciones actuales."""
 
-    CASH_MANAGEMENT_SYMBOLS = {"ADBAICA", "IOLPORA", "PRPEDOB"}
+    CASH_MANAGEMENT_SYMBOLS = CASH_MANAGEMENT_FCI_SYMBOLS
     TECH_VULNERABILITY_MEDIUM_THRESHOLD = -8.0
     TECH_VULNERABILITY_HIGH_THRESHOLD = -12.0
     ARGENTINA_VULNERABILITY_MEDIUM_THRESHOLD = -10.0

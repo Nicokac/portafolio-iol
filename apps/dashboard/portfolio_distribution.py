@@ -1,5 +1,6 @@
 from typing import Dict, List
 
+from apps.core.services.account_valuation import normalize_currency as _normalize_account_currency
 from apps.parametros.models import ParametroActivo
 
 
@@ -12,15 +13,14 @@ def _is_technology_sector(sector: str | None) -> bool:
     return normalized.startswith('tecnolog')
 
 
-def _normalize_account_currency(moneda: str | None) -> str:
-    normalized = str(moneda or '').strip()
-    mapping = {
-        'ARS': 'ARS',
-        'peso_Argentino': 'ARS',
-        'USD': 'USD',
-        'dolar_Estadounidense': 'USD',
-    }
-    return mapping.get(normalized, normalized)
+def _add_cash_by_currency(distribucion: Dict[str, float], resumen: list, usd_ars_rate) -> None:
+    """Suma el cash de cada cuenta, en pesos, a la moneda que corresponde."""
+    for cuenta in resumen:
+        moneda = _normalize_account_currency(cuenta.moneda)
+        if moneda not in {'ARS', 'USD'}:
+            continue
+        rate = float(usd_ars_rate or 1) if moneda == 'USD' else 1.0
+        distribucion[moneda] = distribucion.get(moneda, 0) + float(cuenta.disponible) * rate
 
 
 def _build_distribution_from_items(items: List[Dict], field: str) -> Dict[str, float]:
@@ -43,7 +43,7 @@ def _aggregate_sector_labels(distribucion: Dict[str, float]) -> Dict[str, float]
 
 # --- Builders con inputs explícitos ---
 
-def build_resumen_cash_distribution_by_country(resumen: list) -> Dict[str, float]:
+def build_resumen_cash_distribution_by_country(resumen: list, usd_ars_rate=None) -> Dict[str, float]:
     """Distribuye el cash disponible por país (USA / Argentina) según la moneda de cada cuenta."""
     distribucion: Dict[str, float] = {}
     for cuenta in resumen:
@@ -51,6 +51,8 @@ def build_resumen_cash_distribution_by_country(resumen: list) -> Dict[str, float
         if monto <= 0:
             continue
         pais = 'USA' if _normalize_account_currency(cuenta.moneda) == 'USD' else 'Argentina'
+        if pais == 'USA':
+            monto *= float(usd_ars_rate or 1)
         distribucion[pais] = distribucion.get(pais, 0) + monto
     return distribucion
 
@@ -95,7 +97,7 @@ def build_distribucion_tipo_patrimonial(
     return _build_distribution_from_items(activos_con_metadata, 'tipo_patrimonial')
 
 
-def build_distribucion_moneda(*, portafolio: list, resumen: list) -> Dict[str, float]:
+def build_distribucion_moneda(*, portafolio: list, resumen: list, usd_ars_rate=None) -> Dict[str, float]:
     """Distribución por moneda económica/subyacente (exposición real). Incluye cash disponible."""
     simbolos = [activo.simbolo for activo in portafolio]
     parametros = {p.simbolo: p for p in ParametroActivo.objects.filter(simbolo__in=simbolos)}
@@ -116,16 +118,12 @@ def build_distribucion_moneda(*, portafolio: list, resumen: list) -> Dict[str, f
                 moneda = 'ARS'
         distribucion[moneda] = distribucion.get(moneda, 0) + float(activo.valorizado)
 
-    for cuenta in resumen:
-        if cuenta.moneda == 'ARS':
-            distribucion['ARS'] = distribucion.get('ARS', 0) + float(cuenta.disponible)
-        elif cuenta.moneda == 'USD':
-            distribucion['USD'] = distribucion.get('USD', 0) + float(cuenta.disponible)
+    _add_cash_by_currency(distribucion, resumen, usd_ars_rate)
 
     return distribucion
 
 
-def build_distribucion_moneda_operativa(*, portafolio: list, resumen: list) -> Dict[str, float]:
+def build_distribucion_moneda_operativa(*, portafolio: list, resumen: list, usd_ars_rate=None) -> Dict[str, float]:
     """Distribución por moneda operativa (cotización). Incluye cash disponible."""
     distribucion: Dict[str, float] = {}
 
@@ -138,11 +136,7 @@ def build_distribucion_moneda_operativa(*, portafolio: list, resumen: list) -> D
             moneda = 'ARS'
         distribucion[moneda] = distribucion.get(moneda, 0) + float(activo.valorizado)
 
-    for cuenta in resumen:
-        if cuenta.moneda == 'ARS':
-            distribucion['ARS'] = distribucion.get('ARS', 0) + float(cuenta.disponible)
-        elif cuenta.moneda == 'USD':
-            distribucion['USD'] = distribucion.get('USD', 0) + float(cuenta.disponible)
+    _add_cash_by_currency(distribucion, resumen, usd_ars_rate)
 
     return distribucion
 
@@ -163,7 +157,7 @@ def build_concentracion_patrimonial(*, kpis: Dict) -> Dict[str, float]:
     return {
         'Liquidez': (kpis['liquidez_operativa'] / total_iol * 100),
         'Cash Management': (kpis['fci_cash_management'] / total_iol * 100),
-        'Invertido': (kpis['portafolio_invertido'] / total_iol * 100),
+        'Invertido': ((kpis['portafolio_invertido'] + kpis.get('titulos_eeuu', 0)) / total_iol * 100),
     }
 
 

@@ -899,7 +899,7 @@ class TestDashboardSelectors(TestCase):
         fecha = timezone.now()
         make_activo(fecha, "MELI", Decimal("900000"), tipo="CEDEARS", mercado="BCBA")
         make_activo(fecha, "GGAL", Decimal("600000"), tipo="ACCIONES", mercado="BCBA")
-        make_activo(fecha, "ADBAICA", Decimal("300000"), tipo="FondoComundeInversion", mercado="BCBA")
+        make_activo(fecha, "PRPEDOB", Decimal("300000"), tipo="FondoComundeInversion", mercado="BCBA")
 
         cached_payload = {
             "rows": [
@@ -1752,14 +1752,17 @@ class TestDashboardSelectors(TestCase):
 
         kpis = get_dashboard_kpis()
 
+        # (26.317.309,04 - 25.813.062,64) / 370,77 = 1.360 pesos por dolar
+        assert kpis['usd_ars_rate'] == Decimal('1360.00')
+
         assert kpis['cash_ars'] == Decimal('0.47')
         assert kpis['cash_usd'] == Decimal('0.56')
         assert kpis['cash_a_liquidar_ars'] == Decimal('10063847.36')
         assert kpis['cash_a_liquidar_usd'] == Decimal('0.00')
-        assert kpis['cash_disponible_broker'] == Decimal('1.03')
+        assert kpis['cash_disponible_broker'] == Decimal('762.0700')
         assert kpis['total_broker_en_pesos'] == Decimal('26317309.04')
         assert kpis['total_iol'] == Decimal('26317309.04')
-        assert kpis['total_iol_legacy_calculated'] == Decimal('1001.03')
+        assert kpis['total_iol_legacy_calculated'] == Decimal('1360762.0700')
 
     def test_get_dashboard_kpis_with_percentages(self):
         """Test que los KPIs incluyen los porcentajes de los bloques patrimoniales."""
@@ -1826,7 +1829,7 @@ class TestDashboardSelectors(TestCase):
 
         make_resumen(fecha, disponible=200.00)
         make_activo(fecha, 'CAU1', valorizado=1000.00, tipo='CAUCIONESPESOS')
-        make_activo(fecha, 'ADBAICA', valorizado=500.00, tipo='FondoComundeInversion')
+        make_activo(fecha, 'PRPEDOB', valorizado=500.00, tipo='FondoComundeInversion')
         make_activo(fecha, 'AAPL', valorizado=1300.00, tipo='ACCIONES', moneda='USD')
 
         kpis = get_dashboard_kpis()
@@ -1926,7 +1929,7 @@ class TestDashboardSelectors(TestCase):
             make_activo(fecha, f'ACT{i}', valorizado=1000 - i * 50)
 
         make_activo(fecha, 'CAU1', valorizado=10000, tipo='CAUCIONESPESOS')
-        make_activo(fecha, 'ADBAICA', valorizado=5000, tipo='FondoComundeInversion')
+        make_activo(fecha, 'PRPEDOB', valorizado=5000, tipo='FondoComundeInversion')
 
         kpis = get_dashboard_kpis()
 
@@ -5663,7 +5666,7 @@ class TestDashboardSelectors(TestCase):
             tipo_patrimonial='Equity',
         )
         ParametroActivo.objects.create(
-            simbolo='ADBAICA',
+            simbolo='PRPEDOB',
             sector='Cash Mgmt',
             bloque_estrategico='Liquidez',
             pais_exposicion='Argentina',
@@ -5678,7 +5681,7 @@ class TestDashboardSelectors(TestCase):
         )
         make_activo(fecha, 'AAPL', valorizado=1000.00, moneda='USD')
         make_activo(fecha, 'YPF', valorizado=500.00)
-        make_activo(fecha, 'ADBAICA', valorizado=200.00, tipo='FondoComundeInversion')
+        make_activo(fecha, 'PRPEDOB', valorizado=200.00, tipo='FondoComundeInversion')
         make_activo(fecha, 'CAU1', valorizado=300.00, tipo='CAUCIONESPESOS')
         make_resumen(fecha, disponible=400.00)
 
@@ -5694,7 +5697,7 @@ class TestDashboardSelectors(TestCase):
         fecha = timezone.now()
 
         make_activo(fecha, 'AAPL', valorizado=1000.00, ganancia_dinero=200.00, tipo='ACCIONES', moneda='USD')
-        make_activo(fecha, 'ADBAICA', valorizado=500.00, ganancia_dinero=50.00, tipo='FondoComundeInversion')
+        make_activo(fecha, 'PRPEDOB', valorizado=500.00, ganancia_dinero=50.00, tipo='FondoComundeInversion')
         make_activo(fecha, 'CAU1', valorizado=1500.00, ganancia_dinero=10.00, tipo='CAUCIONESPESOS')
 
         kpis = get_dashboard_kpis()

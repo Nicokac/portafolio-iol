@@ -1,11 +1,11 @@
 from decimal import Decimal
 from typing import Dict, List
 
+from apps.core.services.account_valuation import get_us_account_titles_usd, get_us_account_total_usd
+from apps.core.services.fci_classification import CASH_MANAGEMENT_FCI_SYMBOLS, INVESTMENT_FCI_SYMBOLS
 from apps.dashboard.portfolio_distribution import _normalize_account_currency
 from apps.parametros.models import ParametroActivo
 
-
-_FCI_CASH_MANAGEMENT_SIMBOLOS = frozenset(['ADBAICA', 'IOLPORA', 'PRPEDOB'])
 
 _TIPO_TRADUCCIONES = {
     'CEDEARS': 'CEDEAR',
@@ -79,7 +79,9 @@ def build_portafolio_enriquecido(
 
 def _is_cash_management_fci(activo, fci_profile: dict | None) -> bool:
     simbolo_upper = activo.simbolo.upper()
-    if simbolo_upper in _FCI_CASH_MANAGEMENT_SIMBOLOS:
+    if simbolo_upper in INVESTMENT_FCI_SYMBOLS:
+        return False
+    if simbolo_upper in CASH_MANAGEMENT_FCI_SYMBOLS:
         return True
     if activo.tipo != 'FondoComundeInversion':
         return False
@@ -165,41 +167,59 @@ def extract_resumen_cash_components(resumen: list) -> Dict[str, Decimal]:
     }
 
 
-def build_dashboard_kpis(portafolio: list, portafolio_clasificado: Dict, resumen: list) -> Dict:
-    """Calcula KPIs del dashboard dado el portafolio ya clasificado y el resumen de cuentas."""
+def build_dashboard_kpis(
+    portafolio: list,
+    portafolio_clasificado: Dict,
+    resumen: list,
+    usd_ars_rate: Decimal | None = None,
+) -> Dict:
+    """Calcula KPIs, en pesos, dado el portafolio ya clasificado y el resumen de cuentas.
+
+    Las posiciones llegan valuadas en pesos; aca se convierten el cash y la cuenta de EE.UU.
+    """
     cash_components = extract_resumen_cash_components(resumen)
+    rate = usd_ars_rate or Decimal('1')
     cash_ars = cash_components['cash_immediate_ars']
     cash_usd = cash_components['cash_immediate_usd']
+    cash_usd_en_pesos = cash_usd * rate
+    titulos_eeuu_usd = get_us_account_titles_usd(resumen)
+    titulos_eeuu = titulos_eeuu_usd * rate
     cash_a_liquidar_ars = cash_components['cash_pending_ars']
     cash_a_liquidar_usd = cash_components['cash_pending_usd']
     total_broker_en_pesos = cash_components['total_broker_en_pesos']
 
     total_activos_valorizados = sum(activo.valorizado for activo in portafolio)
-    total_iol_calculado = total_activos_valorizados + cash_ars + cash_usd
-    total_iol = total_broker_en_pesos if total_broker_en_pesos > 0 else total_iol_calculado
+    total_iol_calculado = total_activos_valorizados + cash_ars + cash_usd_en_pesos + titulos_eeuu
+    # `totalEnPesos` de IOL no incluye la cuenta de EE.UU.: se suma aparte.
+    total_eeuu = get_us_account_total_usd(resumen) * rate
+    total_iol = total_broker_en_pesos + total_eeuu if total_broker_en_pesos > 0 else total_iol_calculado
 
     caucion_valor = sum(
         item['activo'].valorizado
         for item in portafolio_clasificado['liquidez']
         if item['tipo_traducido'] == 'Caución'
     )
-    liquidez_operativa = caucion_valor + cash_ars + cash_usd
+    liquidez_operativa = caucion_valor + cash_ars + cash_usd_en_pesos
     fci_cash_valor = sum(item['activo'].valorizado for item in portafolio_clasificado['fci_cash_management'])
     portafolio_invertido = sum(item['activo'].valorizado for item in portafolio_clasificado['inversion'])
 
-    cash_disponible_broker = cash_ars + cash_usd
+    cash_disponible_broker = cash_ars + cash_usd_en_pesos
     caucion_colocada = caucion_valor
     liquidez_estrategica = fci_cash_valor
     liquidez_total_combinada = cash_disponible_broker + caucion_colocada + liquidez_estrategica
     total_patrimonio_modelado = (
-        portafolio_invertido + liquidez_estrategica + cash_disponible_broker + caucion_colocada
+        portafolio_invertido + liquidez_estrategica + cash_disponible_broker + caucion_colocada + titulos_eeuu
     )
+
+    # IOL informa la caucion tambien como saldo a liquidar: se descuenta para no mostrarla dos veces.
+    caucion_incluida = caucion_valor > 0 and cash_a_liquidar_ars >= caucion_valor
+    otros_a_liquidar_ars = cash_a_liquidar_ars - caucion_valor if caucion_incluida else cash_a_liquidar_ars
 
     titulos_valorizados = sum(
         activo.valorizado for activo in portafolio
         if activo.tipo in ['CEDEARS', 'ACCIONES', 'TitulosPublicos'] or 'ETF' in activo.simbolo.upper()
     )
-    capital_invertido_real = total_iol - liquidez_operativa - fci_cash_valor
+    capital_invertido_real = total_iol - liquidez_operativa - fci_cash_valor - titulos_eeuu
 
     inversion = portafolio_clasificado['inversion']
     rendimiento_total_dinero = sum(item['activo'].ganancia_dinero for item in inversion)
@@ -236,9 +256,14 @@ def build_dashboard_kpis(portafolio: list, portafolio_clasificado: Dict, resumen
         'titulos_valorizados': titulos_valorizados,
         'cash_ars': cash_ars,
         'cash_usd': cash_usd,
+        'cash_usd_en_pesos': cash_usd_en_pesos,
+        'usd_ars_rate': usd_ars_rate,
+        'titulos_eeuu': titulos_eeuu,
+        'titulos_eeuu_usd': titulos_eeuu_usd,
         'cash_a_liquidar_ars': cash_a_liquidar_ars,
         'cash_a_liquidar_usd': cash_a_liquidar_usd,
-        'cash_a_liquidar_broker': cash_a_liquidar_ars + cash_a_liquidar_usd,
+        'cash_a_liquidar_broker': cash_a_liquidar_ars + cash_a_liquidar_usd * rate,
+        'cash_a_liquidar_sin_caucion': otros_a_liquidar_ars + cash_a_liquidar_usd * rate,
         'cash_disponible_broker': cash_disponible_broker,
         'caucion_valor': caucion_valor,
         'caucion_colocada': caucion_colocada,
@@ -290,7 +315,7 @@ def build_dashboard_kpis(portafolio: list, portafolio_clasificado: Dict, resumen
             'performance_family_comparison': 'retorno temporal sobre patrimonio total usando PortfolioSnapshot.total_iol',
             'pct_liquidez_total': '(liquidez operativa + cash management) / total iol',
             'pct_portafolio_invertido': 'portafolio invertido / total iol',
-            'total_iol': 'si existe total_en_pesos desde estadocuenta se usa como ancla broker; si no, fallback a activos + cash inmediato',
+            'total_iol': 'total_en_pesos de estadocuenta + cuenta EE.UU. al tipo de cambio de IOL; si no existe, fallback a activos + cash inmediato',
             'total_patrimonio_modelado': 'portafolio invertido + cash disponible broker + caucion colocada + fci cash management',
             'pct_liquidez_operativa': 'cash disponible broker / total patrimonio modelado',
             'pct_caucion_colocada': 'caucion colocada / total patrimonio modelado',
@@ -348,7 +373,7 @@ def build_portfolio_scope_summary(kpis: Dict, cash_components: Dict) -> Dict:
     cash_usd = float(cash_components['cash_immediate_usd'])
     cash_a_liquidar_ars = float(cash_components['cash_pending_ars'])
     cash_a_liquidar_usd = float(cash_components['cash_pending_usd'])
-    portfolio_total_broker = float(kpis.get('total_broker_en_pesos') or kpis.get('total_iol') or 0.0)
+    portfolio_total_broker = float(kpis.get('total_iol') or kpis.get('total_broker_en_pesos') or 0.0)
     invested_portfolio = float(kpis.get('portafolio_invertido') or 0.0)
     caucion_colocada = float(kpis.get('caucion_colocada') or 0.0)
     cash_management_fci = float(kpis.get('fci_cash_management') or 0.0)

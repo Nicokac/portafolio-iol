@@ -57,8 +57,8 @@ def build_dashboard_kpis_payload(
     return build_dashboard_kpis_fn(portafolio, portafolio_clasificado, resumen)
 
 
-def build_macro_local_context_payload(*, total_iol: float | None = None) -> Dict:
-    return LocalMacroSeriesService().get_context_summary(total_iol=total_iol)
+def build_macro_local_context_payload(*, total_iol: float | None = None, usd_ars_rate=None) -> Dict:
+    return LocalMacroSeriesService().get_context_summary(total_iol=total_iol, usd_ars_rate=usd_ars_rate)
 
 
 def build_distribucion_sector_payload(
