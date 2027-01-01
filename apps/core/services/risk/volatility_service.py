@@ -5,6 +5,7 @@ import pandas as pd
 from django.db.models import Max
 from django.utils import timezone
 
+from apps.core.services.account_valuation import convert_latest_positions_to_ars
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
 from apps.core.services.performance.twr_service import TWRService
@@ -138,18 +139,19 @@ class VolatilityService:
         if not latest_extraction:
             return pd.Series(dtype=float), self._build_proxy_metadata()
 
-        positions = list(
-            ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_extraction)
-            .exclude(simbolo__isnull=True)
-            .exclude(simbolo="")
-            .exclude(mercado__isnull=True)
-            .exclude(mercado="")
-            .values("simbolo", "mercado", "valorizado")
+        positions = convert_latest_positions_to_ars(
+            list(
+                ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_extraction)
+                .exclude(simbolo__isnull=True)
+                .exclude(simbolo="")
+                .exclude(mercado__isnull=True)
+                .exclude(mercado="")
+            )
         )
         if not positions:
             return pd.Series(dtype=float), self._build_proxy_metadata()
 
-        total_value = sum(float(position["valorizado"] or 0.0) for position in positions)
+        total_value = sum(float(position.valorizado or 0.0) for position in positions)
         if total_value <= 0:
             return pd.Series(dtype=float), self._build_proxy_metadata(total_positions=len(positions))
 
@@ -166,8 +168,8 @@ class VolatilityService:
         covered_value = 0.0
         covered_positions = 0
         for position in positions:
-            symbol = position["simbolo"]
-            market = position["mercado"]
+            symbol = position.simbolo
+            market = position.mercado
             series = self.historical_price_service.build_close_series(symbol, market, business_dates)
             if series.empty or len(series.dropna()) < 2:
                 continue
@@ -176,7 +178,7 @@ class VolatilityService:
             if asset_returns.empty:
                 continue
 
-            position_value = float(position["valorizado"] or 0.0)
+            position_value = float(position.valorizado or 0.0)
             weight = position_value / total_value
             weighted_returns.append(asset_returns.mul(weight))
             covered_value += position_value

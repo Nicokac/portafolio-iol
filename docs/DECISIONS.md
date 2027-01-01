@@ -627,3 +627,26 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - las propuestas guardadas antes de este cambio conservan los textos con los que se guardaron
 - las senales que genera Analytics v2 mantienen sus textos; se revisan junto con Analisis
+
+---
+
+## D-019 - Rediseno de Estrategia y objetivos unicos
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- el peor escenario es el de mayor perdida de todo el catalogo; antes se comparaban solo dos
+- la fragilidad se informa para la prueba de estres con mayor perdida, no siempre para la crisis local
+- los objetivos de liquidez y pais y el maximo por posicion salen de `PortfolioParameters`, igual que en Planeacion
+- la comparacion con los objetivos y la composicion se miden sobre todo el patrimonio, con liquidez y cuenta de Estados Unidos
+- los objetivos por sector siguen fijos en el codigo, se miden sobre lo invertido y avisan sobrantes y faltantes
+- las posiciones y el cash en dolares se convierten a pesos en liquidez, estres, volatilidad, tracking error y Finviz
+- se quitaron las introducciones, los datos repetidos de Resumen y las tarjetas sin datos
+
+### Riesgo aceptado
+
+- los escenarios no incluyen la cuenta de Estados Unidos ni el cash en cuenta
+- `attribution_service` y `covariance_service` todavia usan posiciones en dolares sin convertir
+- el ranking de activos y el reparto mensual de Planeacion siguen usando la crisis local como prueba de fragilidad

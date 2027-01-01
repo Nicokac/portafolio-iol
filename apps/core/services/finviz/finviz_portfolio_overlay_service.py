@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.db.models import Max
 
 from apps.core.models import FinvizFundamentalsSnapshot
+from apps.core.services.account_valuation import convert_latest_positions_to_ars
 from apps.core.services.finviz.finviz_scoring_service import FinvizScoringService
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
@@ -22,8 +23,10 @@ class FinvizPortfolioOverlayService:
         if not latest_portfolio_date or not latest_finviz_date:
             return self._empty_overlay()
 
-        portfolio_rows = list(
-            ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_portfolio_date).order_by("simbolo")
+        portfolio_rows = convert_latest_positions_to_ars(
+            list(
+                ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_portfolio_date).order_by("simbolo")
+            )
         )
         invested_rows = [
             row for row in portfolio_rows

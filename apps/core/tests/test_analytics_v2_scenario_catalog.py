@@ -37,7 +37,7 @@ def test_scenario_catalog_service_can_resolve_single_scenario():
     scenario = service.get_scenario("argentina_stress")
 
     assert scenario is not None
-    assert scenario["label"] == "Stress Argentina"
+    assert scenario["label"] == "Crisis argentina"
     assert scenario["legacy_mapping_key"] == "argentina_crisis"
 
 

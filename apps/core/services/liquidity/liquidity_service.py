@@ -3,6 +3,7 @@ from typing import Dict, List
 
 from django.db.models import Max
 
+from apps.core.services.account_valuation import convert_latest_positions_to_ars
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
 
@@ -32,8 +33,8 @@ class LiquidityService:
         if not latest_date:
             return {}
 
-        activos = list(
-            ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_date)
+        activos = convert_latest_positions_to_ars(
+            list(ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_date))
         )
         if not activos:
             return {}

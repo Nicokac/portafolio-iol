@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.db.models import Max
 
+from apps.core.services.account_valuation import convert_latest_positions_to_ars
 from apps.core.services.finviz.finviz_scoring_service import FinvizScoringService
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
@@ -89,8 +90,10 @@ class FinvizOpportunityWatchlistService:
     def _load_current_holdings(self, latest_portfolio_date) -> dict[str, dict]:
         if not latest_portfolio_date:
             return {}
-        rows = list(
-            ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_portfolio_date).order_by("simbolo")
+        rows = convert_latest_positions_to_ars(
+            list(
+                ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_portfolio_date).order_by("simbolo")
+            )
         )
         invested_rows = [
             row for row in rows

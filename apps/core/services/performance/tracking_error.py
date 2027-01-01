@@ -7,6 +7,11 @@ from django.db.models import Max
 from django.utils import timezone
 
 from apps.core.config.parametros_benchmark import ParametrosBenchmark
+from apps.core.services.account_valuation import (
+    convert_usd_positions_to_ars,
+    get_usd_ars_rate,
+    normalize_currency,
+)
 from apps.core.services.benchmark_series_service import BenchmarkSeriesService
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
@@ -302,7 +307,13 @@ class TrackingErrorService:
         if not latest_port:
             return ParametrosBenchmark.DEFAULT_WEIGHTS.copy()
 
-        activos = list(ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_port))
+        cuentas = (
+            list(ResumenCuentaSnapshot.objects.filter(fecha_extraccion=latest_resumen)) if latest_resumen else []
+        )
+        usd_ars_rate = get_usd_ars_rate(cuentas)
+        activos = convert_usd_positions_to_ars(
+            list(ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_port)), usd_ars_rate
+        )
         if not activos:
             return ParametrosBenchmark.DEFAULT_WEIGHTS.copy()
 
@@ -312,10 +323,10 @@ class TrackingErrorService:
         }
 
         total_assets = sum(float(a.valorizado) for a in activos)
-        cash = 0.0
-        if latest_resumen:
-            cuentas = ResumenCuentaSnapshot.objects.filter(fecha_extraccion=latest_resumen)
-            cash = sum(float(c.disponible) for c in cuentas)
+        cash = sum(
+            float(c.disponible) * (float(usd_ars_rate or 1) if normalize_currency(c.moneda) == "USD" else 1.0)
+            for c in cuentas
+        )
 
         total = total_assets + cash
         if total <= 0:

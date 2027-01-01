@@ -267,6 +267,23 @@ body {
   }
 }
 
+/* Estrategia */
+.estrategia-barra {
+  height: 4px;
+  margin-top: var(--space-1);
+  border-radius: 2px;
+  background-color: var(--brand-neutral-200);
+}
+
+.estrategia-barra > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background-color: var(--brand-primary);
+}
+
+.estrategia-grafico { position: relative; height: 300px; }
+
 /* Avatar de usuario */
 .user-avatar {
   width: 32px;

@@ -1,3 +1,4 @@
+import unicodedata
 from collections import defaultdict
 from datetime import timedelta
 from typing import Dict, List
@@ -152,21 +153,24 @@ def build_evolucion_historica(*, days: int = 30, max_points: int = 14) -> Dict[s
     }
 
 
-def get_objetivos_rebalanceo() -> Dict[str, Dict[str, float]]:
+def get_objetivos_rebalanceo(*, liquidez: float = 20.0) -> Dict[str, Dict[str, float]]:
+    """La liquidez (con los FCI de cash management) es configurable; los sectores son fijos."""
     return {
         "patrimonial": {
-            "Liquidez": 25.0,
-            "Cash Management": 7.5,
-            "Invertido": 67.5,
+            "Liquidez": liquidez,
+            "Invertido": 100.0 - liquidez,
         },
         "sectorial": {
             "Tecnologia": 17.5,
             "ETF core": 22.5,
-            "Argentina": 12.5,
             "Bonos": 12.5,
             "Defensivos": 12.5,
         },
     }
+
+
+def _sin_acentos(text: str) -> str:
+    return "".join(char for char in unicodedata.normalize("NFD", text) if not unicodedata.combining(char))
 
 
 def mapear_sector_a_categoria(sector: str) -> str:
@@ -176,6 +180,7 @@ def mapear_sector_a_categoria(sector: str) -> str:
         "Soberano": "Bonos",
         "Corporativo": "Bonos",
         "Titulo Publico": "Bonos",
+        "CER": "Bonos",
         "Consumo defensivo": "Defensivos",
         "Utilities": "Defensivos",
         "Finanzas": "Defensivos",
@@ -184,7 +189,7 @@ def mapear_sector_a_categoria(sector: str) -> str:
         "Tecnologia / E-commerce": "Tecnologia",
         "Tecnologia / Semiconductores": "Tecnologia",
     }
-    return mapeo.get(sector, sector)
+    return mapeo.get(_sin_acentos(str(sector)), sector)
 
 
 def build_senales_rebalanceo(
@@ -192,12 +197,13 @@ def build_senales_rebalanceo(
     concentracion_patrimonial: Dict[str, float],
     concentracion_sectorial: Dict[str, float],
     latest_portafolio_data,
+    objetivos: Dict[str, Dict[str, float]] | None = None,
+    umbral_posicion_alta: float = 15.0,
 ) -> Dict[str, list]:
-    objetivos = get_objetivos_rebalanceo()
+    objetivos = objetivos or get_objetivos_rebalanceo()
     tolerancia_sobre = 5.0
     tolerancia_sub = 3.0
     umbral_minimo = 2.0
-    umbral_posicion_alta = 10.0
 
     patrimonial_sobreponderado = []
     patrimonial_subponderado = []
@@ -226,6 +232,10 @@ def build_senales_rebalanceo(
     for sector, actual in concentracion_sectorial.items():
         categoria = mapear_sector_a_categoria(sector)
         concentracion_agrupada[categoria] = concentracion_agrupada.get(categoria, 0) + actual
+    if concentracion_agrupada:
+        # Una categoria con objetivo y sin posiciones tambien es un faltante.
+        for categoria in objetivos["sectorial"]:
+            concentracion_agrupada.setdefault(categoria, 0.0)
 
     sectorial_sobreponderado = []
     sectorial_subponderado = []

@@ -489,7 +489,7 @@ class TestDashboardView:
         response = auth_client.get(reverse('dashboard:estrategia'))
         body = response.content.decode()
         assert response.status_code == 200
-        assert 'Historia de snapshots insuficiente para riesgo robusto' in body
+        assert 'Hay pocos días guardados en los últimos 90.' in body
 
     def test_planeacion_route_accessible_authenticated(self, auth_client):
         url = reverse('dashboard:planeacion')

@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from apps.portafolio_iol.selectors import build_portafolio_row
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
-from apps.core.models import Alert
+from apps.core.models import Alert, PortfolioParameters
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.iol_fci_catalog_service import IOLFCICatalogService
 from apps.core.services.account_valuation import (
@@ -202,6 +202,12 @@ from apps.dashboard.portfolio_enrichment import (
     extract_resumen_cash_components,
     build_liquidity_contract_summary,
     build_portfolio_scope_summary,
+)
+from apps.dashboard.strategy_summary import (
+    build_composicion,
+    build_desvios_sector,
+    build_objetivos,
+    get_fragility_level,
 )
 from apps.dashboard.selector_cache import (
     _get_cached_selector_result,
@@ -519,7 +525,8 @@ def get_evolucion_historica(days: int = 30, max_points: int = 14) -> Dict[str, l
 
 def get_objetivos_rebalanceo() -> Dict[str, Dict[str, float]]:
     """Define objetivos de asignacion por bloque patrimonial y sectorial."""
-    return _historical_get_objetivos_rebalanceo()
+    params = PortfolioParameters.get_active_or_default()
+    return _historical_get_objetivos_rebalanceo(liquidez=float(params.liquidez_target))
 
 
 def mapear_sector_a_categoria(sector: str) -> str:
@@ -529,11 +536,50 @@ def mapear_sector_a_categoria(sector: str) -> str:
 
 def get_senales_rebalanceo() -> Dict[str, list]:
     """Genera señales de rebalanceo basadas en objetivos definidos."""
+    patrimonial = {clave: float(valor) for clave, valor in get_concentracion_patrimonial().items()}
+    if patrimonial:
+        patrimonial["Liquidez"] += patrimonial.pop("Cash Management", 0.0)
     return build_senales_rebalanceo(
-        concentracion_patrimonial=get_concentracion_patrimonial(),
+        concentracion_patrimonial=patrimonial,
         concentracion_sectorial=get_concentracion_sectorial(),
         latest_portafolio_data=get_latest_portafolio_data(),
+        objetivos=get_objetivos_rebalanceo(),
+        umbral_posicion_alta=float(PortfolioParameters.get_active_or_default().max_single_position),
     )
+
+
+def get_estrategia_summary() -> Dict:
+    """Composicion del patrimonio y desvios contra los objetivos de Planeación."""
+    kpis = get_dashboard_kpis()
+    params = PortfolioParameters.get_active_or_default()
+    liquidez = float(kpis.get("liquidez_total_combinada") or 0)
+    titulos_eeuu = float(kpis.get("titulos_eeuu") or 0)
+    distribucion_pais = get_distribucion_pais(base="portafolio_invertido")
+    senales = get_senales_rebalanceo()
+    fragility_score = get_analytics_v2_dashboard_summary()["stress_testing"]["fragility_score"]
+    return {
+        "composicion": build_composicion(
+            distribucion_sector=get_distribucion_sector(base="portafolio_invertido"),
+            distribucion_pais=distribucion_pais,
+            distribucion_tipo=get_distribucion_tipo_patrimonial(base="portafolio_invertido"),
+            liquidez=liquidez,
+            titulos_eeuu=titulos_eeuu,
+        ),
+        "objetivos": build_objetivos(
+            distribucion_pais=distribucion_pais,
+            liquidez=liquidez,
+            titulos_eeuu=titulos_eeuu,
+            targets=params.get_target_weights_dict(),
+            tolerancia=float(params.rebalance_threshold),
+        ),
+        "sectores": build_desvios_sector(senales),
+        "posiciones": senales["posiciones_mayor_peso"],
+        "tolerancia": float(params.rebalance_threshold),
+        "max_posicion": float(params.max_single_position),
+        "sin_clasificar": senales["activos_sin_metadata"],
+        "fragilidad_nivel": get_fragility_level(fragility_score),
+        "liquidez_objetivo": float(params.liquidez_target),
+    }
 
 
 def get_snapshot_coverage_summary(days: int = 90) -> Dict[str, float | int | str | bool | None]:
@@ -731,6 +777,8 @@ def get_analytics_v2_dashboard_summary() -> Dict:
             stress_service=StressFragilityService(),
             expected_return_service=ExpectedReturnService(),
             local_macro_service=LocalMacroSignalsService(),
+            scenario_catalog_service=ScenarioCatalogService(),
+            stress_catalog_service=StressCatalogService(),
         )
 
     return _get_cached_selector_result("analytics_v2_dashboard_summary", build)

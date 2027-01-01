@@ -329,12 +329,28 @@ def build_analytics_v2_dashboard_summary(
     stress_service,
     expected_return_service,
     local_macro_service,
+    scenario_catalog_service,
+    stress_catalog_service,
 ) -> Dict:
     covariance_risk_result = resolved_risk["covariance_result"]
     risk_result = resolved_risk["active_result"]
-    argentina_stress = scenario_service.analyze("argentina_stress")
-    tech_shock = scenario_service.analyze("tech_shock")
-    fragility = stress_service.calculate("local_crisis_severe")
+    scenario_results = {
+        scenario["scenario_key"]: {
+            **scenario_service.analyze(scenario["scenario_key"]),
+            "scenario_key": scenario["scenario_key"],
+            "label": scenario["label"],
+        }
+        for scenario in scenario_catalog_service.list_scenarios()
+    }
+    argentina_stress = scenario_results["argentina_stress"]
+    tech_shock = scenario_results["tech_shock"]
+    fragility = min(
+        (
+            {**stress_service.calculate(stress["stress_key"]), "label": stress["label"]}
+            for stress in stress_catalog_service.list_stresses()
+        ),
+        key=lambda result: float(result.get("total_loss_pct") or 0.0),
+    )
     factor_result = factor_service.calculate()
     expected_return_result = expected_return_service.calculate()
     local_macro_result = local_macro_service.calculate()
@@ -363,10 +379,9 @@ def build_analytics_v2_dashboard_summary(
     covariance_observations = int(covariance_risk_result.get("covariance_observations") or 0)
     covariance_coverage_pct = float(covariance_risk_result.get("coverage_pct") or 0.0)
     covariance_warning = next(iter(covariance_risk_result.get("metadata", {}).get("warnings", [])), None)
-    worst_scenario = (
-        {"label": "Argentina Stress", **argentina_stress}
-        if (argentina_stress.get("total_impact_pct") or 0) <= (tech_shock.get("total_impact_pct") or 0)
-        else {"label": "Tech Shock", **tech_shock}
+    worst_scenario = min(
+        scenario_results.values(),
+        key=lambda result: float(result.get("total_impact_pct") or 0.0),
     )
 
     return {
@@ -384,12 +399,11 @@ def build_analytics_v2_dashboard_summary(
         "scenario_analysis": {
             "argentina_stress_pct": argentina_stress.get("total_impact_pct"),
             "tech_shock_pct": tech_shock.get("total_impact_pct"),
-            "confidence": min(
-                argentina_stress["metadata"]["confidence"],
-                tech_shock["metadata"]["confidence"],
-                key=lambda level: {"high": 3, "medium": 2, "low": 1}.get(level, 0),
-            ),
+            "confidence": worst_scenario["metadata"]["confidence"],
+            "worst_key": worst_scenario["scenario_key"],
             "worst_label": worst_scenario["label"],
+            "worst_impact_pct": worst_scenario.get("total_impact_pct"),
+            "worst_impact_money": worst_scenario.get("total_impact_money"),
             "interpretation": explanation_service.build_scenario_analysis_explanation({"worst_scenario": worst_scenario}),
         },
         "factor_exposure": {
@@ -401,6 +415,7 @@ def build_analytics_v2_dashboard_summary(
         },
         "stress_testing": {
             "scenario_key": fragility.get("scenario_key"),
+            "label": fragility["label"],
             "fragility_score": fragility.get("fragility_score"),
             "total_loss_pct": fragility.get("total_loss_pct"),
             "confidence": fragility["metadata"]["confidence"],

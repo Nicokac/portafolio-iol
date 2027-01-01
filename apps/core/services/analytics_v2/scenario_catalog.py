@@ -22,7 +22,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
     ScenarioCatalogEntry(
         definition=ScenarioDefinition(
             scenario_key="spy_down_10",
-            label="SPY -10%",
+            label="Caída del 10% en la bolsa de EE.UU.",
             description="Shock moderado sobre equity USA de referencia.",
         ),
         category="global_equity",
@@ -31,7 +31,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
     ScenarioCatalogEntry(
         definition=ScenarioDefinition(
             scenario_key="spy_down_20",
-            label="SPY -20%",
+            label="Caída del 20% en la bolsa de EE.UU.",
             description="Shock severo sobre equity USA de referencia.",
         ),
         category="global_equity",
@@ -40,7 +40,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
     ScenarioCatalogEntry(
         definition=ScenarioDefinition(
             scenario_key="tech_shock",
-            label="Shock Tech",
+            label="Caída de las tecnológicas",
             description="Caida sectorial concentrada en tecnologia y growth.",
         ),
         category="sector",
@@ -49,7 +49,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
     ScenarioCatalogEntry(
         definition=ScenarioDefinition(
             scenario_key="argentina_stress",
-            label="Stress Argentina",
+            label="Crisis argentina",
             description="Stress local sobre instrumentos con exposicion argentina.",
         ),
         category="country",
@@ -58,7 +58,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
     ScenarioCatalogEntry(
         definition=ScenarioDefinition(
             scenario_key="ars_devaluation",
-            label="Devaluacion ARS",
+            label="Devaluación del peso",
             description="Shock cambiario sobre exposicion dolarizada y activos locales en ARS.",
         ),
         category="fx",
@@ -67,7 +67,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
     ScenarioCatalogEntry(
         definition=ScenarioDefinition(
             scenario_key="em_stress",
-            label="Stress Emergentes",
+            label="Caída de los mercados emergentes",
             description="Compresion negativa sobre mercados emergentes y deuda relacionada.",
         ),
         category="emerging_markets",
@@ -76,7 +76,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
     ScenarioCatalogEntry(
         definition=ScenarioDefinition(
             scenario_key="usa_rates_up_200bps",
-            label="Tasas USA +200bps",
+            label="Suba de 2 puntos en las tasas de EE.UU.",
             description="Suba abrupta de tasas en Estados Unidos con impacto en bonos y equity sensible.",
         ),
         category="rates",

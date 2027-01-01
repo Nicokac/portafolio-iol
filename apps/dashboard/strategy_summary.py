@@ -1,0 +1,154 @@
+"""Composicion y desvios de Estrategia, medidos sobre todo el patrimonio."""
+from typing import Dict, List
+
+from apps.dashboard.portfolio_distribution import EMERGING_COUNTRIES
+
+LIQUIDITY_LABEL = "Liquidez"
+US_ACCOUNT_LABEL = "Cuenta de EE.UU. (sin detalle)"
+OTHERS_LABEL = "Otros"
+
+COUNTRY_LABELS = {"USA": "Estados Unidos", "EM": "Emergentes", "Latam": "Latinoamérica"}
+TYPE_LABELS = {
+    "Equity": "Acciones y CEDEARs",
+    "Bond": "Bonos",
+    "FCI": "Fondos comunes (FCI)",
+    "ETF": "Fondos de índice (ETF)",
+    "Cash": LIQUIDITY_LABEL,
+    "Hard Assets": "Activos reales",
+}
+SECTOR_LABELS = {
+    "FCI": "Fondos comunes (FCI)",
+    "CER": "Bonos CER",
+    "Soberano": "Bonos soberanos",
+    "Corporativo": "Bonos corporativos",
+    "Índice": "Fondos de índice",
+}
+SECTOR_CATEGORY_LABELS = {"ETF core": "Fondos de índice", "Tecnologia": "Tecnología"}
+
+FRAGILITY_HIGH = 60
+FRAGILITY_MEDIUM = 30
+
+
+def build_composicion(
+    *,
+    distribucion_sector: Dict[str, float],
+    distribucion_pais: Dict[str, float],
+    distribucion_tipo: Dict[str, float],
+    liquidez: float,
+    titulos_eeuu: float,
+    max_sectores: int = 8,
+) -> Dict[str, List[Dict]]:
+    """Las tres tablas parten de lo invertido y suman liquidez y cuenta de EE.UU.: comparten el total."""
+    sectores: Dict[str, float] = {}
+    for sector, valor in distribucion_sector.items():
+        # "Tecnología / Semiconductores" cuenta dentro de "Tecnología".
+        label = str(sector).split(" / ", 1)[0]
+        label = SECTOR_LABELS.get(label, label)
+        sectores[label] = sectores.get(label, 0.0) + float(valor)
+    paises = {COUNTRY_LABELS.get(pais, pais): float(valor) for pais, valor in distribucion_pais.items()}
+    tipos: Dict[str, float] = {}
+    for tipo, valor in distribucion_tipo.items():
+        label = TYPE_LABELS.get(tipo, tipo)
+        tipos[label] = tipos.get(label, 0.0) + float(valor)
+
+    for tabla in (sectores, paises, tipos):
+        tabla[LIQUIDITY_LABEL] = tabla.get(LIQUIDITY_LABEL, 0.0) + liquidez
+    if titulos_eeuu:
+        sectores[US_ACCOUNT_LABEL] = titulos_eeuu
+        tipos[US_ACCOUNT_LABEL] = titulos_eeuu
+        paises["Estados Unidos"] = paises.get("Estados Unidos", 0.0) + titulos_eeuu
+
+    return {
+        "sector": _to_rows(sectores, limit=max_sectores),
+        "pais": _to_rows(paises),
+        "tipo": _to_rows(tipos),
+    }
+
+
+def _to_rows(distribucion: Dict[str, float], *, limit: int | None = None) -> List[Dict]:
+    total = sum(distribucion.values())
+    if total <= 0:
+        return []
+    rows = [
+        {"label": label, "pct": valor / total * 100}
+        for label, valor in sorted(distribucion.items(), key=lambda item: -item[1])
+        if valor > 0
+    ]
+    if limit and len(rows) > limit + 1:
+        resto = rows[limit:]
+        rows = rows[:limit] + [
+            {"label": f"{OTHERS_LABEL} ({len(resto)})", "pct": sum(row["pct"] for row in resto)}
+        ]
+    return rows
+
+
+def build_objetivos(
+    *,
+    distribucion_pais: Dict[str, float],
+    liquidez: float,
+    titulos_eeuu: float,
+    targets: Dict[str, float],
+    tolerancia: float,
+) -> List[Dict]:
+    """Compara el patrimonio con los objetivos de Planeación. `diferencia` es lo que sobra (+) o falta (-)."""
+    total = sum(float(valor) for valor in distribucion_pais.values()) + liquidez + titulos_eeuu
+    if total <= 0:
+        return []
+    montos = {
+        "liquidez": liquidez,
+        "usa": float(distribucion_pais.get("USA", 0.0)) + titulos_eeuu,
+        "argentina": float(distribucion_pais.get("Argentina", 0.0)),
+        "emerging": sum(float(distribucion_pais.get(pais, 0.0)) for pais in EMERGING_COUNTRIES),
+    }
+    labels = {
+        "liquidez": LIQUIDITY_LABEL,
+        "usa": "Estados Unidos",
+        "argentina": "Argentina",
+        "emerging": "Mercados emergentes",
+    }
+    rows = []
+    for key, label in labels.items():
+        actual = montos[key] / total * 100
+        diferencia = actual - targets[key]
+        rows.append(
+            {
+                "key": key,
+                "label": label,
+                "actual": actual,
+                "objetivo": targets[key],
+                "diferencia": diferencia,
+                "monto": abs(diferencia) / 100 * total,
+                "estado": _estado(diferencia, tolerancia),
+            }
+        )
+    return rows
+
+
+def _estado(diferencia: float, tolerancia: float) -> str:
+    if abs(diferencia) <= tolerancia:
+        return "ok"
+    return "sobra" if diferencia > 0 else "falta"
+
+
+def build_desvios_sector(senales: Dict[str, list]) -> List[Dict]:
+    """Sectores fuera de rango. Los que no tienen objetivo no generan aviso."""
+    rows = [
+        {
+            "label": SECTOR_CATEGORY_LABELS.get(item["sector"], item["sector"]),
+            "actual": item["porcentaje"],
+            "objetivo": item["objetivo"],
+            "estado": estado,
+        }
+        for estado, key in (("sobra", "sectorial_sobreponderado"), ("falta", "sectorial_subponderado"))
+        for item in senales.get(key, [])
+        if item.get("objetivo") is not None
+    ]
+    return sorted(rows, key=lambda row: -abs(row["actual"] - row["objetivo"]))
+
+
+def get_fragility_level(score: float | None) -> str | None:
+    if score is None:
+        return None
+    if score >= FRAGILITY_HIGH:
+        return "Alta"
+    return "Media" if score >= FRAGILITY_MEDIUM else "Baja"

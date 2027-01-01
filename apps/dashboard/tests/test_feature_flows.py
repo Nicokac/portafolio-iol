@@ -117,7 +117,7 @@ class TestDashboardFeatureFlows:
         assert "portafolio" not in resumen.context
 
         assert "analytics_v2_summary" in estrategia.context
-        assert "concentracion_sector" in estrategia.context
+        assert "estrategia" in estrategia.context
         assert "alerts" not in estrategia.context
         assert "macro_local" not in estrategia.context
 
@@ -167,22 +167,14 @@ class TestDashboardFeatureFlows:
         content = response.content.decode("utf-8")
 
         assert response.status_code == 200
-        assert "Como leer esta hoja:" in content
-        assert "Resumen ejecutivo" in content
-        assert "Analytics v2" in content
-        assert "Abrir riesgo avanzado" in content
-        assert "Senales de Rebalanceo" in content
-        assert "Evolucion Historica" in content
-        assert "Abrir cartera detallada" in content
-        assert "Cartera detallada y capa operativa" in content
-        assert "Estado FX" in content
-        assert "UVA anualizada 30d" in content
-        assert "Activo que mas explica el riesgo" in content
-        assert "Escenario mas adverso" in content
-        assert "Factor dominante" in content
-        assert "Fragilidad ante stress" in content
-        assert "Retorno estructural" in content
-        assert "Macro local" in content
+        for text in ("Peor escenario", "Fragilidad", "Concentración", "Qué ajustar", "Composición"):
+            assert text in content
+        assert "Más sobre el riesgo" in content
+        assert "Contexto local" in content
+        assert "Evolución por bloque" in content
+        assert reverse("dashboard:cartera_detalle") in content
+        for text in ("Como leer esta hoja", "Analytics v2", "Integracion MVP", "Loss"):
+            assert text not in content
         assert "Posiciones completas" not in content
         assert "Portafolio Invertido Completo" not in content
         assert "FCI / Cash Management" not in content

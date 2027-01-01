@@ -1,0 +1,164 @@
+import pytest
+from django.utils import timezone
+
+from apps.core.services.risk.stress_test_service import StressTestService
+from apps.dashboard.analytics_v2_builders import build_analytics_v2_dashboard_summary
+from apps.dashboard.strategy_summary import (
+    build_composicion,
+    build_desvios_sector,
+    build_objetivos,
+    get_fragility_level,
+)
+from apps.portafolio_iol.models import ActivoPortafolioSnapshot
+from apps.resumen_iol.models import ResumenCuentaSnapshot
+
+PAISES = {"USA": 40.0, "Argentina": 20.0, "Brasil": 3.0, "EM": 2.0, "Europa": 5.0}
+TARGETS = {"liquidez": 20.0, "usa": 40.0, "argentina": 30.0, "emerging": 10.0}
+
+
+def test_composicion_uses_the_same_total_in_the_three_tables():
+    composicion = build_composicion(
+        distribucion_sector={"Tecnología": 30.0, "Tecnología / Semiconductores": 10.0, "Salud": 30.0},
+        distribucion_pais=PAISES,
+        distribucion_tipo={"Equity": 70.0},
+        liquidez=10.0,
+        titulos_eeuu=20.0,
+    )
+
+    for tabla in composicion.values():
+        assert sum(row["pct"] for row in tabla) == pytest.approx(100.0)
+        assert [row["pct"] for row in tabla] == sorted((row["pct"] for row in tabla), reverse=True)
+    assert composicion["sector"][0] == {"label": "Tecnología", "pct": 40.0}
+    assert composicion["pais"][0] == {"label": "Estados Unidos", "pct": 60.0}
+
+
+def test_composicion_groups_small_sectors():
+    composicion = build_composicion(
+        distribucion_sector={f"S{i}": 10.0 + i for i in range(12)},
+        distribucion_pais={},
+        distribucion_tipo={},
+        liquidez=0.0,
+        titulos_eeuu=0.0,
+    )
+
+    assert len(composicion["sector"]) == 9
+    assert composicion["sector"][-1]["label"] == "Otros (4)"
+
+
+def test_objetivos_reports_excess_shortfall_and_in_range():
+    rows = {
+        row["key"]: row
+        for row in build_objetivos(
+            distribucion_pais=PAISES, liquidez=10.0, titulos_eeuu=20.0, targets=TARGETS, tolerancia=5.0
+        )
+    }
+
+    assert (rows["usa"]["actual"], rows["usa"]["estado"], rows["usa"]["monto"]) == (60.0, "sobra", 20.0)
+    assert (rows["liquidez"]["actual"], rows["liquidez"]["estado"]) == (10.0, "falta")
+    assert rows["argentina"]["estado"] == "falta"
+    assert (rows["emerging"]["actual"], rows["emerging"]["estado"]) == (5.0, "ok")
+
+
+def test_empty_portfolio_has_no_rows():
+    assert build_objetivos(
+        distribucion_pais={}, liquidez=0.0, titulos_eeuu=0.0, targets=TARGETS, tolerancia=5.0
+    ) == []
+
+
+def test_desvios_sector_ignores_sectors_without_target():
+    rows = build_desvios_sector(
+        {
+            "sectorial_sobreponderado": [],
+            "sectorial_subponderado": [
+                {"sector": "Salud", "porcentaje": 1.0, "objetivo": None},
+                {"sector": "ETF core", "porcentaje": 16.6, "objetivo": 22.5},
+            ],
+        }
+    )
+
+    assert rows == [{"label": "Fondos de índice", "actual": 16.6, "objetivo": 22.5, "estado": "falta"}]
+
+
+@pytest.mark.parametrize(("score", "level"), [(None, None), (10, "Baja"), (30, "Media"), (61.8, "Alta")])
+def test_fragility_level(score, level):
+    assert get_fragility_level(score) == level
+
+
+def test_summary_reports_the_worst_of_all_scenarios_and_stresses():
+    metadata = {"confidence": "high", "warnings": []}
+    impacts = {"argentina_stress": -8.2, "tech_shock": -6.5, "spy_down_20": -12.8, "ars_devaluation": 9.0}
+    stresses = {"local_crisis_severe": 0.8, "usa_crash_severe": -12.8}
+
+    class Service:
+        def build_recommendation_signals(self, **kwargs):
+            return []
+
+        def calculate(self, stress_key=None):
+            return {
+                "scenario_key": stress_key,
+                "fragility_score": 62.0,
+                "total_loss_pct": stresses.get(stress_key),
+                "metadata": metadata,
+            }
+
+        def analyze(self, key):
+            return {"total_impact_pct": impacts[key], "total_impact_money": impacts[key] * 100, "metadata": metadata}
+
+        def list_scenarios(self):
+            return [{"scenario_key": key, "label": key.upper()} for key in impacts]
+
+        def list_stresses(self):
+            return [{"stress_key": key, "label": key.upper()} for key in stresses]
+
+        def __getattr__(self, name):
+            return lambda *args: ""
+
+    service = Service()
+    summary = build_analytics_v2_dashboard_summary(
+        resolved_risk={"covariance_result": {}, "active_result": {"metadata": metadata}},
+        base_risk_service=service,
+        scenario_service=service,
+        factor_service=service,
+        explanation_service=service,
+        stress_service=service,
+        expected_return_service=service,
+        local_macro_service=service,
+        scenario_catalog_service=service,
+        stress_catalog_service=service,
+    )
+
+    assert summary["scenario_analysis"]["worst_key"] == "spy_down_20"
+    assert summary["scenario_analysis"]["worst_impact_pct"] == -12.8
+    assert summary["stress_testing"]["scenario_key"] == "usa_crash_severe"
+
+
+@pytest.mark.django_db
+def test_stress_test_converts_usd_positions_and_cash():
+    fecha = timezone.now()
+    common = {
+        "fecha_extraccion": fecha, "pais_consulta": "argentina", "descripcion": "x", "cantidad": 1,
+        "comprometido": 0, "disponible_inmediato": 1, "puntos_variacion": 0, "variacion_diaria": 0,
+        "ultimo_precio": 1, "ppc": 1, "ganancia_porcentaje": 0, "ganancia_dinero": 0,
+        "pais_titulo": "x", "mercado": "BCBA",
+    }
+    ActivoPortafolioSnapshot.objects.create(
+        **common, simbolo="AAPL", tipo="CEDEARS", moneda="peso_Argentino", valorizado=100000
+    )
+    ActivoPortafolioSnapshot.objects.create(
+        **common, simbolo="FONDO", tipo="FondoComundeInversion", moneda="dolar_Estadounidense", valorizado=100
+    )
+    account = {"fecha_extraccion": fecha, "numero_cuenta": "1", "comprometido": 0, "saldo": 0,
+               "titulos_valorizados": 0, "margen_descubierto": 0, "estado": "operable"}
+    ResumenCuentaSnapshot.objects.create(
+        **account, tipo_cuenta="inversion_Argentina_Pesos", moneda="peso_Argentino",
+        disponible=0, total=0, total_en_pesos=200000,
+    )
+    ResumenCuentaSnapshot.objects.create(
+        **account, tipo_cuenta="inversion_Argentina_Dolares", moneda="dolar_Estadounidense",
+        disponible=0, total=200, total_en_pesos=200000,
+    )
+
+    result = StressTestService().run_all()
+
+    # Dolar implicito: 1.000. La mitad de la cartera cae 15%.
+    assert result["equity_drop_15"]["impact_portfolio_pct"] == -7.5

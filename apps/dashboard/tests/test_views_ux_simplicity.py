@@ -21,23 +21,8 @@ class TestDashboardUxSimplicityViews:
         response = auth_client.get(reverse('dashboard:estrategia'))
         body = response.content.decode()
 
-        assert 'Como leer esta hoja:' in body
-        assert 'Lectura del portafolio' in body
-        assert 'Resumen ejecutivo' in body
-        assert 'Cartera detallada y capa operativa' in body
-        assert 'Abrir cartera detallada' in body
-        assert 'Analytics v2' in body
-        assert 'Abrir riesgo avanzado' in body
-        assert 'Activo que mas explica el riesgo' in body
-        assert 'Escenario mas adverso' in body
-        assert 'Factor dominante' in body
-        assert 'Fragilidad ante stress' in body
-        assert 'Retorno estructural' in body
-        assert 'Macro local' in body
-        assert 'Estado FX' in body
-        assert 'UVA anualizada 30d' in body
-        assert 'Senales de Rebalanceo' in body
-        assert 'Evolucion Historica' in body
+        assert 'Qué ajustar' in body
+        assert 'Composición' in body
         assert 'Posiciones completas' not in body
         assert 'Portafolio Invertido Completo' not in body
         assert 'FCI / Cash Management' not in body

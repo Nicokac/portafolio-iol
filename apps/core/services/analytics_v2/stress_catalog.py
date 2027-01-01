@@ -24,7 +24,7 @@ STRESS_CATALOG: tuple[StressCatalogEntry, ...] = (
     StressCatalogEntry(
         definition=StressDefinition(
             stress_key="usa_crash_severe",
-            label="Crash USA severo",
+            label="Caída fuerte de la bolsa de EE.UU.",
             description="Shock severo sobre equity USA con sesgo de mercado amplio y caida superior al escenario moderado.",
         ),
         category="global_equity_extreme",
@@ -34,7 +34,7 @@ STRESS_CATALOG: tuple[StressCatalogEntry, ...] = (
     StressCatalogEntry(
         definition=StressDefinition(
             stress_key="local_crisis_severe",
-            label="Crisis local severa",
+            label="Crisis argentina con devaluación",
             description="Stress extremo sobre instrumentos argentinos, incluyendo deuda y equity local.",
         ),
         category="local_country_extreme",
@@ -44,7 +44,7 @@ STRESS_CATALOG: tuple[StressCatalogEntry, ...] = (
     StressCatalogEntry(
         definition=StressDefinition(
             stress_key="rates_equity_double_shock",
-            label="Doble shock tasas + equity",
+            label="Suba de tasas y caída de la bolsa de EE.UU.",
             description="Combinacion de suba severa de tasas USA con deterioro simultaneo de equity sensible.",
         ),
         category="rates_and_equity_extreme",
@@ -54,7 +54,7 @@ STRESS_CATALOG: tuple[StressCatalogEntry, ...] = (
     StressCatalogEntry(
         definition=StressDefinition(
             stress_key="em_deterioration",
-            label="Deterioro emergente",
+            label="Caída de los mercados emergentes",
             description="Stress severo sobre mercados emergentes y activos ligados a deuda o equity EM.",
         ),
         category="emerging_markets_extreme",

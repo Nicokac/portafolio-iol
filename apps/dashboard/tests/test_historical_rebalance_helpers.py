@@ -16,13 +16,26 @@ def test_mapear_sector_a_categoria_reuses_expected_bucket_names():
     assert mapear_sector_a_categoria("Utilities") == "Defensivos"
     assert mapear_sector_a_categoria("Indice") == "ETF core"
     assert mapear_sector_a_categoria("Argentina") == "Argentina"
+    assert mapear_sector_a_categoria("Índice") == "ETF core"
+    assert mapear_sector_a_categoria("Tecnología / Semiconductores") == "Tecnologia"
+
+
+def test_build_senales_rebalanceo_reports_target_sectors_without_positions():
+    result = build_senales_rebalanceo(
+        concentracion_patrimonial={},
+        concentracion_sectorial={"Tecnología": 100.0},
+        latest_portafolio_data=[],
+    )
+
+    assert [item["sector"] for item in result["sectorial_sobreponderado"]] == ["Tecnologia"]
+    assert {item["sector"] for item in result["sectorial_subponderado"]} == {"ETF core", "Bonos", "Defensivos"}
 
 
 def test_get_objetivos_rebalanceo_exposes_expected_targets():
     objetivos = get_objetivos_rebalanceo()
 
-    assert objetivos["patrimonial"]["Liquidez"] == 25.0
-    assert objetivos["patrimonial"]["Invertido"] == 67.5
+    assert objetivos["patrimonial"]["Liquidez"] == 20.0
+    assert objetivos["patrimonial"]["Invertido"] == 80.0
     assert objetivos["sectorial"]["Defensivos"] == 12.5
 
 

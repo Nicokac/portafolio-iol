@@ -215,6 +215,11 @@ class PortfolioParameters(models.Model):
         """Obtiene los parámetros activos."""
         return cls.objects.filter(is_active=True).first()
 
+    @classmethod
+    def get_active_or_default(cls):
+        """Parámetros activos o, si no hay ninguno guardado, los valores por defecto sin guardar."""
+        return cls.get_active_parameters() or cls()
+
     def get_target_weights_dict(self):
         """Retorna los pesos objetivo como diccionario."""
         return {

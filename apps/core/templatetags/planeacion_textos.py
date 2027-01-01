@@ -41,6 +41,13 @@ CODE_LABELS = {
     "geographic_diversification": "Diversifica por país",
     "low_risk_contribution": "Suma poco riesgo",
     "high_risk_contribution": "Suma mucho riesgo",
+    # Estilos de inversión.
+    "growth": "Crecimiento",
+    "value": "Valor",
+    "quality": "Calidad",
+    "dividend": "Dividendos",
+    "defensive": "Defensivo",
+    "cyclical": "Cíclico",
     # Estados del seguimiento.
     "tension": "tensión",
     "no_baseline": "Sin plan de referencia",

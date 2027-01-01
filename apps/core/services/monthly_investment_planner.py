@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.db.models import Max, Sum
 
 from apps.core.models import PortfolioParameters
+from apps.dashboard.portfolio_distribution import EMERGING_COUNTRIES
 from apps.dashboard.selectors import get_concentracion_pais
 from apps.dashboard.selectors import get_dashboard_kpis
 from apps.dashboard.selectors import get_liquidity_contract_summary
@@ -219,16 +220,7 @@ class MonthlyInvestmentPlanner:
         """
         Construye asignacion guiada por desvio entre exposicion actual y targets.
         """
-        params = PortfolioParameters.get_active_parameters()
-        if params:
-            targets = {
-                'liquidez': float(params.liquidez_target),
-                'usa': float(params.usa_target),
-                'argentina': float(params.argentina_target),
-                'emerging': float(params.emerging_target),
-            }
-        else:
-            targets = {'liquidez': 20.0, 'usa': 40.0, 'argentina': 30.0, 'emerging': 10.0}
+        targets = PortfolioParameters.get_active_or_default().get_target_weights_dict()
 
         liquidity_contract = get_liquidity_contract_summary(current_portfolio)
         current_liquidez = float(liquidity_contract.get('pct_liquidez_desplegable_total', 0) or 0)
@@ -236,7 +228,7 @@ class MonthlyInvestmentPlanner:
         pais_dist = get_concentracion_pais()
         current_usa = float(pais_dist.get('USA', 0) or 0)
         current_arg = float(pais_dist.get('Argentina', 0) or 0)
-        current_em = sum(float(pais_dist.get(k, 0) or 0) for k in ['EM', 'Emergentes', 'China', 'Brasil', 'Latam'])
+        current_em = sum(float(pais_dist.get(k, 0) or 0) for k in EMERGING_COUNTRIES)
 
         gaps = {
             'liquidez': max(0.0, targets['liquidez'] - current_liquidez),

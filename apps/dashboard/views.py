@@ -49,6 +49,7 @@ from apps.dashboard.selectors import (
     get_finviz_opportunity_watchlist,
     get_finviz_portfolio_overlay,
     get_expected_return_detail,
+    get_estrategia_summary,
     get_exposicion_resto,
     get_incremental_proposal_history,
     get_macro_local_context,
@@ -238,12 +239,19 @@ class DashboardView(
     LoginRequiredMixin,
     DashboardKpiContextMixin,
     DashboardRiskSignalsContextMixin,
-    DashboardAnalyticsContextMixin,
     DashboardEvolutionContextMixin,
     TemplateView,
 ):
     template_name = 'dashboard/estrategia.html'
     active_section = 'estrategia'
+    evolution_days = 365
+    evolution_max_points = 120
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['analytics_v2_summary'] = get_analytics_v2_dashboard_summary()
+        context['estrategia'] = get_estrategia_summary()
+        return context
 
 
 class CarteraDetalleView(

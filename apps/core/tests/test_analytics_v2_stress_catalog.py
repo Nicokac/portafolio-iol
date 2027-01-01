@@ -35,7 +35,7 @@ def test_stress_catalog_service_can_resolve_single_stress():
     stress = service.get_stress("local_crisis_severe")
 
     assert stress is not None
-    assert stress["label"] == "Crisis local severa"
+    assert stress["label"] == "Crisis argentina con devaluación"
     assert stress["scenario_keys"] == ["argentina_stress", "ars_devaluation"]
 
 

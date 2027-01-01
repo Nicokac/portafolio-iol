@@ -3,6 +3,11 @@ from typing import Dict, Iterable
 
 from django.db.models import Max
 
+from apps.core.services.account_valuation import (
+    convert_usd_positions_to_ars,
+    get_usd_ars_rate,
+    normalize_currency,
+)
 from apps.parametros.models import ParametroActivo
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 from apps.resumen_iol.models import ResumenCuentaSnapshot
@@ -59,8 +64,13 @@ class StressTestService:
             ResumenCuentaSnapshot.objects.filter(fecha_extraccion=latest_resumen)
         ) if latest_resumen else []
 
+        usd_ars_rate = get_usd_ars_rate(resumen)
+        convert_usd_positions_to_ars(activos, usd_ars_rate)
         total_activos = sum(float(a.valorizado) for a in activos)
-        total_cash = sum(float(c.disponible) for c in resumen)
+        total_cash = sum(
+            float(c.disponible) * (float(usd_ars_rate or 1) if normalize_currency(c.moneda) == "USD" else 1.0)
+            for c in resumen
+        )
         return activos, resumen, total_activos + total_cash
 
     @staticmethod
@@ -86,7 +96,7 @@ class StressTestService:
                     shock = 0.20
             elif scenario_key == "usa_rates_up_200bps":
                 if exposure_country in {"usa", "estados unidos"} and (
-                    "bond" in patrimonial_type or "titulospublicos" in asset_type
+                    "bond" in patrimonial_type or asset_type == "TITULOSPUBLICOS"
                 ):
                     shock = -0.10
                 elif exposure_country in {"usa", "estados unidos"}:
@@ -96,7 +106,7 @@ class StressTestService:
                     shock = -0.15
             elif scenario_key == "argentina_crisis":
                 if exposure_country == "argentina":
-                    if "bond" in patrimonial_type or "titulospublicos" in asset_type:
+                    if "bond" in patrimonial_type or asset_type == "TITULOSPUBLICOS":
                         shock = -0.30
                     else:
                         shock = -0.25
@@ -105,7 +115,7 @@ class StressTestService:
 
         if scenario_key == "argentina_crisis":
             for cuenta in resumen:
-                if (cuenta.moneda or "").upper() == "ARS":
+                if normalize_currency(cuenta.moneda) == "ARS":
                     impact += float(cuenta.disponible) * -0.10
 
         return impact
