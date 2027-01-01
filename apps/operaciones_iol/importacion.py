@@ -1,0 +1,325 @@
+"""Importa la planilla de movimientos y operaciones que se descarga de IOL.
+
+`leer_planilla` no toca la base: devuelve datos serializables para la vista previa. `guardar` crea solo
+lo que falta; nunca modifica una operacion que ya existe.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+import zipfile
+from datetime import date, datetime, time
+from decimal import Decimal, InvalidOperation
+from typing import Dict, List
+
+from django.db import transaction
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from openpyxl import load_workbook
+from openpyxl.utils.datetime import from_excel
+from openpyxl.utils.exceptions import InvalidFileException
+
+from apps.operaciones_iol.models import FlujoExterno, ImportacionMovimientos, OperacionIOL
+
+TAMANO_MAXIMO = 10 * 1024 * 1024
+# Un .xlsx es un zip: se limita tambien lo que ocupa descomprimido.
+TAMANO_MAXIMO_DESCOMPRIMIDO = 300 * 1024 * 1024
+FILAS_HASTA_ENCABEZADO = 10
+
+COLUMNAS_MOVIMIENTOS = {"nro. de mov.", "nro. de boleto", "tipo mov.", "concert.", "liquid.", "est", "monto", "tipo cuenta"}
+COLUMNAS_OPERACIONES = {"boleto", "fecha transaccion", "mercado", "cantidad", "precio ponderado", "monto"}
+
+_PERIODO = re.compile(r"(\d{1,2}/\d{1,2}/\d{4}) hasta (\d{1,2}/\d{1,2}/\d{4})")
+_TIPO_Y_SIMBOLO = re.compile(r"^(?P<tipo>.+?)\s*\((?P<simbolo>[^()]+)\)$")
+_FLUJOS = (
+    ("deposito de fondos", FlujoExterno.Tipo.APORTE),
+    ("extraccion de fondos", FlujoExterno.Tipo.RETIRO),
+    ("transferencia de titulos in", FlujoExterno.Tipo.TITULOS_RECIBIDOS),
+    ("transferencia de titulos out", FlujoExterno.Tipo.TITULOS_ENVIADOS),
+)
+_TITULOS = {FlujoExterno.Tipo.TITULOS_RECIBIDOS, FlujoExterno.Tipo.TITULOS_ENVIADOS}
+_COMPRA_VENTA = {"compra", "venta", "suscripcion fci", "rescate fci"}
+
+
+class PlanillaInvalida(Exception):
+    """El mensaje se muestra tal cual en pantalla."""
+
+
+def leer_planilla(archivo) -> Dict:
+    """Devuelve `{desde, hasta, operaciones, flujos, ignorados}`, listo para guardar en la sesion."""
+    movimientos, operaciones = _leer_hojas(archivo)
+    if movimientos is None:
+        raise PlanillaInvalida(
+            "No encontré la hoja de movimientos. Tiene que tener las columnas de IOL: "
+            "Nro. de Mov., Tipo Mov., Concert., Monto y Tipo Cuenta."
+        )
+    titulo, filas = movimientos
+    boletos = {}
+    for fila in operaciones[1] if operaciones else []:
+        boleto = _numero(fila["boleto"])
+        if boleto:
+            boletos.setdefault(boleto, fila)
+
+    resultado_operaciones, flujos, ignorados, fechas = {}, {}, {}, []
+    for fila in filas:
+        numero, fecha = _numero(fila["nro. de mov."]), _fecha(fila["concert."])
+        if not numero or not fecha:
+            continue
+        fechas.append(fecha.date())
+        texto = str(fila["tipo mov."] or "").strip()
+        if _normalizar(fila["est"]) != "terminada":
+            _contar(ignorados, "Sin terminar")
+            continue
+        flujo = _armar_flujo(numero, fecha, texto, fila)
+        if flujo:
+            flujos.setdefault((numero, flujo["tipo"], flujo["moneda"]), flujo)
+            continue
+        operacion = _armar_operacion(numero, fecha, texto, fila, boletos)
+        if not operacion:
+            _contar(ignorados, re.split(r"\s*[(]| - ", texto)[0] or "Sin tipo")
+            continue
+        # En las operaciones en dolares IOL agrega una fila en pesos con el mismo numero, solo por los gastos.
+        anterior = resultado_operaciones.get(numero)
+        if anterior is None or (_es_dolar(fila) and operacion["monto_operado"]):
+            resultado_operaciones[numero] = operacion
+    if not fechas:
+        raise PlanillaInvalida("La hoja de movimientos está vacía.")
+
+    desde, hasta = _periodo(titulo, fechas)
+    return {
+        "desde": desde.isoformat(),
+        "hasta": hasta.isoformat(),
+        "operaciones": list(resultado_operaciones.values()),
+        "flujos": list(flujos.values()),
+        "ignorados": ignorados,
+    }
+
+
+def separar_nuevos(datos: Dict) -> Dict:
+    """Lo que todavia no esta en la base."""
+    numeros = [operacion["numero"] for operacion in datos["operaciones"]]
+    existentes = set(OperacionIOL.objects.filter(numero__in=numeros).values_list("numero", flat=True))
+    flujos_existentes = set(FlujoExterno.objects.values_list("numero", "tipo", "moneda"))
+    return {
+        "operaciones": [item for item in datos["operaciones"] if item["numero"] not in existentes],
+        "flujos": [
+            item for item in datos["flujos"] if (item["numero"], item["tipo"], item["moneda"]) not in flujos_existentes
+        ],
+    }
+
+
+def armar_vista_previa(datos: Dict) -> Dict:
+    nuevos = separar_nuevos(datos)
+    por_tipo: Dict[str, int] = {}
+    for operacion in nuevos["operaciones"]:
+        _contar(por_tipo, operacion["tipo"])
+    flujos = [
+        {**flujo, "fecha": date.fromisoformat(flujo["fecha"]), "etiqueta": FlujoExterno.Tipo(flujo["tipo"]).label}
+        for flujo in sorted(nuevos["flujos"], key=lambda item: item["fecha"], reverse=True)
+    ]
+    return {
+        "desde": date.fromisoformat(datos["desde"]),
+        "hasta": date.fromisoformat(datos["hasta"]),
+        "flujos": flujos,
+        "flujos_repetidos": len(datos["flujos"]) - len(flujos),
+        "operaciones": len(nuevos["operaciones"]),
+        "operaciones_repetidas": len(datos["operaciones"]) - len(nuevos["operaciones"]),
+        "operaciones_por_tipo": sorted(por_tipo.items(), key=lambda item: -item[1]),
+        "ignorados": sorted(datos["ignorados"].items(), key=lambda item: -item[1]),
+    }
+
+
+@transaction.atomic
+def guardar(datos: Dict) -> ImportacionMovimientos:
+    nuevos = separar_nuevos(datos)
+    OperacionIOL.objects.bulk_create([_operacion_desde_datos(item) for item in nuevos["operaciones"]])
+    FlujoExterno.objects.bulk_create([FlujoExterno(**item) for item in nuevos["flujos"]])
+    return ImportacionMovimientos.objects.create(
+        desde=datos["desde"],
+        hasta=datos["hasta"],
+        operaciones_nuevas=len(nuevos["operaciones"]),
+        flujos_nuevos=len(nuevos["flujos"]),
+    )
+
+
+def _leer_hojas(archivo):
+    if archivo.size > TAMANO_MAXIMO:
+        raise PlanillaInvalida("El archivo supera los 10 MB.")
+    try:
+        with zipfile.ZipFile(archivo) as contenido:
+            if sum(item.file_size for item in contenido.infolist()) > TAMANO_MAXIMO_DESCOMPRIMIDO:
+                raise PlanillaInvalida("El archivo es demasiado grande.")
+        archivo.seek(0)
+        libro = load_workbook(archivo, read_only=True, data_only=True)
+    except (zipfile.BadZipFile, InvalidFileException, KeyError, ValueError, OSError) as error:
+        raise PlanillaInvalida("No pude abrir el archivo. Tiene que ser una planilla .xlsx.") from error
+
+    try:
+        movimientos = operaciones = None
+        for hoja in libro.worksheets:
+            tabla = _leer_tabla(hoja, movimientos is None, operaciones is None)
+            if tabla and tabla[0] == "movimientos":
+                movimientos = tabla[1:]
+            elif tabla:
+                operaciones = tabla[1:]
+            if movimientos and operaciones:
+                break
+        return movimientos, operaciones
+    finally:
+        libro.close()
+
+
+def _leer_tabla(hoja, busca_movimientos: bool, busca_operaciones: bool):
+    """Reconoce la hoja por sus columnas: el nombre cambia segun como se exporto."""
+    titulo = ""
+    filas = hoja.iter_rows(values_only=True)
+    for _, fila in zip(range(FILAS_HASTA_ENCABEZADO), filas):
+        columnas = [_normalizar(valor) for valor in fila]
+        presentes = set(columnas)
+        if busca_movimientos and COLUMNAS_MOVIMIENTOS <= presentes:
+            nombre = "movimientos"
+        elif busca_operaciones and COLUMNAS_OPERACIONES <= presentes:
+            nombre = "operaciones"
+        else:
+            titulo = f"{titulo} {' '.join(str(valor) for valor in fila if valor)}"
+            continue
+        return nombre, titulo, [dict(zip(columnas, valores)) for valores in filas if any(valores)]
+    return None
+
+
+def _armar_flujo(numero: str, fecha: datetime, texto: str, fila: Dict) -> Dict | None:
+    normalizado = _normalizar(texto)
+    tipo = next((tipo for prefijo, tipo in _FLUJOS if normalizado.startswith(prefijo)), None)
+    if tipo is None:
+        return None
+    es_titulo = tipo in _TITULOS
+    simbolo = re.search(r"\(([^()]+)\)\s*$", texto) if es_titulo else None
+    return {
+        "numero": numero,
+        "tipo": str(tipo),
+        "fecha": fecha.date().isoformat(),
+        "moneda": "USD" if _es_dolar(fila) else "ARS",
+        "monto": None if es_titulo else _decimal(fila["monto"]),
+        "simbolo": simbolo[1].strip().upper()[:20] if simbolo else "",
+        "cantidad": _decimal(fila.get("cant. titulos")) if es_titulo else None,
+    }
+
+
+def _armar_operacion(numero: str, fecha: datetime, texto: str, fila: Dict, boletos: Dict) -> Dict | None:
+    partes = _TIPO_Y_SIMBOLO.match(texto)
+    if not partes:
+        return None
+    tipo = _normalizar(partes["tipo"])
+    es_compra_venta = tipo in _COMPRA_VENTA
+    if not es_compra_venta and not tipo.startswith("pago de "):
+        return None
+
+    detalle = boletos.get(_numero(fila["nro. de boleto"]), {}) if es_compra_venta else {}
+    momento = _fecha(detalle.get("fecha transaccion")) or datetime.combine(fecha.date(), time(12))
+    mercado = str(detalle.get("mercado") or "").strip()
+    if mercado in {"", "-"}:
+        es_cuenta_exterior = not detalle and "estados unidos" in _normalizar(fila["tipo cuenta"])
+        mercado = "NYSE" if es_cuenta_exterior else "BCBA"
+    liquidacion = _fecha(fila["liquid."])
+    inmediata = not liquidacion or liquidacion.date() <= fecha.date() or not es_compra_venta
+    monto = _decimal(detalle.get("monto")) or _decimal(fila["monto"])
+    if not es_compra_venta and _es_negativo(fila["monto"]):
+        monto = None  # Solo los gastos del pago: el cobro esta en otra fila.
+    return {
+        "numero": numero,
+        "tipo": partes["tipo"].strip()[:50],
+        "simbolo": partes["simbolo"].strip().upper()[:20],
+        "fecha": timezone.make_aware(momento).isoformat(),
+        "mercado": mercado[:50],
+        "moneda": "dolar_Estadounidense" if _es_dolar(fila) else "peso_Argentino",
+        "plazo": "inmediata" if inmediata else "a24horas",
+        "cantidad_operada": (_decimal(detalle.get("cantidad")) or _decimal(fila.get("cant. titulos")))
+        if es_compra_venta
+        else None,
+        # IOL redondea el precio de los fondos en la hoja de operaciones.
+        "precio_operado": (_decimal(fila.get("precio")) or _decimal(detalle.get("precio ponderado")))
+        if es_compra_venta
+        else None,
+        "monto_operado": monto if monto and Decimal(monto) else None,
+    }
+
+
+def _operacion_desde_datos(datos: Dict) -> OperacionIOL:
+    campos = dict(datos)
+    fecha = parse_datetime(campos.pop("fecha"))
+    return OperacionIOL(
+        **campos,
+        fecha_orden=fecha,
+        fecha_alta=fecha,
+        fecha_operada=fecha,
+        estado="terminada",
+        estado_actual="terminada",
+    )
+
+
+def _periodo(titulo: str, fechas: List[date]) -> tuple[date, date]:
+    desde, hasta = min(fechas), max(fechas)
+    encontrado = _PERIODO.search(titulo)
+    if encontrado:
+        desde = min(desde, _fecha(encontrado[1]).date())
+        hasta = max(hasta, _fecha(encontrado[2]).date())
+    # El titulo puede terminar en el futuro: lo que todavia no paso no esta cubierto.
+    return desde, max(desde, min(hasta, timezone.localdate()))
+
+
+def _contar(contador: Dict[str, int], clave: str) -> None:
+    contador[clave] = contador.get(clave, 0) + 1
+
+
+def _es_dolar(fila: Dict) -> bool:
+    return "dolar" in _normalizar(fila["tipo cuenta"])
+
+
+def _normalizar(valor) -> str:
+    texto = unicodedata.normalize("NFKD", str(valor if valor is not None else "").strip().lower())
+    return " ".join("".join(letra for letra in texto if not unicodedata.combining(letra)).split())
+
+
+def _numero(valor) -> str:
+    if isinstance(valor, float) and valor.is_integer():
+        valor = int(valor)
+    texto = str(valor if valor is not None else "").strip()
+    return "" if texto in {"", "0"} or len(texto) > 50 else texto
+
+
+def _fecha(valor) -> datetime | None:
+    if isinstance(valor, datetime):
+        return valor
+    if isinstance(valor, date):
+        return datetime.combine(valor, time())
+    if isinstance(valor, (int, float)) and not isinstance(valor, bool) and valor > 0:
+        convertido = from_excel(valor)
+        return convertido if isinstance(convertido, datetime) else None
+    for formato in ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y", "%d/%m/%y"):
+        try:
+            return datetime.strptime(str(valor or "").strip(), formato)
+        except ValueError:
+            continue
+    return None
+
+
+def _a_decimal(valor) -> Decimal | None:
+    texto = str(valor if valor is not None else "").strip()
+    if "," in texto:
+        texto = texto.replace(".", "").replace(",", ".")
+    try:
+        numero = Decimal(texto)
+    except InvalidOperation:
+        return None
+    return numero if numero.is_finite() else None
+
+
+def _es_negativo(valor) -> bool:
+    numero = _a_decimal(valor)
+    return numero is not None and numero < 0
+
+
+def _decimal(valor) -> str | None:
+    """Valor absoluto: el tipo de movimiento ya dice si entra o sale."""
+    numero = _a_decimal(valor)
+    return None if numero is None else f"{abs(numero):.4f}"

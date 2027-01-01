@@ -82,7 +82,7 @@ class TestDashboardFeatureFlows:
             ("dashboard:cartera_detalle", "dashboard/cartera_detalle.html", ["kpis", "cartera", "market_snapshot_feature"]),
             ("dashboard:riesgo_avanzado", "dashboard/riesgo_avanzado.html", ["riesgo"]),
             ("dashboard:planeacion", "dashboard/planeacion.html", ["kpis", "portafolio", "senales_rebalanceo", "portfolio_scope_summary", "monthly_allocation_plan", "candidate_asset_ranking", "incremental_portfolio_simulation", "preferred_incremental_portfolio_proposal", "decision_engine_summary", "incremental_proposal_history", "incremental_proposal_tracking_baseline", "incremental_manual_decision_summary", "incremental_decision_executive_summary", "incremental_portfolio_simulation_comparison", "candidate_incremental_portfolio_comparison", "candidate_split_incremental_portfolio_comparison", "manual_incremental_portfolio_simulation_comparison", "finviz_candidate_shortlist"]),
-            ("dashboard:laboratorio", "dashboard/laboratorio.html", ["kpis", "portafolio", "senales_rebalanceo", "portfolio_scope_summary"]),
+            ("dashboard:laboratorio", "dashboard/laboratorio.html", ["objetivos_form", "simulacion_form"]),
         ],
     )
     def test_dashboard_routes_have_template_and_context(
@@ -257,21 +257,17 @@ class TestDashboardFeatureFlows:
         assert "Simulaci\u00f3n t\u00e1ctica" not in content
         assert "Optimizaci\u00f3n te\u00f3rica" not in content
         assert "Configuraci\u00f3n base" not in content
-        assert "Abrir Laboratorio" in content
+        assert "Objetivos y simulador" in content
 
-    def test_laboratorio_page_contains_advanced_modules(self, auth_client):
+    def test_laboratorio_page_only_has_targets_and_simulator(self, auth_client):
         response = auth_client.get(reverse("dashboard:laboratorio"))
         content = response.content.decode("utf-8")
 
         assert response.status_code == 200
-        assert "Laboratorio de Planeaci\u00f3n" in content
-        assert "simulation-activo" in content
-        assert "monthly-plan-result" in content
-        assert "optimization-result" in content
-        assert "Plan mensual por perfil" in content
-        assert "Optimización teórica" in content
-        assert "Configuración base" in content
-        assert "Guardar parámetros" in content
+        assert "Tus objetivos" in content
+        assert "Simulador" in content
+        for text in ("Plan mensual por perfil", "Optimización teórica", "rebalance-json"):
+            assert text not in content
 
     def test_cartera_detalle_page_contains_inventory_and_operational_modules(self, auth_client):
         response = auth_client.get(reverse("dashboard:cartera_detalle"))

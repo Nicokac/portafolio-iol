@@ -13,7 +13,7 @@ from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
 
 class VolatilityService:
-    """Volatilidad historica sobre variaciones diarias del patrimonio, con aportes y retiros incluidos."""
+    """Volatilidad historica sobre variaciones diarias del patrimonio, sin los aportes y retiros importados."""
 
     TRADING_DAYS_PER_YEAR = 252
     # Variaciones diarias necesarias: cerca de un mes de ruedas. Con menos, el resultado es ruido.

@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django_celery_beat.models import PeriodicTask
+from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -11,6 +12,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import TemplateView
 from django.views import View
+from apps.core.models import PortfolioParameters
 from apps.core.services.iol_sync_service import IOLSyncService
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
@@ -21,6 +23,7 @@ from apps.core.services.benchmark_series_service import BenchmarkSeriesService
 from apps.core.services.incremental_proposal_history_service import IncrementalProposalHistoryService
 from apps.core.services.security_audit import record_sensitive_action
 from apps.dashboard.monthly_contribution import resolve_monthly_contribution
+from apps.dashboard.objetivos_page import ObjetivosForm, SimulacionForm
 from apps.dashboard.selector_cache import invalidate_selector_cache
 from apps.dashboard.selectors import (
     get_analytics_v2_dashboard_summary,
@@ -45,6 +48,8 @@ from apps.dashboard.selectors import (
     get_market_snapshot_feature_context,
     get_market_snapshot_history_feature_context,
     get_portfolio_parking_feature_context,
+    get_posiciones_simulables,
+    simular_operacion_actual,
     get_portafolio_enriquecido_actual,
     get_riesgo_page,
     get_riesgo_portafolio,
@@ -260,9 +265,52 @@ class PlaneacionView(
         return context
 
 
-class LaboratorioView(PlaneacionView):
+class LaboratorioView(LoginRequiredMixin, DashboardBaseContextMixin, TemplateView):
+    """Objetivos y simulador. El POST guarda los objetivos; la simulacion viaja por GET y no guarda nada."""
+
     template_name = 'dashboard/laboratorio.html'
     active_section = 'planeacion'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        posiciones = get_posiciones_simulables()
+        simulando = 'operacion' in self.request.GET
+        simulacion_form = SimulacionForm(self.request.GET if simulando else None, posiciones=posiciones)
+        if simulando and simulacion_form.is_valid():
+            datos = simulacion_form.cleaned_data
+            context['simulacion'] = simular_operacion_actual(**{**datos, 'importe': float(datos['importe'])})
+        context.setdefault('objetivos_form', ObjetivosForm(initial=self._get_objetivos_actuales()))
+        context['simulacion_form'] = simulacion_form
+        context['hay_posiciones'] = bool(posiciones)
+        return context
+
+    def post(self, request, *args, **kwargs) -> HttpResponse:
+        if not request.user.is_staff:
+            record_sensitive_action(
+                request, action='portfolio_parameters_update', status='denied', details={'reason': 'non_staff_user'}
+            )
+            raise PermissionDenied
+        form = ObjetivosForm(request.POST)
+        if not form.is_valid():
+            return self.render_to_response(self.get_context_data(objetivos_form=form), status=400)
+        params = PortfolioParameters.get_active_or_default()
+        for campo, valor in form.cleaned_data.items():
+            setattr(params, campo, valor)
+        params.save()
+        invalidate_selector_cache()
+        record_sensitive_action(
+            request,
+            action='portfolio_parameters_update',
+            status='success',
+            details={campo: float(valor) for campo, valor in form.cleaned_data.items()},
+        )
+        messages.success(request, 'Objetivos guardados. Estrategia y Planeación ya los usan.')
+        return redirect('dashboard:laboratorio')
+
+    @staticmethod
+    def _get_objetivos_actuales() -> dict:
+        params = PortfolioParameters.get_active_or_default()
+        return {campo: getattr(params, campo) for campo in ObjetivosForm.base_fields}
 
 
 class ResumenView(

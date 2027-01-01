@@ -20,6 +20,7 @@ from apps.core.services.account_valuation import (
     get_usd_ars_rate,
     has_usd_positions,
 )
+from apps.core.services.flujos_externos import get_cobertura, get_flujos
 from apps.core.services.patrimonio_history import build_patrimonio_series
 from apps.core.services.iol_mep_service import IOLMEPService
 from apps.core.services.finviz import (
@@ -171,6 +172,7 @@ from apps.dashboard.portfolio_risk import (
     build_riesgo_portafolio,
     build_riesgo_portafolio_detallado,
 )
+from apps.dashboard.objetivos_page import build_posiciones_simulables, simular_operacion
 from apps.dashboard.portfolio_analytics import build_analytics_mensual
 from apps.dashboard.incremental_simulation import (
     get_candidate_asset_ranking,
@@ -785,8 +787,12 @@ def get_evolucion_page(days: int = 365) -> Dict:
     def build():
         desde = timezone.now().date() - timedelta(days=days + 7)
         ultimo_precio = BenchmarkSnapshot.objects.filter(benchmark_key="cedear_usa").aggregate(hasta=Max("fecha"))
+        patrimonio = build_patrimonio_series(days)
+        tiene_datos = len(patrimonio) >= 2
         return build_evolucion_page(
-            patrimonio=build_patrimonio_series(days),
+            patrimonio=patrimonio,
+            flujos=get_flujos(patrimonio.index[0].date(), patrimonio.index[-1].date()) if tiene_datos else [],
+            cobertura=get_cobertura(),
             uva=_get_macro_series("uva", desde),
             dolar=_get_macro_series("usdars_oficial", desde),
             volatilidad=VolatilityService().calculate_volatility(days=days),
@@ -802,6 +808,27 @@ def _get_macro_series(series_key: str, desde) -> pd.Series:
     rows = MacroSeriesSnapshot.objects.filter(series_key=series_key, fecha__gte=desde).order_by("fecha")
     values = dict(rows.values_list("fecha", "value"))
     return pd.Series(list(values.values()), index=pd.to_datetime(list(values)), dtype=float)
+
+
+def get_posiciones_simulables() -> List[Dict]:
+    return build_posiciones_simulables(_get_activos_invertidos())
+
+
+def simular_operacion_actual(*, operacion: str, simbolo: str, importe: float) -> Dict:
+    """Prueba una compra o venta sobre la cartera de hoy. No guarda ni envia nada."""
+    kpis = get_dashboard_kpis()
+    params = PortfolioParameters.get_active_or_default()
+    return simular_operacion(
+        posicion=next(item for item in get_posiciones_simulables() if item["simbolo"] == simbolo),
+        operacion=operacion,
+        importe=importe,
+        distribucion_pais=get_distribucion_pais(base="portafolio_invertido"),
+        liquidez=float(kpis.get("liquidez_total_combinada") or 0),
+        titulos_eeuu=float(kpis.get("titulos_eeuu") or 0),
+        targets=params.get_target_weights_dict(),
+        tolerancia=float(params.rebalance_threshold),
+        max_posicion=float(params.max_single_position),
+    )
 
 
 def get_cartera_rows() -> List[Dict]:

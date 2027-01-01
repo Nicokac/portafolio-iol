@@ -21,6 +21,7 @@ from apps.core.services.account_valuation import (
     get_usd_ars_rate,
     normalize_currency,
 )
+from apps.core.services.flujos_externos import get_flujos_por_fecha
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
 from apps.resumen_iol.models import ResumenCuentaSnapshot
 
@@ -68,12 +69,17 @@ def build_patrimonio_series(days: int = 365) -> pd.Series:
     return pd.Series(list(values.values()), index=pd.to_datetime(list(values)), dtype=float).sort_index()
 
 
+def net_returns(series: pd.Series) -> pd.Series:
+    """Variacion entre cada dato y el anterior, sin los aportes y retiros importados."""
+    return (series - get_flujos_por_fecha(series.index)) / series.shift() - 1
+
+
 def daily_returns(series: pd.Series) -> pd.Series:
     """Variaciones de una rueda a la siguiente. Un salto entre fechas alejadas no es un retorno diario."""
     if len(series) < 2:
         return pd.Series(dtype=float)
     gap_days = series.index.to_series().diff().dt.days
-    returns = series.pct_change().where(gap_days <= MAX_DAILY_GAP_DAYS)
+    returns = net_returns(series).where(gap_days <= MAX_DAILY_GAP_DAYS)
     return returns.replace([float("inf"), float("-inf")], float("nan")).dropna()
 
 

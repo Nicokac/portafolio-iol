@@ -1,13 +1,13 @@
 from typing import Dict
 
-from apps.core.services.patrimonio_history import build_patrimonio_series
+from apps.core.services.patrimonio_history import build_patrimonio_series, net_returns
 
 
 class TWRService:
     """Variacion encadenada del patrimonio.
 
-    No descuenta aportes ni retiros, porque IOL no los informa. Comprar o vender un activo no es un
-    aporte: la plata pasa de la liquidez al activo y el patrimonio no cambia.
+    Descuenta los aportes y retiros importados desde la planilla de IOL. Comprar o vender un activo no
+    es un aporte: la plata pasa de la liquidez al activo y el patrimonio no cambia.
     """
 
     DAYS_PER_YEAR = 365
@@ -19,7 +19,7 @@ class TWRService:
         if len(series) < 2:
             return {}
 
-        total = float(series.iloc[-1] / series.iloc[0]) - 1
+        total = float((1 + net_returns(series).dropna()).prod()) - 1
         span_days = int((series.index[-1] - series.index[0]).days)
         annualized = None
         if span_days >= self.MIN_DAYS_TO_ANNUALIZE:

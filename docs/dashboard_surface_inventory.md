@@ -32,7 +32,7 @@ Se uso para cerrar el modulo `E2 - Auditoria de funciones y vistas realmente usa
 |---|---|---|---|
 | `dashboard:analisis` | `AnalisisView` | mantener como secundaria | visible en dropdown `Mas` en [templates/base.html](/c:/Users/kachu/Documents/portafolio_iol_notebook/portafolio-iol/templates/base.html) como Evolución: cambio del patrimonio frente a la inflación y al dólar |
 | `dashboard:cartera_detalle` | `CarteraDetalleView` | mantener | visible desde `Estrategia` como extension operativa puntual |
-| `dashboard:laboratorio` | `LaboratorioView` | mantener | visible desde `Planeacion` como superficie avanzada separada |
+| `dashboard:laboratorio` | `LaboratorioView` | mantener | visible desde `Planeacion` como Objetivos y simulador |
 | `dashboard:riesgo_avanzado` | `RiesgoAvanzadoView` | mantener | visible desde `Estrategia` como unico entry point analitico profundo |
 
 ### Redirects de compatibilidad
@@ -107,7 +107,7 @@ Decision sugerida:
 - `Riesgo avanzado` y sus cinco drilldowns
   - siguen teniendo entrada clara y coherente desde la nueva arquitectura
 - `Laboratorio`
-  - hoy es la contencion correcta para simulacion y optimizacion
+  - se llama Objetivos y simulador: edita los objetivos y prueba una compra o venta
 - `Cartera detallada`
   - resuelve una necesidad real que ya no debe contaminar `Estrategia`
 - `Ops`

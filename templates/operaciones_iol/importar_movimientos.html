@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block title %}Importar movimientos - Portafolio IOL{% endblock %}
+
+{% block content %}
+<section class="dashboard-hero mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h1 class="h2 mb-1">Importar movimientos</h1>
+            <p class="small text-muted mb-0">Con tus aportes y retiros, Evolución puede mostrar cuánto rindieron tus inversiones.</p>
+        </div>
+        <a class="btn btn-outline-secondary" href="{% url 'dashboard:analisis' %}">Volver a Evolución</a>
+    </div>
+</section>
+
+{% if error %}
+<div class="alert alert-danger" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if vista_previa %}
+<section id="importar-vista-previa" class="card mb-4"><div class="card-body">
+    <h2 class="h5 mb-1">Revisá antes de guardar</h2>
+    <p class="text-muted small">Movimientos del {{ vista_previa.desde|date:"d/m/y" }} al {{ vista_previa.hasta|date:"d/m/y" }}. Todavía no se guardó nada.</p>
+
+    <h3 class="h6 mt-3">Aportes y retiros nuevos: {{ vista_previa.flujos|length }}</h3>
+    {% if vista_previa.flujos %}
+    <table class="table table-sm align-middle planeacion-tabla">
+        <thead><tr><th>Movimiento</th><th class="text-end">Fecha</th><th class="text-end">Importe</th></tr></thead>
+        <tbody>
+            {% for flujo in vista_previa.flujos %}
+            <tr>
+                <td><strong>{{ flujo.etiqueta }}</strong></td>
+                <td class="text-end" data-label="Fecha">{{ flujo.fecha|date:"d/m/y" }}</td>
+                <td class="text-end" data-label="Importe">{% if flujo.monto %}{% if flujo.moneda == 'USD' %}US{% endif %}{{ flujo.monto|currency:2 }}{% else %}{{ flujo.cantidad|floatformat:"-4g" }} {{ flujo.simbolo }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+    {% if vista_previa.flujos_repetidos %}<p class="small text-muted">Otros {{ vista_previa.flujos_repetidos }} ya estaban guardados.</p>{% endif %}
+
+    <h3 class="h6 mt-3">Operaciones nuevas: {{ vista_previa.operaciones }}</h3>
+    {% if vista_previa.operaciones_por_tipo %}
+    <p class="mb-1">{% for tipo, cantidad in vista_previa.operaciones_por_tipo %}{{ tipo }}: {{ cantidad }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+    {% endif %}
+    {% if vista_previa.operaciones_repetidas %}<p class="small text-muted">Otras {{ vista_previa.operaciones_repetidas }} ya estaban guardadas y no se modifican.</p>{% endif %}
+
+    {% if vista_previa.ignorados %}
+    <p class="small text-muted">Quedan afuera los que no hacen falta para el cálculo: {% for tipo, cantidad in vista_previa.ignorados %}{{ tipo }} ({{ cantidad }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+    {% endif %}
+
+    <form method="post" class="d-flex flex-wrap gap-2 mt-3">
+        {% csrf_token %}
+        <button type="submit" name="accion" value="confirmar" class="btn btn-primary">Guardar</button>
+        <button type="submit" name="accion" value="cancelar" class="btn btn-outline-secondary">Cancelar</button>
+    </form>
+</div></section>
+{% else %}
+<section class="card mb-4"><div class="card-body">
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label class="form-label" for="archivo">Planilla de IOL (.xlsx, hasta 10 MB)</label>
+        <input class="form-control" type="file" id="archivo" name="archivo" accept=".xlsx" required aria-describedby="archivo-ayuda">
+        <div class="form-text" id="archivo-ayuda">Tiene que incluir la hoja «Movimientos históricos» y, si la tenés, la de «Operaciones finalizadas». Podés subir períodos repetidos: lo que ya está guardado no se duplica.</div>
+        <button type="submit" class="btn btn-primary mt-3">Ver qué se va a importar</button>
+    </form>
+    <p class="small text-muted mt-3 mb-0">El archivo no se guarda. Tampoco se guardan tu número de cuenta ni los bancos.</p>
+</div></section>
+{% endif %}
+{% endblock %}

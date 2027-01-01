@@ -697,3 +697,46 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - IOL no informa aportes ni retiros: el cambio del patrimonio no es el rendimiento de las inversiones
 - la atribucion por activo cuenta las compras como suba y usa posiciones en dolares sin convertir; no se muestra en pantalla
 - la conversion usa el dolar oficial porque no hay historial de MEP
+
+---
+
+## D-022 - Importacion de movimientos y rendimiento sin aportes
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- IOL no informa aportes ni retiros por API: se importan desde la planilla que descarga el usuario, en `/operaciones/importar/`
+- el lector reconoce las hojas por sus columnas; el archivo no se guarda y no se guardan bancos ni numero de cuenta
+- primero se muestra la vista previa; al confirmar se crea solo lo que falta y nunca se modifica una operacion existente
+- `OperacionIOL` se identifica por `numero`, igual que en la sincronizacion: una no duplica a la otra
+- en operaciones en dolares IOL repite el numero en una fila en pesos, solo por gastos: se usa la fila en dolares
+- cada importacion guarda el periodo que cubre; el rendimiento se mide solo dentro de un periodo cubierto sin huecos
+- rendimiento por Dietz modificado; el real y el de dolares convierten cada flujo al valor de su dia
+- los titulos transferidos se valuan con la foto de cartera mas cercana
+- volatilidad, VaR y TWR descuentan los flujos importados
+
+### Riesgo aceptado
+
+- los flujos en dolares usan el dolar oficial
+- si hay titulos transferidos sin precio, su valor figura como ganancia y se avisa en pantalla
+
+---
+
+## D-023 - Laboratorio pasa a ser Objetivos y simulador
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- la pagina edita los objetivos, el maximo por posicion y la tolerancia, y simula una compra o venta de un activo propio
+- se quitan la optimizacion, el rebalanceo por JSON y el plan por perfil
+- la simulacion usa los mismos objetivos y la misma cuenta que Estrategia; viaja por GET y no guarda nada
+- se mantienen la ruta `/planeacion/laboratorio/` y su nombre
+
+### Riesgo aceptado
+
+- la simulacion no cuenta comisiones, impuestos ni el plazo de liquidacion
+- `PortfolioSimulator` y sus endpoints siguen en la API, sin uso en pantalla

@@ -95,6 +95,7 @@ def test_night_sync_belongs_to_the_local_day():
     assert dia_local(datetime(2026, 3, 14, 1, 47, tzinfo=dt_timezone.utc)).isoformat() == "2026-03-13"
 
 
+@pytest.mark.django_db
 def test_jump_between_distant_dates_is_not_a_daily_return():
     fechas = pd.to_datetime(["2026-03-19", "2026-03-20", "2026-03-24", "2027-01-01"])
 

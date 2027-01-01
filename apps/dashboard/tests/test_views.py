@@ -1580,7 +1580,7 @@ class TestDashboardView:
         assert 'Simulación táctica' not in body
         assert 'Optimización teórica' not in body
         assert 'Configuración base' not in body
-        assert 'Abrir Laboratorio' in body
+        assert 'Objetivos y simulador' in body
         assert 'Checklist de adopción de propuesta incremental' not in body
         assert 'Workflow de decisión manual' not in body
         assert 'Resumen ejecutivo de seguimiento incremental' not in body

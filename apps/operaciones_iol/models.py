@@ -57,3 +57,54 @@ class OperacionIOL(models.Model):
 
     def __str__(self):
         return f"{self.numero} - {self.simbolo} - {self.fecha_orden}"
+
+
+class FlujoExterno(models.Model):
+    """Plata o titulos que entran o salen de la cuenta. No guarda el banco ni el numero de cuenta."""
+
+    class Tipo(models.TextChoices):
+        APORTE = 'aporte', 'Aporte'
+        RETIRO = 'retiro', 'Retiro'
+        TITULOS_RECIBIDOS = 'titulos_recibidos', 'Títulos recibidos'
+        TITULOS_ENVIADOS = 'titulos_enviados', 'Títulos enviados'
+
+    numero = models.CharField(max_length=50)
+    tipo = models.CharField(max_length=20, choices=Tipo.choices)
+    fecha = models.DateField()
+    moneda = models.CharField(max_length=3)
+    monto = models.DecimalField(max_digits=20, decimal_places=2, null=True, blank=True)
+    simbolo = models.CharField(max_length=20, blank=True)
+    cantidad = models.DecimalField(max_digits=20, decimal_places=4, null=True, blank=True)
+
+    class Meta:
+        ordering = ['-fecha']
+        indexes = [models.Index(fields=['fecha'])]
+        constraints = [
+            models.UniqueConstraint(fields=['numero', 'tipo', 'moneda'], name='flujo_externo_unico'),
+            models.CheckConstraint(
+                condition=(
+                    (models.Q(monto__gte=0) | models.Q(monto__isnull=True))
+                    & (models.Q(cantidad__gte=0) | models.Q(cantidad__isnull=True))
+                ),
+                name='flujo_externo_non_negative_amounts',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} - {self.fecha}"
+
+
+class ImportacionMovimientos(models.Model):
+    """Periodo cubierto por cada planilla importada: fuera de el no se sabe si hubo aportes o retiros."""
+
+    desde = models.DateField()
+    hasta = models.DateField()
+    creada = models.DateTimeField(auto_now_add=True)
+    operaciones_nuevas = models.PositiveIntegerField(default=0)
+    flujos_nuevos = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['desde']
+
+    def __str__(self):
+        return f"{self.desde} - {self.hasta}"

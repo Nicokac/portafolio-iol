@@ -7,21 +7,27 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
             <h1 class="h2 mb-1">Evolución</h1>
-            <p class="small text-muted mb-0">{% if evolucion.tiene_datos %}Cómo cambió tu patrimonio entre el {{ total.desde|date:"d/m/y" }} y el {{ total.hasta|date:"d/m/y" }}.{% else %}Cómo cambia tu patrimonio frente a la inflación y al dólar.{% endif %}</p>
+            <p class="small text-muted mb-0">{% if evolucion.es_rendimiento %}Cuánto rindieron tus inversiones entre el {{ total.desde|date:"d/m/y" }} y el {{ total.hasta|date:"d/m/y" }}, sin contar tus aportes y retiros.{% elif evolucion.tiene_datos %}Cómo cambió tu patrimonio entre el {{ total.desde|date:"d/m/y" }} y el {{ total.hasta|date:"d/m/y" }}.{% else %}Cómo cambia tu patrimonio frente a la inflación y al dólar.{% endif %}</p>
         </div>
-        <a class="btn btn-outline-secondary" href="{% url 'dashboard:estrategia' %}#estrategia-composicion">Ver composición</a>
+        <div class="resumen-actions">
+            {% if request.user.is_staff %}<a class="btn btn-outline-secondary" href="{% url 'operaciones_iol:importar_movimientos' %}">Importar movimientos</a>{% endif %}
+            <a class="btn btn-outline-secondary" href="{% url 'dashboard:estrategia' %}#estrategia-composicion">Ver composición</a>
+        </div>
     </div>
 </section>
 
 {% if evolucion.tiene_datos %}
 <section id="evolucion-resumen" class="mb-4">
+    {% if evolucion.falta_importar %}
+    <div class="alert alert-warning" role="status">Los movimientos importados llegan hasta el {{ evolucion.cobertura_hasta|date:"d/m/y" }}. Importá los más nuevos para medir hasta hoy.</div>
+    {% endif %}
     <div class="row g-3">
         <div class="col-md-4">
             <div class="card h-100 kpi-card"><div class="card-body">
                 <div class="text-muted">En pesos</div>
                 <div class="kpi-value {% if total.pct < 0 %}text-danger{% else %}text-success{% endif %}">{{ total.pct|pct:1 }}</div>
                 <div class="small">{{ total.monto|currency:0 }}</div>
-                <div class="text-muted small">De {{ total.inicial|currency:0 }} a {{ total.final|currency:0 }}</div>
+                <div class="text-muted small">{% if evolucion.es_rendimiento %}Ganancia del período{% else %}De {{ total.inicial|currency:0 }} a {{ total.final|currency:0 }}{% endif %}</div>
             </div></div>
         </div>
         <div class="col-md-4">
@@ -42,7 +48,7 @@
                 <div class="text-muted">En dólares</div>
                 {% if total.pct_dolar is not None %}
                 <div class="kpi-value {% if total.pct_dolar < 0 %}text-danger{% else %}text-success{% endif %}">{{ total.pct_dolar|pct:1 }}</div>
-                <div class="small">De US$ {{ total.inicial_dolar|floatformat:"0g" }} a US$ {{ total.final_dolar|floatformat:"0g" }}</div>
+                <div class="small">{% if evolucion.es_rendimiento %}US$ {{ total.monto_dolar|floatformat:"0g" }}{% else %}De US$ {{ total.inicial_dolar|floatformat:"0g" }} a US$ {{ total.final_dolar|floatformat:"0g" }}{% endif %}</div>
                 <div class="text-muted small">Al dólar oficial</div>
                 {% else %}
                 <div class="kpi-value">-</div>
@@ -51,13 +57,31 @@
             </div></div>
         </div>
     </div>
-    <p class="small text-muted mt-2 mb-0">Incluye tus aportes y retiros, que IOL no informa. Por eso no es lo que rindieron tus inversiones: la ganancia sobre el costo está en <a href="{% url 'dashboard:cartera_detalle' %}">Cartera</a>.</p>
+    {% if not evolucion.es_rendimiento %}
+    <p class="small text-muted mt-2 mb-0">Incluye tus aportes y retiros, así que no es lo que rindieron tus inversiones. {% if request.user.is_staff %}Para separarlos, usá <a href="{% url 'operaciones_iol:importar_movimientos' %}">Importar movimientos</a>.{% endif %}</p>
+    {% endif %}
 </section>
+
+{% if evolucion.es_rendimiento %}
+<section id="evolucion-flujos" class="mb-4">
+    <div class="card"><div class="card-body">
+        <h2 class="h5 mb-3">De dónde salió el cambio</h2>
+        <dl class="planeacion-impacto mb-0">
+            <dt>Patrimonio al {{ total.desde|date:"d/m/y" }}</dt><dd>{{ total.inicial|currency:0 }}</dd>
+            <dt>Aportaste</dt><dd>{{ total.aportes|currency:0 }}</dd>
+            <dt>Retiraste</dt><dd>{{ total.retiros|currency:0 }}</dd>
+            <dt>{% if total.monto < 0 %}Perdieron tus inversiones{% else %}Ganaron tus inversiones{% endif %}</dt><dd>{{ total.monto|currency:0 }}</dd>
+            <dt>Patrimonio al {{ total.hasta|date:"d/m/y" }}</dt><dd>{{ total.final|currency:0 }}</dd>
+        </dl>
+        <p class="small text-muted mt-3 mb-0">Los dólares y los títulos transferidos se pasan a pesos al valor de ese día.{% if evolucion.flujos_sin_valuar %} No pude valuar: {{ evolucion.flujos_sin_valuar|join:", " }}; figuran como parte de la ganancia.{% endif %}</p>
+    </div></div>
+</section>
+{% endif %}
 
 <section id="evolucion-grafico" class="mb-4">
     <div class="card"><div class="card-body">
         <h2 class="h5 mb-1">Tu patrimonio, la inflación y el dólar</h2>
-        <p class="small text-muted">Las líneas de inflación y dólar muestran cuánto tendrías si los {{ total.inicial|currency:0 }} iniciales hubieran subido igual que ellos. El tramo punteado une fechas sin datos tuyos en el medio.</p>
+        <p class="small text-muted">Las líneas de inflación y dólar muestran cuánto tendrías si los {{ total.inicial|currency:0 }} iniciales{% if evolucion.es_rendimiento %}, con los mismos aportes y retiros,{% endif %} hubieran subido igual que ellos. El tramo punteado une fechas sin datos tuyos en el medio.</p>
         <div class="estrategia-grafico"><canvas id="evolucionChart" role="img" aria-label="Patrimonio en pesos comparado con la inflación y el dólar oficial"></canvas></div>
     </div></div>
 </section>
@@ -95,7 +119,7 @@
     <div class="card"><div class="card-body">
         <h2 class="h5 mb-3">Riesgo y comparación con el mercado</h2>
         <dl class="planeacion-impacto mb-0">
-            <dt data-bs-toggle="tooltip" title="Cuánto varía el valor de tu patrimonio en un año. Los aportes y retiros también la mueven.">Volatilidad anual</dt>
+            <dt data-bs-toggle="tooltip" title="Cuánto varía el valor de tu patrimonio en un año.{% if not evolucion.es_rendimiento %} Los aportes y retiros también la mueven.{% endif %}">Volatilidad anual</dt>
             <dd>{% if metricas.volatilidad is not None %}{{ metricas.volatilidad|pct:1 }}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
             <dt data-bs-toggle="tooltip" title="Lo que subió por encima de la tasa BADLAR, en relación con lo que varió (índice de Sharpe). Más de 1 es bueno; menos de 0, la tasa rindió más.">Resultado según el riesgo</dt>
             <dd>{% if metricas.volatilidad is not None and metricas.sharpe is not None %}{{ metricas.sharpe|floatformat:2 }}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>

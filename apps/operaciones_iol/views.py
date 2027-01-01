@@ -3,13 +3,15 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.http import HttpResponse
 from django.http import Http404
-from django.shortcuts import redirect
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.generic import DetailView, ListView
 from django.views import View
 
 from apps.core.services.iol_sync_service import IOLSyncService
 from apps.core.services.security_audit import record_sensitive_action
+from apps.dashboard.selector_cache import invalidate_selector_cache
+from apps.operaciones_iol.importacion import PlanillaInvalida, armar_vista_previa, guardar, leer_planilla
 from apps.operaciones_iol.models import OperacionIOL
 from apps.operaciones_iol.selectors import (
     build_operation_audit_summary_context,
@@ -90,6 +92,63 @@ class SyncOperacionesFilteredView(StaffRequiredMixin, View):
         if filter_context['query_string']:
             redirect_url = f"{redirect_url}?{filter_context['query_string']}"
         return redirect(redirect_url)
+
+
+class ImportarMovimientosView(StaffRequiredMixin, View):
+    """Sube la planilla de IOL, muestra que se va a agregar y guarda recien cuando se confirma."""
+
+    http_method_names = ['get', 'post']
+    template_name = 'operaciones_iol/importar_movimientos.html'
+    session_key = 'importacion_movimientos'
+
+    def get(self, request, *args, **kwargs) -> HttpResponse:
+        return render(request, self.template_name)
+
+    def post(self, request, *args, **kwargs) -> HttpResponse:
+        accion = request.POST.get('accion')
+        if accion == 'confirmar':
+            return self._confirmar(request)
+        if accion == 'cancelar':
+            request.session.pop(self.session_key, None)
+            return redirect('operaciones_iol:importar_movimientos')
+        return self._previsualizar(request)
+
+    def _previsualizar(self, request) -> HttpResponse:
+        request.session.pop(self.session_key, None)
+        archivo = request.FILES.get('archivo')
+        try:
+            if archivo is None:
+                raise PlanillaInvalida('Elegí un archivo primero.')
+            datos = leer_planilla(archivo)
+        except PlanillaInvalida as error:
+            return render(request, self.template_name, {'error': str(error)}, status=400)
+        request.session[self.session_key] = datos
+        return render(request, self.template_name, {'vista_previa': armar_vista_previa(datos)})
+
+    def _confirmar(self, request) -> HttpResponse:
+        datos = request.session.pop(self.session_key, None)
+        if not datos:
+            messages.warning(request, 'La vista previa venció. Subí la planilla de nuevo.')
+            return redirect('operaciones_iol:importar_movimientos')
+        importacion = guardar(datos)
+        invalidate_selector_cache()
+        record_sensitive_action(
+            request,
+            action='importar_movimientos',
+            status='success',
+            details={
+                'desde': datos['desde'],
+                'hasta': datos['hasta'],
+                'operaciones_nuevas': importacion.operaciones_nuevas,
+                'flujos_nuevos': importacion.flujos_nuevos,
+            },
+        )
+        messages.success(
+            request,
+            f'Importación lista. Operaciones nuevas: {importacion.operaciones_nuevas}. '
+            f'Aportes y retiros nuevos: {importacion.flujos_nuevos}.',
+        )
+        return redirect('dashboard:analisis')
 
 
 class EnrichOperacionesFilteredDetailsView(StaffRequiredMixin, View):
