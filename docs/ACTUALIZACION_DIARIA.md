@@ -1,6 +1,6 @@
 # Actualización diaria en Windows
 
-El comando `actualizar_todo` trae la cartera de IOL, el dólar, la inflación, las tasas y los precios del mercado. Cada día hábil que corre suma un día al historial, que hace falta para medir la volatilidad.
+El comando `actualizar_todo` trae la cartera de IOL, los precios de tus activos, el dólar, la inflación, las tasas y los precios del mercado. Cada día hábil que corre suma un día al historial, que hace falta para medir la volatilidad.
 
 No necesita Redis ni Celery, ni que el sitio esté abierto.
 

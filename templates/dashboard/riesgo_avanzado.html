@@ -71,9 +71,11 @@
 <section class="card mb-4" id="riesgo-activos">
     <div class="card-body">
         <h2 class="h5 mb-1">Riesgo por activo</h2>
-        <p class="small text-muted">Cuánto del riesgo total suma cada activo, sobre lo invertido.</p>
-        {% if riesgo.activos_sin_historial %}
-        <div class="alert alert-warning small">{% if riesgo.activos_sin_historial == riesgo.activos|length %}Faltan precios históricos de todos los activos{% else %}Faltan precios históricos de {{ riesgo.activos_sin_historial }} de {{ riesgo.activos|length }} activos{% endif %}: se usa una volatilidad fija según el tipo (por ejemplo, 35% para acciones y 5% para fondos). Tomalo como una guía.</div>
+        <p class="small text-muted">Cuánto del riesgo total suma cada activo, sobre lo invertido. La volatilidad es cuánto suele moverse su precio en un año.</p>
+        {% if riesgo.volatilidad %}
+        <p class="mb-3"><strong class="fs-4">{{ riesgo.volatilidad.total|pct:1 }}</strong> <span class="text-muted">de volatilidad anual en pesos. Si todos tus activos se movieran a la par sería {{ riesgo.volatilidad.sin_diversificar|pct:1 }}: diversificar la baja {{ riesgo.volatilidad.ayuda|floatformat:1 }} puntos.</span></p>
+        {% elif riesgo.activos %}
+        <div class="alert alert-warning small">Faltan precios de {{ riesgo.activos_sin_historial }} de {{ riesgo.activos|length }} activos para medir la volatilidad de la cartera. Podés traerlos desde <a href="{% url 'dashboard:ops' %}">Estado de los datos</a>.</div>
         {% endif %}
         <table class="table table-sm align-middle planeacion-tabla mb-0">
             <thead><tr><th>Activo</th><th class="text-end">Peso</th><th class="text-end">Volatilidad</th><th class="text-end">Riesgo</th></tr></thead>
@@ -82,7 +84,7 @@
                 <tr>
                     <td><strong>{{ fila.symbol }}</strong> <span class="small text-muted">{{ fila.sector|default:"" }}</span></td>
                     <td class="text-end" data-label="Peso">{{ fila.weight_pct|pct:1 }}</td>
-                    <td class="text-end" data-label="Volatilidad">{{ fila.volatility_proxy|pct:0 }}</td>
+                    <td class="text-end" data-label="Volatilidad">{{ fila.volatility_proxy|pct:0 }}{% if fila.used_volatility_fallback %} <span class="small text-muted">estimada</span>{% endif %}</td>
                     <td class="text-end" data-label="Riesgo"><strong>{{ fila.contribution_pct|pct:1 }}</strong></td>
                 </tr>
                 {% empty %}
@@ -94,15 +96,16 @@
         <details class="planeacion-detalle mt-3 mb-0">
             <summary>Los otros {{ riesgo.activos|length|add:"-10" }} activos</summary>
             <table class="table table-sm mt-3 mb-0">
-                <thead><tr><th>Activo</th><th class="text-end">Peso</th><th class="text-end">Riesgo</th></tr></thead>
+                <thead><tr><th>Activo</th><th class="text-end">Peso</th><th class="text-end">Volatilidad</th><th class="text-end">Riesgo</th></tr></thead>
                 <tbody>
                     {% for fila in riesgo.activos|slice:"10:" %}
-                    <tr><td>{{ fila.symbol }}</td><td class="text-end">{{ fila.weight_pct|pct:1 }}</td><td class="text-end">{{ fila.contribution_pct|pct:1 }}</td></tr>
+                    <tr><td>{{ fila.symbol }}</td><td class="text-end">{{ fila.weight_pct|pct:1 }}</td><td class="text-end">{{ fila.volatility_proxy|pct:0 }}{% if fila.used_volatility_fallback %} <span class="small text-muted">estimada</span>{% endif %}</td><td class="text-end">{{ fila.contribution_pct|pct:1 }}</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
         </details>
         {% endif %}
+        {% if riesgo.activos_sin_historial %}<p class="small text-muted mt-3 mb-0">Estimada: faltan precios de ese activo y se usa un valor fijo según el tipo (por ejemplo, 35% para acciones y 5% para fondos).</p>{% endif %}
         {% if riesgo.por_sector %}
         <details class="planeacion-detalle mt-3 mb-0">
             <summary>Por sector y país</summary>

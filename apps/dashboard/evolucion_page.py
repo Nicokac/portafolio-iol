@@ -197,6 +197,8 @@ def _build_metricas(volatilidad: Dict, mercado: Dict, mercado_hasta: date | None
     dias_con_precio = int(mercado.get("benchmark_observations") or 0)
     mercado_lista = (
         mercado.get("tracking_error_annualized") is not None
+        # Con precios viejos de la cartera actual no es el rendimiento que tuvo.
+        and not mercado.get("fallback_source")
         and dias_mercado >= dias_requeridos
         and dias_con_precio >= dias_mercado * COBERTURA_MINIMA_MERCADO
     )

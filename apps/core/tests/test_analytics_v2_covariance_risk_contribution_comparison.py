@@ -1,5 +1,4 @@
 import numpy as np
-import pandas as pd
 import pytest
 from django.utils import timezone
 
@@ -8,8 +7,8 @@ from apps.core.services.analytics_v2.covariance_risk_contribution_service import
 )
 from apps.core.services.analytics_v2.risk_contribution_service import (
     RiskContributionService,
-    _VolatilityResolution,
 )
+from apps.core.tests.retornos_sinteticos import build_retornos
 from apps.parametros.models import ParametroActivo
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
@@ -44,38 +43,11 @@ def _make_position(now, symbol, sector, country, patrimonial, value, *, strategi
     )
 
 
-def _build_services(monkeypatch, covariance_matrix, *, observations=30, mvp_volatilities=None):
+def _build_services(monkeypatch, covariance_matrix):
     base_service = RiskContributionService()
     cov_service = CovarianceAwareRiskContributionService(base_service=base_service)
-    returns = pd.DataFrame({
-        "AAPL": [0.01] * observations,
-        "MSFT": [0.01] * observations,
-        "BOND": [0.002] * observations,
-    })
-    covariance_df = pd.DataFrame(
-        covariance_matrix,
-        index=["AAPL", "MSFT", "BOND"],
-        columns=["AAPL", "MSFT", "BOND"],
-    )
-    monkeypatch.setattr(
-        cov_service.covariance_service,
-        "build_model_inputs",
-        lambda activos, lookback_days=252: {
-            "observations": observations,
-            "returns": returns[activos],
-            "expected_returns": np.array([0.1] * len(activos)),
-            "covariance_matrix": covariance_df.loc[activos, activos].to_numpy(),
-        },
-    )
-    if mvp_volatilities:
-        monkeypatch.setattr(
-            base_service,
-            "_resolve_volatility_proxy",
-            lambda position, param, lookback_days=90: _VolatilityResolution(
-                value=mvp_volatilities[position.simbolo],
-                used_fallback=False,
-            ),
-        )
+    returns = build_retornos(["AAPL", "MSFT", "BOND"], covariance_matrix)
+    monkeypatch.setattr(base_service, "_load_returns", lambda symbols, *, lookback_days: returns)
     return base_service, cov_service
 
 
@@ -90,14 +62,10 @@ def test_covariance_aware_highlights_correlated_cluster_more_than_mvp(monkeypatc
         [
             [0.09, 0.08, 0.00],
             [0.08, 0.09, 0.00],
-            [0.00, 0.00, 0.02],
+            [0.00, 0.00, 0.09],
         ]
     )
-    mvp_service, cov_service = _build_services(
-        monkeypatch,
-        covariance,
-        mvp_volatilities={"AAPL": 0.30, "MSFT": 0.30, "BOND": 0.30},
-    )
+    mvp_service, cov_service = _build_services(monkeypatch, covariance)
 
     mvp = mvp_service.calculate(top_n=3)
     advanced = cov_service.calculate(top_n=3)
@@ -122,11 +90,7 @@ def test_covariance_aware_stays_close_to_mvp_when_covariance_is_diagonal(monkeyp
     _make_position(now, "BOND", "Soberano", "Argentina", "Bond", 1000, strategic_bucket="Argentina", tipo="TitulosPublicos")
 
     covariance = np.diag([0.09, 0.09, 0.09])
-    mvp_service, cov_service = _build_services(
-        monkeypatch,
-        covariance,
-        mvp_volatilities={"AAPL": 0.30, "MSFT": 0.30, "BOND": 0.30},
-    )
+    mvp_service, cov_service = _build_services(monkeypatch, covariance)
 
     mvp = mvp_service.calculate(top_n=3)
     advanced = cov_service.calculate(top_n=3)

@@ -27,15 +27,18 @@ class VolatilityService:
     ):
         self.local_macro_service = local_macro_service or LocalMacroSeriesService()
         self.historical_price_service = historical_price_service or IOLHistoricalPriceService()
+        self._proxy_cache: Dict[int, tuple] = {}
 
-    def calculate_volatility(self, days: int = 30) -> Dict[str, float]:
+    def calculate_volatility(self, days: int = 30, *, permitir_proxy: bool = True) -> Dict[str, float]:
+        """Con `permitir_proxy=False` nunca reemplaza el historial propio por la cartera actual con precios viejos."""
         series = build_patrimonio_series(days)
         returns = daily_returns(series)
         observations = len(returns)
         if observations < self.MIN_OBSERVATIONS:
-            iol_result = self._fallback_volatility_from_iol_historical_prices(days=days, observations=observations)
-            if not iol_result.get("warning"):
-                return iol_result
+            if permitir_proxy:
+                iol_result = self._fallback_volatility_from_iol_historical_prices(days=days, observations=observations)
+                if not iol_result.get("warning"):
+                    return iol_result
             return {
                 "warning": "insufficient_history",
                 "required_min_observations": self.MIN_OBSERVATIONS,
@@ -76,6 +79,13 @@ class VolatilityService:
         return proxy_returns
 
     def build_iol_proxy_return_series_with_metadata(self, days: int) -> tuple[pd.Series, Dict[str, float | int]]:
+        """Recorre los precios de toda la cartera: VaR y CVaR la piden varias veces por calculo."""
+        if days not in self._proxy_cache:
+            self._proxy_cache[days] = self._compute_iol_proxy_return_series(days)
+        returns, metadata = self._proxy_cache[days]
+        return returns.copy(), dict(metadata)
+
+    def _compute_iol_proxy_return_series(self, days: int) -> tuple[pd.Series, Dict[str, float | int]]:
         latest_extraction = ActivoPortafolioSnapshot.objects.aggregate(latest=Max("fecha_extraccion"))["latest"]
         if not latest_extraction:
             return pd.Series(dtype=float), self._build_proxy_metadata()

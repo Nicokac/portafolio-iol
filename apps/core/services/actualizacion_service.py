@@ -6,6 +6,7 @@ from typing import Dict, List
 
 from apps.core.models import SensitiveActionAudit
 from apps.core.services.benchmark_series_service import BenchmarkSeriesService
+from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.iol_sync_service import IOLSyncService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
 
@@ -24,6 +25,7 @@ def actualizar_todo() -> List[Dict]:
     """Una fuente que falla no frena a las demas. Devuelve `{fuente, ok, fallas}` por cada una."""
     return [
         _ejecutar("IOL", _actualizar_iol),
+        _ejecutar("Precios de tus activos", _actualizar_precios_activos),
         _ejecutar("Dólar, inflación y tasas", _actualizar_macro),
         _ejecutar("Precios del mercado", _actualizar_mercado),
     ]
@@ -53,6 +55,10 @@ def _ejecutar(fuente: str, paso) -> Dict:
 
 def _actualizar_iol() -> List[str]:
     return [_PASOS_IOL.get(paso, paso) for paso, ok in IOLSyncService().sync_all().items() if not ok]
+
+
+def _actualizar_precios_activos() -> List[str]:
+    return _fallas(IOLHistoricalPriceService().sync_precios_activos(), "simbolo")
 
 
 def _actualizar_macro() -> List[str]:

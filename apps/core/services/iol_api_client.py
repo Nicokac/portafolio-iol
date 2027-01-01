@@ -1,5 +1,5 @@
 import logging
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional
 from urllib.parse import quote
 
@@ -620,34 +620,23 @@ class IOLAPIClient:
     def _resolve_historical_series_params(params: Optional[Dict]) -> tuple[str, str, str]:
         params = params or {}
         today = date.today()
-        fecha_desde = IOLAPIClient._coerce_datetime_path(
+        fecha_desde = IOLAPIClient._coerce_date_path(
             params.get("fecha_desde") or params.get("fechaDesde") or params.get("desde") or (today - timedelta(days=365))
         )
-        fecha_hasta = IOLAPIClient._coerce_datetime_path(
-            params.get("fecha_hasta") or params.get("fechaHasta") or params.get("hasta") or today,
-            end_of_day=True,
+        fecha_hasta = IOLAPIClient._coerce_date_path(
+            params.get("fecha_hasta") or params.get("fechaHasta") or params.get("hasta") or today
         )
         ajustada = str(params.get("ajustada") or "ajustada").strip() or "ajustada"
         return fecha_desde, fecha_hasta, ajustada
 
     @staticmethod
-    def _coerce_datetime_path(value, *, end_of_day: bool = False) -> str:
+    def _coerce_date_path(value) -> str:
+        """IOL responde 400 si la fecha de la ruta lleva hora."""
         if isinstance(value, datetime):
-            dt_value = value
-        elif isinstance(value, date):
-            dt_value = datetime.combine(value, time.max if end_of_day else time.min)
-        else:
-            text = str(value).strip()
-            try:
-                dt_value = datetime.fromisoformat(text.replace("Z", "+00:00"))
-            except ValueError:
-                dt_date = date.fromisoformat(text.split("T")[0])
-                dt_value = datetime.combine(dt_date, time.max if end_of_day else time.min)
-        if end_of_day and dt_value.time() == time.min:
-            dt_value = datetime.combine(dt_value.date(), time.max)
-        if not end_of_day and dt_value.time() == time.max:
-            dt_value = datetime.combine(dt_value.date(), time.min)
-        return dt_value.isoformat(timespec="seconds")
+            return value.date().isoformat()
+        if isinstance(value, date):
+            return value.isoformat()
+        return date.fromisoformat(str(value).strip()[:10]).isoformat()
 
     @staticmethod
     def _normalize_titulo_cotizacion_params(

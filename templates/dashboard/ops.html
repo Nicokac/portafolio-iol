@@ -38,6 +38,8 @@
                         <button type="submit" form="form-iol" class="btn btn-sm btn-outline-secondary" aria-label="Actualizar {{ fila.nombre }}">Actualizar</button>
                         {% elif fila.accion == 'macro' %}
                         <button type="submit" form="form-macro" class="btn btn-sm btn-outline-secondary" aria-label="Actualizar {{ fila.nombre }}">Actualizar</button>
+                        {% elif fila.accion == 'precios' %}
+                        <button type="submit" form="form-precios" class="btn btn-sm btn-outline-secondary" aria-label="Actualizar {{ fila.nombre }}">Actualizar</button>
                         {% else %}
                         <button type="submit" form="form-mercado" class="btn btn-sm btn-outline-secondary" aria-label="Actualizar {{ fila.nombre }}">Actualizar</button>
                         {% endif %}
@@ -48,6 +50,7 @@
         </table>
         <form id="form-iol" method="post" action="{% url 'dashboard:run_sync' %}" data-espera>{% csrf_token %}<input type="hidden" name="origen" value="ops"></form>
         <form id="form-macro" method="post" action="{% url 'dashboard:sync_local_macro' %}" data-espera>{% csrf_token %}</form>
+        <form id="form-precios" method="post" action="{% url 'dashboard:sync_precios_activos' %}" data-espera>{% csrf_token %}</form>
         <form id="form-mercado" method="post" action="{% url 'dashboard:sync_benchmarks' %}" data-espera>{% csrf_token %}</form>
     </div></div>
 </section>

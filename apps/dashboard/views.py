@@ -13,8 +13,8 @@ from django.views.generic import TemplateView
 from django.views import View
 from apps.core.models import PortfolioParameters
 from apps.core.services.actualizacion_service import ACCION, actualizar_todo
-from apps.core.services.iol_sync_service import IOLSyncService
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
+from apps.core.services.iol_sync_service import IOLSyncService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
 from apps.core.services.observability import record_state
 from apps.core.services.portfolio_snapshot_service import PortfolioSnapshotService
@@ -598,6 +598,35 @@ class SyncBenchmarksView(StaffRequiredMixin, View):
                 details={'reason': 'exception', 'message': str(exc)},
             )
             messages.error(request, "No se pudieron actualizar los precios del mercado.")
+        return redirect('dashboard:ops')
+
+
+class SyncPreciosActivosView(StaffRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
+        try:
+            result = IOLHistoricalPriceService().sync_precios_activos()
+            invalidate_selector_cache()
+            failed = [simbolo for simbolo, payload in result.items() if not payload.get('success')]
+            record_sensitive_action(
+                request,
+                action='sync_precios_activos',
+                status='failed' if failed else 'success',
+                details={'activos': len(result), 'fallas': failed},
+            )
+            if failed:
+                messages.warning(request, f"Precios de tus activos actualizados, salvo: {', '.join(failed)}.")
+            else:
+                messages.success(request, "Precios de tus activos actualizados.")
+        except Exception as exc:
+            record_sensitive_action(
+                request,
+                action='sync_precios_activos',
+                status='failed',
+                details={'error_type': type(exc).__name__},
+            )
+            messages.error(request, "No se pudieron actualizar los precios de tus activos.")
         return redirect('dashboard:ops')
 
 

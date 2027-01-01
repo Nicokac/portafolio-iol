@@ -74,6 +74,8 @@ def test_market_comparison_needs_enough_real_prices():
     assert build(mercado={**mercado, "benchmark_observations": 10})["metricas"]["mercado_lista"] is False
     metricas = build(mercado={**mercado, "benchmark_observations": 24})["metricas"]
     assert (metricas["mercado_lista"], metricas["mercado_referencia"]) == (True, 4.0)
+    reemplazo = {**mercado, "benchmark_observations": 24, "fallback_source": "iol_historical_prices_proxy"}
+    assert build(mercado=reemplazo)["metricas"]["mercado_lista"] is False
 
 
 def test_one_day_is_not_enough():

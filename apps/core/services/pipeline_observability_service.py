@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from apps.core.services.analytics_v2 import CovarianceAwareRiskContributionService
 from apps.core.services.benchmark_series_service import BenchmarkSeriesService
 from apps.core.services.data_quality.historical_coverage_health import HistoricalCoverageHealthService
 from apps.core.services.data_quality.snapshot_integrity import SnapshotIntegrityService
@@ -12,6 +11,8 @@ from apps.core.services.local_macro_series_service import LocalMacroSeriesServic
 from apps.core.services.market_data.argentina_datos_client import ArgentinaDatosClient
 from apps.core.models import SensitiveActionAudit
 from django.utils import timezone
+
+COVARIANCE_MIN_SNAPSHOTS = 20
 
 
 class PipelineObservabilityService:
@@ -116,7 +117,7 @@ class PipelineObservabilityService:
 
     @staticmethod
     def _build_covariance_readiness(*, usable_observations_count: int) -> dict:
-        minimum = CovarianceAwareRiskContributionService.MIN_RETURN_OBSERVATIONS
+        minimum = COVARIANCE_MIN_SNAPSHOTS
         if usable_observations_count >= minimum:
             status = "ready"
             label = "Listo para covarianza"

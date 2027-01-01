@@ -98,7 +98,7 @@ def build_riesgo_portafolio(
     exposures = _compute_portfolio_exposures(portafolio, parametros, total_portafolio)
     pct_liquidez = (float(liquidez_operativa) / float(total_iol) * 100) if total_iol > 0 else 0.0
 
-    volatility_metrics = VolatilityService().calculate_volatility(days=90)
+    volatility_metrics = VolatilityService().calculate_volatility(days=90, permitir_proxy=False)
     var_metrics = VaRService().calculate_var_set(confidence=0.95, lookback_days=252)
     cvar_metrics = CVaRService().calculate_cvar_set(confidence=0.95, lookback_days=252)
     stress_metrics = StressTestService().run_all()

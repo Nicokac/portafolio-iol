@@ -682,6 +682,21 @@ def get_estado_datos() -> Dict:
             hoy=hoy,
         )
     )
+    precios = IOLHistoricalPriceService().get_estado_precios()
+    sin_precios = sorted(item["posicion"]["simbolo"] for item in precios if item["hasta"] is None)
+    con_precios = [item for item in precios if item["hasta"]]
+    mas_viejo = min(con_precios, key=lambda item: item["hasta"]) if con_precios else {}
+    filas.append(
+        build_fila(
+            nombre="Precios de tus activos",
+            uso="Riesgo por activo" + (f". Sin precios: {', '.join(sin_precios)}" if con_precios and sin_precios else ""),
+            accion="precios",
+            hasta=mas_viejo.get("hasta"),
+            dias_maximos=MERCADO_STALE_DAYS,
+            hoy=hoy,
+            consultado=mas_viejo.get("consultado"),
+        )
+    )
     cobertura = get_cobertura()
     filas.append(
         build_fila(
@@ -886,7 +901,7 @@ def get_evolucion_page(days: int = 365) -> Dict:
             uva=_get_macro_series("uva", desde),
             dolar=dolar["serie"],
             dolar_nombre=dolar["nombre"],
-            volatilidad=VolatilityService().calculate_volatility(days=days),
+            volatilidad=VolatilityService().calculate_volatility(days=days, permitir_proxy=False),
             mercado=TrackingErrorService().calculate(days=days),
             mercado_hasta=ultimo_precio["hasta"],
             dias_requeridos=VolatilityService.MIN_OBSERVATIONS,

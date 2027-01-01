@@ -6,8 +6,9 @@ from django.core.management import CommandError, call_command
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.core.models import MacroSeriesSnapshot, SensitiveActionAudit
+from apps.core.models import IOLHistoricalPriceSnapshot, MacroSeriesSnapshot, SensitiveActionAudit
 from apps.core.services import actualizacion_service
+from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.dashboard.estado_datos import build_fila
 from apps.dashboard.selectors import get_estado_datos
 
@@ -39,9 +40,10 @@ def staff(client, db):
 
 @pytest.fixture
 def fuentes(monkeypatch):
-    """Reemplaza las tres fuentes: ningun test sale a internet."""
+    """Reemplaza todas las fuentes: ningun test sale a internet."""
     resultados = {
         "iol": {"estado_cuenta": True, "portafolio_argentina": True},
+        "precios": {"AAPL": {"success": True, "simbolo": "AAPL"}},
         "macro": {"uva": {"success": True, "title": "UVA"}},
         "mercado": {"cedear_usa": {"success": True, "symbol": "SPY"}},
     }
@@ -49,6 +51,9 @@ def fuentes(monkeypatch):
     monkeypatch.setattr(actualizacion_service.LocalMacroSeriesService, "sync_all", lambda self: resultados["macro"])
     monkeypatch.setattr(
         actualizacion_service.BenchmarkSeriesService, "sync_all", lambda self, outputsize: resultados["mercado"]
+    )
+    monkeypatch.setattr(
+        IOLHistoricalPriceService, "sync_precios_activos", lambda self: resultados["precios"]
     )
     return resultados
 
@@ -112,3 +117,25 @@ def test_single_updates_return_to_the_page(staff, monkeypatch):
     monkeypatch.setattr("apps.dashboard.views.IOLSyncService.sync_all", lambda self: {})
     response = staff.post(reverse("dashboard:run_sync"), {"origen": "ops"})
     assert response["Location"] == reverse("dashboard:ops")
+
+
+def test_asset_prices_can_be_updated_alone(staff, fuentes):
+    fuentes["precios"]["GD30"] = {"success": False, "simbolo": "GD30"}
+
+    content = staff.post(reverse("dashboard:sync_precios_activos"), follow=True).content.decode()
+
+    assert "Precios de tus activos actualizados, salvo: GD30." in content
+    assert SensitiveActionAudit.objects.get(action="sync_precios_activos").status == "failed"
+
+
+def test_asset_prices_row_names_assets_without_prices(staff, monkeypatch):
+    posiciones = [{"simbolo": s, "mercado": "bcba", "tipo": "ACCIONES", "descripcion": s} for s in ("GGAL", "YPFD")]
+    monkeypatch.setattr(IOLHistoricalPriceService, "_get_latest_position_rows", staticmethod(lambda: posiciones))
+
+    def fila():
+        return next(item for item in get_estado_datos()["filas"] if item["nombre"] == "Precios de tus activos")
+
+    assert (fila()["estado"], fila()["uso"]) == ("falta", "Riesgo por activo")
+
+    IOLHistoricalPriceSnapshot.objects.create(simbolo="GGAL", mercado="BCBA", fecha=timezone.localdate(), close=1)
+    assert (fila()["estado"], fila()["uso"]) == ("al_dia", "Riesgo por activo. Sin precios: YPFD")

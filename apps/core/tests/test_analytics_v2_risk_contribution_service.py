@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+import pandas as pd
 import pytest
 from django.utils import timezone
 
@@ -80,46 +81,8 @@ def test_risk_contribution_excludes_liquidity_and_cash_management_from_universe(
 
 
 @pytest.mark.django_db
-def test_risk_contribution_uses_historical_volatility_when_available():
+def test_risk_contribution_uses_price_volatility_and_not_the_amount_held():
     now = timezone.now()
-
-    ParametroActivo.objects.create(
-        simbolo="AAPL",
-        sector="Tecnologia",
-        bloque_estrategico="Growth",
-        pais_exposicion="USA",
-        tipo_patrimonial="Equity",
-    )
-    ParametroActivo.objects.create(
-        simbolo="AL30",
-        sector="Soberano",
-        bloque_estrategico="Argentina",
-        pais_exposicion="Argentina",
-        tipo_patrimonial="Bond",
-    )
-
-    aapl_values = [1000, 1050, 1030, 1090, 1120]
-    al30_values = [1000, 1005, 1002, 1007, 1008]
-
-    for i, (aapl, al30) in enumerate(zip(aapl_values, al30_values)):
-        fecha = now - timedelta(days=4 - i)
-        _make_asset_snapshot(fecha, "AAPL", aapl, tipo="ACCIONES", moneda="dolar_Estadounidense")
-        _make_asset_snapshot(fecha, "AL30", al30, tipo="TitulosPublicos")
-
-    result = RiskContributionService().calculate(top_n=2)
-
-    assert len(result["items"]) == 2
-    assert result["metadata"]["confidence"] == "high"
-    assert result["items"][0]["used_volatility_fallback"] is False
-    assert result["items"][1]["used_volatility_fallback"] is False
-    assert round(sum(item["contribution_pct"] for item in result["items"]), 2) == 100.0
-    assert result["top_contributors"][0]["symbol"] == "AAPL"
-
-
-@pytest.mark.django_db
-def test_risk_contribution_prefers_iol_historical_prices_when_available():
-    now = timezone.now()
-
     ParametroActivo.objects.create(
         simbolo="GGAL",
         sector="Finanzas",
@@ -127,23 +90,20 @@ def test_risk_contribution_prefers_iol_historical_prices_when_available():
         pais_exposicion="Argentina",
         tipo_patrimonial="Equity",
     )
-
+    # Se duplico la tenencia: no es una suba del precio.
     _make_asset_snapshot(now - timedelta(days=1), "GGAL", 1000, tipo="ACCIONES")
-    _make_asset_snapshot(now, "GGAL", 1010, tipo="ACCIONES")
-
-    for offset, close in enumerate([100, 110, 103, 118, 112]):
+    _make_asset_snapshot(now, "GGAL", 2000, tipo="ACCIONES")
+    for offset, fecha in enumerate(pd.bdate_range(end=now.date(), periods=80)):
         IOLHistoricalPriceSnapshot.objects.create(
-            simbolo="GGAL",
-            mercado="BCBA",
-            source="iol",
-            fecha=(now - timedelta(days=4 - offset)).date(),
-            close=close,
+            simbolo="GGAL", mercado="BCBA", source="iol", fecha=fecha.date(), close=101 if offset % 2 else 100
         )
 
     result = RiskContributionService().calculate()
 
     assert result["items"][0]["used_volatility_fallback"] is False
-    assert "used_fallback:GGAL:insufficient_history" not in result["metadata"]["warnings"]
+    # Variaciones de +1% y -1% alternadas: 1% diario, cerca de 16% anual.
+    assert result["items"][0]["volatility_proxy"] == pytest.approx(15.9, abs=0.2)
+    assert result["metadata"]["confidence"] == "high"
 
 
 @pytest.mark.django_db

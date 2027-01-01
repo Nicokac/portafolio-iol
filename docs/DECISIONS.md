@@ -763,3 +763,29 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - el plan gratuito de Alpha Vantage trae unas 100 ruedas: un hueco mas largo no se recupera
 - la comparacion con el mercado sigue usando el dolar oficial
+
+---
+
+## D-025 - El riesgo por activo sale de precios reales
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- `sync_precios_activos` baja los precios de la cartera: CEDEAR y acciones de Yahoo (`SIMBOLO.BA`), bonos de IOL. Entra en `actualizar_todo`
+- a Yahoo solo se le mandan simbolos. Un dia sin volumen se descarta: Yahoo repite el precio de activos que no sigue (por ejemplo DISN), y esos se piden a IOL
+- Yahoo trae un anio la primera vez y despues lo nuevo; IOL trae siempre el anio, porque ajusta el pasado por cupones y amortizaciones
+- la volatilidad usa variaciones del precio en pesos, no del monto: antes una compra contaba como suba. Hacen falta 60 ruedas
+- se descartan las variaciones de 50% o mas hacia arriba, o su equivalente hacia abajo: son cambios de ratio
+- los fondos en dolares usan el MEP; los demas, su cuota guardada en cada sincronizacion cuando junten 60 ruedas
+- el riesgo conjunto usa la correlacion de los precios si al menos 70% de lo invertido tiene volatilidad medida
+- un activo sin precios no sale de la cuenta: entra con volatilidad fija por tipo y correlacion promedio, y la pagina lo marca como "estimada"
+- Evolucion y Estrategia siguen midiendo solo con el historial propio; no lo reemplazan por la cartera actual con precios viejos
+- las fechas del historico de IOL van sin hora: con hora respondia 400 siempre
+
+### Riesgo aceptado
+
+- la volatilidad del MEP no cuenta lo que se mueva el fondo en dolares
+- un cambio de ratio chico (menos de 1,5 a 1) cuenta como variacion
+- el optimizador de la API sigue usando el monto valorizado

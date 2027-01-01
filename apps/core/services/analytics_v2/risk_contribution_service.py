@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
 
 import pandas as pd
 from django.db.models import Max
-from django.utils import timezone
 
 from apps.core.services.account_valuation import convert_latest_positions_to_ars
 from apps.core.services.fci_classification import CASH_MANAGEMENT_FCI_SYMBOLS
@@ -16,13 +14,13 @@ from apps.core.services.analytics_v2.helpers import (
     normalize_country_label,
     rank_top_items,
 )
-from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.analytics_v2.schemas import (
     AnalyticsMetadata,
     RecommendationSignal,
     RiskContributionItem,
     RiskContributionResult,
 )
+from apps.core.services.retornos_activos import DIAS_HISTORIAL, get_retornos_activos
 from apps.parametros.models import ParametroActivo
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
@@ -37,7 +35,6 @@ class _VolatilityResolution:
 class RiskContributionService:
     """Risk contribution MVP por activo usando peso y volatilidad proxy."""
 
-    MIN_ASSET_OBSERVATIONS = 5
     TRADING_DAYS_PER_YEAR = 252
     CASH_MANAGEMENT_SYMBOLS = CASH_MANAGEMENT_FCI_SYMBOLS
     TOP_CONTRIBUTOR_THRESHOLD = 25.0
@@ -58,10 +55,7 @@ class RiskContributionService:
         "unknown": 0.12,
     }
 
-    def __init__(self, historical_price_service: IOLHistoricalPriceService | None = None):
-        self.historical_price_service = historical_price_service or IOLHistoricalPriceService()
-
-    def calculate(self, lookback_days: int = 90, top_n: int = 5) -> dict:
+    def calculate(self, lookback_days: int = DIAS_HISTORIAL, top_n: int = 5) -> dict:
         positions = self._load_current_invested_positions()
         if not positions:
             return RiskContributionResult(
@@ -81,6 +75,7 @@ class RiskContributionService:
 
         total_invested = sum(float(position.valorizado) for position in positions)
         params = self._load_parameters(positions)
+        returns = self._load_returns([position.simbolo for position in positions], lookback_days=lookback_days)
 
         items: list[RiskContributionItem] = []
         warnings: list[str] = []
@@ -97,7 +92,7 @@ class RiskContributionService:
                 has_missing_metadata = True
                 warnings.append(f"missing_metadata:{position.simbolo}")
 
-            volatility = self._resolve_volatility_proxy(position, param, lookback_days=lookback_days)
+            volatility = self._resolve_volatility_proxy(position, param, returns)
             used_fallback = used_fallback or volatility.used_fallback
             if volatility.used_fallback and volatility.warning:
                 warnings.append(volatility.warning)
@@ -164,7 +159,7 @@ class RiskContributionService:
         )
         return result.to_dict()
 
-    def build_recommendation_signals(self, lookback_days: int = 90, top_n: int = 5) -> list[dict]:
+    def build_recommendation_signals(self, lookback_days: int = DIAS_HISTORIAL, top_n: int = 5) -> list[dict]:
         result = self.calculate(lookback_days=lookback_days, top_n=top_n)
         return self._build_recommendation_signals_from_result(result)
 
@@ -413,16 +408,11 @@ class RiskContributionService:
         self,
         position: ActivoPortafolioSnapshot,
         param: ParametroActivo | None,
-        *,
-        lookback_days: int,
+        returns: pd.DataFrame,
     ) -> _VolatilityResolution:
-        historical = self._get_asset_historical_volatility(
-            position.simbolo,
-            mercado=getattr(position, "mercado", None),
-            lookback_days=lookback_days,
-        )
-        if historical is not None:
-            return _VolatilityResolution(value=historical, used_fallback=False)
+        if position.simbolo in returns:
+            daily_vol = float(returns[position.simbolo].std())
+            return _VolatilityResolution(value=daily_vol * (self.TRADING_DAYS_PER_YEAR ** 0.5), used_fallback=False)
 
         asset_type = self._resolve_asset_type(position, param)
         fallback_key = asset_type.lower()
@@ -433,63 +423,9 @@ class RiskContributionService:
             warning=f"used_fallback:{position.simbolo}:insufficient_history",
         )
 
-    def _get_asset_historical_volatility(self, symbol: str, *, mercado: str | None, lookback_days: int) -> float | None:
-        iol_historical = self._get_iol_historical_volatility(symbol, mercado=mercado, lookback_days=lookback_days)
-        if iol_historical is not None:
-            return iol_historical
-
-        end_date = timezone.now()
-        start_date = end_date - timedelta(days=lookback_days)
-        queryset = ActivoPortafolioSnapshot.objects.filter(
-            simbolo=symbol,
-            fecha_extraccion__range=(start_date, end_date),
-        ).values("fecha_extraccion", "valorizado")
-        df = pd.DataFrame(list(queryset))
-        if df.empty:
-            return None
-
-        df["fecha_extraccion"] = pd.to_datetime(df["fecha_extraccion"])
-        df["valorizado"] = pd.to_numeric(df["valorizado"], errors="coerce")
-        df["fecha"] = df["fecha_extraccion"].dt.date
-        series = (
-            df.sort_values("fecha_extraccion")
-            .dropna(subset=["valorizado"])
-            .drop_duplicates(subset=["fecha"], keep="last")
-            .set_index("fecha")["valorizado"]
-        )
-        if len(series.index) < self.MIN_ASSET_OBSERVATIONS:
-            return None
-
-        returns = series.pct_change().replace([float("inf"), float("-inf")], pd.NA).dropna()
-        if len(returns.index) < max(2, self.MIN_ASSET_OBSERVATIONS - 1):
-            return None
-
-        daily_vol = float(returns.std())
-        if daily_vol <= 0:
-            return None
-        return daily_vol * (self.TRADING_DAYS_PER_YEAR ** 0.5)
-
-    def _get_iol_historical_volatility(self, symbol: str, *, mercado: str | None, lookback_days: int) -> float | None:
-        if not mercado:
-            return None
-
-        end_date = timezone.now()
-        start_date = end_date - timedelta(days=lookback_days)
-        dates = pd.date_range(start=start_date.date(), end=end_date.date(), freq="D")
-        series = self.historical_price_service.build_close_series(symbol, mercado, dates)
-        if series.empty or len(series.index) < self.MIN_ASSET_OBSERVATIONS:
-            return None
-
-        returns = pd.to_numeric(series, errors="coerce").pct_change().replace(
-            [float("inf"), float("-inf")], pd.NA
-        ).dropna()
-        if len(returns.index) < max(2, self.MIN_ASSET_OBSERVATIONS - 1):
-            return None
-
-        daily_vol = float(returns.std())
-        if daily_vol <= 0:
-            return None
-        return daily_vol * (self.TRADING_DAYS_PER_YEAR ** 0.5)
+    def _load_returns(self, symbols: list[str], *, lookback_days: int) -> pd.DataFrame:
+        """Variaciones diarias en pesos, solo de los activos con precios suficientes."""
+        return get_retornos_activos(symbols, dias=lookback_days)
 
     @staticmethod
     def _resolve_asset_type(position: ActivoPortafolioSnapshot, param: ParametroActivo | None) -> str:

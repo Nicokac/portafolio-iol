@@ -1,7 +1,6 @@
 from datetime import timedelta
 
 import numpy as np
-import pandas as pd
 import pytest
 from django.core.cache import cache
 from django.utils import timezone
@@ -10,7 +9,7 @@ from apps.core.services.analytics_v2.covariance_risk_contribution_service import
     CovarianceAwareRiskContributionService,
 )
 from apps.core.services.analytics_v2.risk_contribution_service import RiskContributionService
-from apps.core.services.portfolio.covariance_service import CovarianceService
+from apps.core.tests.retornos_sinteticos import build_retornos
 from apps.parametros.models import ParametroActivo
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
@@ -59,142 +58,98 @@ def _seed_position(
     _make_asset_snapshot(now, symbol, value, tipo=tipo, moneda="dolar_Estadounidense")
 
 
-@pytest.mark.django_db
-def test_covariance_aware_risk_contribution_falls_back_when_covariance_history_is_insufficient(monkeypatch):
+def _patch_returns(monkeypatch, returns):
+    monkeypatch.setattr(
+        RiskContributionService, "_load_returns", lambda self, symbols, *, lookback_days: returns
+    )
+
+
+def _seed_three_positions():
     now = timezone.now()
     _seed_position(now, "AAPL", "Tecnologia", "USA", "Equity", value=1000)
     _seed_position(now, "SPY", "Indice", "USA", "Equity", value=900, strategic_bucket="Core", tipo="CEDEARS")
     _seed_position(now, "GD30", "Soberano", "Argentina", "Bond", value=800, strategic_bucket="Argentina", tipo="TitulosPublicos")
+    return now
 
-    service = CovarianceAwareRiskContributionService()
-    monkeypatch.setattr(
-        service.covariance_service,
-        "build_model_inputs",
-        lambda activos, lookback_days=252: {
-            "warning": "insufficient_history",
-            "observations": 5,
-            "returns": pd.DataFrame(),
-            "expected_returns": np.array([]),
-            "covariance_matrix": np.array([[]]),
-        },
-    )
 
-    result = service.calculate()
+COVARIANCE = np.array([[0.09, 0.03, 0.01], [0.03, 0.04, 0.01], [0.01, 0.01, 0.02]])
+SYMBOLS = ["AAPL", "SPY", "GD30"]
+
+
+@pytest.mark.django_db
+def test_falls_back_when_few_assets_have_prices():
+    _seed_three_positions()
+
+    result = CovarianceAwareRiskContributionService().calculate()
 
     assert result["model_variant"] == "mvp_proxy"
-    assert result["covariance_observations"] == 5
+    assert result["portfolio_volatility_proxy"] is None
+    assert result["covariance_observations"] == 0
     assert "insufficient_covariance_history" in result["metadata"]["warnings"]
 
 
 @pytest.mark.django_db
-def test_covariance_aware_risk_contribution_uses_covariance_when_inputs_are_usable(monkeypatch):
-    now = timezone.now()
-    _seed_position(now, "AAPL", "Tecnologia", "USA", "Equity", value=1000)
-    _seed_position(now, "SPY", "Indice", "USA", "Equity", value=900, strategic_bucket="Core", tipo="CEDEARS")
-    _seed_position(now, "GD30", "Soberano", "Argentina", "Bond", value=800, strategic_bucket="Argentina", tipo="TitulosPublicos")
+def test_joint_risk_matches_the_covariance_of_the_prices(monkeypatch):
+    _seed_three_positions()
+    _patch_returns(monkeypatch, build_retornos(SYMBOLS, COVARIANCE))
 
-    service = CovarianceAwareRiskContributionService()
-    returns = pd.DataFrame(
-        {
-            "AAPL": [0.01] * 25,
-            "SPY": [0.008] * 25,
-            "GD30": [0.002] * 25,
-        }
-    )
-    covariance = np.array(
-        [
-            [0.09, 0.03, 0.01],
-            [0.03, 0.04, 0.01],
-            [0.01, 0.01, 0.02],
-        ]
-    )
-    monkeypatch.setattr(
-        service.covariance_service,
-        "build_model_inputs",
-        lambda activos, lookback_days=252: {
-            "observations": 25,
-            "returns": returns,
-            "expected_returns": np.array([0.1, 0.08, 0.03]),
-            "covariance_matrix": covariance,
-        },
-    )
+    result = CovarianceAwareRiskContributionService().calculate(top_n=3)
 
-    result = service.calculate(top_n=3)
-
+    weights = np.array([1000, 900, 800]) / 2700
     assert result["model_variant"] == "covariance_aware"
-    assert result["covariance_observations"] == 25
-    assert result["portfolio_volatility_proxy"] is not None
-    assert round(sum(item["contribution_pct"] for item in result["items"]), 2) == 100.0
+    assert result["covariance_observations"] == 120
+    assert result["portfolio_volatility_proxy"] == pytest.approx(100 * (weights @ COVARIANCE @ weights) ** 0.5, abs=0.01)
+    assert result["undiversified_volatility"] == pytest.approx(100 * weights @ np.sqrt(np.diag(COVARIANCE)), abs=0.01)
+    assert [item["volatility_proxy"] for item in result["items"]] == pytest.approx([30.0, 20.0, 14.14], abs=0.01)
+    assert sum(item["contribution_pct"] for item in result["items"]) == pytest.approx(100.0, abs=0.02)
     assert len(result["top_contributors"]) == 3
-    assert result["metadata"]["confidence"] == "high" or result["metadata"]["confidence"] == "medium"
+    assert result["metadata"]["confidence"] == "high"
 
 
 @pytest.mark.django_db
-def test_covariance_aware_risk_contribution_falls_back_when_coverage_is_too_low(monkeypatch):
-    now = timezone.now()
-    _seed_position(now, "AAPL", "Tecnologia", "USA", "Equity", value=1000)
-    _seed_position(now, "SPY", "Indice", "USA", "Equity", value=900, strategic_bucket="Core", tipo="CEDEARS")
-    _seed_position(now, "GD30", "Soberano", "Argentina", "Bond", value=800, strategic_bucket="Argentina", tipo="TitulosPublicos")
+def test_assets_without_prices_stay_with_an_estimated_volatility(monkeypatch):
+    now = _seed_three_positions()
+    _seed_position(now, "FONDO", "Liquidez", "Argentina", "FCI", value=300, tipo="FondoComundeInversion")
+    _patch_returns(monkeypatch, build_retornos(SYMBOLS, COVARIANCE))
+
+    result = CovarianceAwareRiskContributionService().calculate()
+
+    items = {item["symbol"]: item for item in result["items"]}
+    assert result["model_variant"] == "covariance_aware"
+    assert result["excluded_symbols"] == ["FONDO"]
+    assert items["FONDO"]["used_volatility_fallback"] is True
+    assert items["FONDO"]["volatility_proxy"] == 5.0
+    assert items["FONDO"]["contribution_pct"] > 0
+    assert items["AAPL"]["used_volatility_fallback"] is False
+    assert sum(item["weight_pct"] for item in result["items"]) == pytest.approx(100.0, abs=0.02)
+    assert result["metadata"]["confidence"] == "medium"
+
+
+@pytest.mark.django_db
+def test_falls_back_when_coverage_is_too_low(monkeypatch):
+    now = _seed_three_positions()
     _seed_position(now, "MELI", "Tecnologia / E-commerce", "Latam", "Equity", value=1500)
+    _patch_returns(monkeypatch, build_retornos(SYMBOLS, COVARIANCE))
 
-    service = CovarianceAwareRiskContributionService()
-    returns = pd.DataFrame(
-        {
-            "AAPL": [0.01] * 25,
-            "SPY": [0.008] * 25,
-            "GD30": [0.002] * 25,
-        }
-    )
-    covariance = np.eye(3) * 0.04
-    monkeypatch.setattr(
-        service.covariance_service,
-        "build_model_inputs",
-        lambda activos, lookback_days=252: {
-            "observations": 25,
-            "returns": returns,
-            "expected_returns": np.array([0.1, 0.08, 0.03]),
-            "covariance_matrix": covariance,
-        },
-    )
-
-    result = service.calculate()
+    result = CovarianceAwareRiskContributionService().calculate()
 
     assert result["model_variant"] == "mvp_proxy"
     assert "insufficient_covariance_coverage" in result["metadata"]["warnings"]
     assert "MELI" in result["excluded_symbols"]
 
 
-@pytest.mark.django_db
-def test_covariance_aware_risk_contribution_falls_back_on_non_positive_portfolio_volatility(monkeypatch):
-    now = timezone.now()
-    _seed_position(now, "AAPL", "Tecnologia", "USA", "Equity", value=1000)
-    _seed_position(now, "SPY", "Indice", "USA", "Equity", value=900, strategic_bucket="Core", tipo="CEDEARS")
-    _seed_position(now, "GD30", "Soberano", "Argentina", "Bond", value=800, strategic_bucket="Argentina", tipo="TitulosPublicos")
+def test_correlation_fills_missing_pairs_and_stays_valid():
+    returns = build_retornos(["A", "B", "C"], [[0.04, 0.03, 0.0], [0.03, 0.04, 0.0], [0.0, 0.0, 0.04]])
+    # A y C no comparten ruedas suficientes.
+    returns.loc[returns.index[:60], "A"] = np.nan
+    returns.loc[returns.index[60:], "C"] = np.nan
 
-    service = CovarianceAwareRiskContributionService()
-    returns = pd.DataFrame(
-        {
-            "AAPL": [0.01] * 25,
-            "SPY": [0.008] * 25,
-            "GD30": [0.002] * 25,
-        }
-    )
-    covariance = np.zeros((3, 3))
-    monkeypatch.setattr(
-        service.covariance_service,
-        "build_model_inputs",
-        lambda activos, lookback_days=252: {
-            "observations": 25,
-            "returns": returns,
-            "expected_returns": np.array([0.1, 0.08, 0.03]),
-            "covariance_matrix": covariance,
-        },
-    )
+    matrix = CovarianceAwareRiskContributionService._build_correlation(returns, ["A", "B", "C", "SIN_PRECIOS"])
 
-    result = service.calculate()
-
-    assert result["model_variant"] == "mvp_proxy"
-    assert "non_positive_portfolio_volatility" in result["metadata"]["warnings"]
+    assert matrix.shape == (4, 4)
+    assert np.isfinite(matrix).all()
+    assert np.allclose(np.diag(matrix), 1.0)
+    assert np.linalg.eigvalsh(matrix).min() > -1e-9
 
 
 @pytest.mark.django_db
@@ -225,27 +180,8 @@ def test_covariance_aware_risk_contribution_builds_signals_from_advanced_result(
             moneda="dolar_Estadounidense" if symbol != "BOND" else "peso_Argentino",
         )
 
-    covariance = pd.DataFrame(
-        [[0.09, 0.08, 0.0], [0.08, 0.09, 0.0], [0.0, 0.0, 0.02]],
-        index=["AAPL", "MSFT", "BOND"],
-        columns=["AAPL", "MSFT", "BOND"],
-    )
-    returns = pd.DataFrame(
-        {
-            "AAPL": [0.01] * 30,
-            "MSFT": [0.01] * 30,
-            "BOND": [0.002] * 30,
-        }
-    )
-    monkeypatch.setattr(
-        CovarianceService,
-        "build_model_inputs",
-        lambda self, activos, lookback_days=252: {
-            "returns": returns[activos],
-            "covariance_matrix": covariance.loc[activos, activos].to_numpy(),
-            "observations": 30,
-        },
-    )
+    symbols = ["AAPL", "MSFT", "BOND"]
+    _patch_returns(monkeypatch, build_retornos(symbols, [[0.09, 0.08, 0.0], [0.08, 0.09, 0.0], [0.0, 0.0, 0.02]]))
 
     service = CovarianceAwareRiskContributionService()
     signals = service.build_recommendation_signals(top_n=3)
@@ -287,27 +223,11 @@ def test_covariance_aware_risk_contribution_reuses_mvp_signal_logic_when_falling
 
 
 @pytest.mark.django_db
-def test_covariance_aware_risk_contribution_records_model_variant_in_observability(monkeypatch):
+def test_covariance_aware_risk_contribution_records_model_variant_in_observability():
     cache.clear()
-    now = timezone.now()
-    _seed_position(now, "AAPL", "Tecnologia", "USA", "Equity", value=1000)
-    _seed_position(now, "SPY", "Indice", "USA", "Equity", value=900, strategic_bucket="Core", tipo="CEDEARS")
-    _seed_position(now, "GD30", "Soberano", "Argentina", "Bond", value=800, strategic_bucket="Argentina", tipo="TitulosPublicos")
+    _seed_three_positions()
 
-    service = CovarianceAwareRiskContributionService()
-    monkeypatch.setattr(
-        service.covariance_service,
-        "build_model_inputs",
-        lambda activos, lookback_days=252: {
-            "warning": "insufficient_history",
-            "observations": 5,
-            "returns": pd.DataFrame(),
-            "expected_returns": np.array([]),
-            "covariance_matrix": np.array([[]]),
-        },
-    )
-
-    service.calculate()
+    CovarianceAwareRiskContributionService().calculate()
 
     from apps.core.services.observability import get_state_summary
 

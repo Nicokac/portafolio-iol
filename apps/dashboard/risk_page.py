@@ -45,6 +45,7 @@ def build_riesgo_page(
         ],
         "activos": items,
         "activos_sin_historial": sum(1 for item in items if item.get("used_volatility_fallback")),
+        "volatilidad": _build_volatilidad(riesgo),
         "por_sector": riesgo.get("by_sector", []),
         "por_pais": [
             {**row, "key": COUNTRY_LABELS.get(row.get("key"), row.get("key"))} for row in riesgo.get("by_country", [])
@@ -66,6 +67,15 @@ def build_riesgo_page(
             ],
         },
     }
+
+
+def _build_volatilidad(riesgo: Dict) -> Dict | None:
+    """`sin_diversificar` es la que tendria la cartera si todos los activos se movieran a la par."""
+    total = riesgo.get("portfolio_volatility_proxy")
+    sin_diversificar = riesgo.get("undiversified_volatility")
+    if total is None or sin_diversificar is None:
+        return None
+    return {"total": total, "sin_diversificar": sin_diversificar, "ayuda": sin_diversificar - total}
 
 
 def _build_impact_row(row: Dict) -> Dict:

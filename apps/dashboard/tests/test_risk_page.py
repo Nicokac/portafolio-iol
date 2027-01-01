@@ -63,6 +63,13 @@ def test_assets_are_sorted_by_risk_and_not_by_weight():
     assert [item["symbol"] for item in page["activos"]] == ["ACCION", "FONDO", "SIN_DATO"]
 
 
+def test_portfolio_volatility_shows_how_much_diversification_helps():
+    page = build(riesgo={"portfolio_volatility_proxy": 18.0, "undiversified_volatility": 27.5})
+
+    assert page["volatilidad"] == {"total": 18.0, "sin_diversificar": 27.5, "ayuda": 9.5}
+    assert build(riesgo={"portfolio_volatility_proxy": None})["volatilidad"] is None
+
+
 def test_empty_details_build_an_empty_page():
     page = build()
 

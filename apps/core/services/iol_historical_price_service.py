@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import date
 from decimal import Decimal
 from typing import Iterable
@@ -27,6 +28,8 @@ from apps.core.services.iol_market_snapshot_support import (
     summarize_market_snapshot_rows,
     summarize_recent_market_history_rows,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class IOLHistoricalPriceService:
@@ -70,7 +73,16 @@ class IOLHistoricalPriceService:
                 params=params,
                 yfinance_support=yfinance_support,
             )
+        return self._sync_symbol_history_from_iol(mercado=mercado, simbolo=simbolo, params=params, row=row)
 
+    def _sync_symbol_history_from_iol(
+        self,
+        *,
+        mercado: str,
+        simbolo: str,
+        params: dict | None = None,
+        row: dict | None = None,
+    ) -> dict:
         support = self.resolve_symbol_history_support(mercado=mercado, simbolo=simbolo, row=row)
         if not support.get("supported"):
             return {
@@ -99,30 +111,11 @@ class IOLHistoricalPriceService:
                 "error": self.client.last_error.get("message") or "IOL historical prices unavailable",
             }
 
-        normalized_rows = self._normalize_rows(raw_rows)
-        created = 0
-        updated = 0
-
-        with transaction.atomic():
-            for row in normalized_rows:
-                _, was_created = IOLHistoricalPriceSnapshot.objects.update_or_create(
-                    simbolo=simbolo,
-                    mercado=resolved_market,
-                    source="iol",
-                    fecha=row["fecha"],
-                    defaults={
-                        "open": row["open"],
-                        "high": row["high"],
-                        "low": row["low"],
-                        "close": row["close"],
-                        "volume": row["volume"],
-                    },
-                )
-                if was_created:
-                    created += 1
-                else:
-                    updated += 1
-
+        # Por hora: si un dia trae varias filas, queda la ultima.
+        normalized_rows = self._normalize_rows(
+            sorted(raw_rows, key=lambda item: str(item.get("fechaHora") or item.get("fecha") or ""))
+        )
+        created, updated = self._save_rows(simbolo, resolved_market, "iol", normalized_rows)
         latest_date = max((row["fecha"] for row in normalized_rows), default=None)
         return {
             "success": True,
@@ -135,6 +128,88 @@ class IOLHistoricalPriceService:
             "eligibility_status": support.get("eligibility_status") or "supported",
             "error": "",
         }
+
+    def sync_precios_activos(self) -> dict[str, dict]:
+        """Precios de la cartera actual: un anio la primera vez y despues lo nuevo.
+
+        Un activo que falla no frena a los demas. Lo que Yahoo no tiene se pide a IOL.
+        """
+        resultados = {}
+        for estado in self.get_estado_precios():
+            row = estado["posicion"]
+            simbolo, mercado = row["simbolo"], row["mercado"]
+            try:
+                resultados[simbolo] = self._sync_precio_activo(row, estado["ultima_yahoo"])
+            except Exception:
+                logger.exception("Fallo la descarga de precios de %s:%s", mercado, simbolo)
+                resultados[simbolo] = {"success": False, "simbolo": simbolo, "error": "error inesperado"}
+        return resultados
+
+    def _sync_precio_activo(self, row: dict, ultima_yahoo: date | None) -> dict:
+        simbolo, mercado = row["simbolo"], row["mercado"]
+        yahoo = self.resolve_symbol_history_support_via_yfinance(mercado=mercado, simbolo=simbolo, row=row)
+        if yahoo.get("supported"):
+            # Se vuelve a pedir el ultimo dia guardado: pudo bajarse con la rueda abierta.
+            resultado = self._sync_symbol_history_from_yfinance(
+                mercado=mercado,
+                simbolo=simbolo,
+                params={"fecha_desde": ultima_yahoo} if ultima_yahoo else None,
+                yfinance_support=yahoo,
+            )
+            if resultado["success"] or ultima_yahoo:
+                return resultado
+        # IOL ajusta todo el pasado por cupones y amortizaciones: siempre se pide el anio completo.
+        resultado = self._sync_symbol_history_from_iol(mercado=mercado, simbolo=simbolo, row=row)
+        tiene_precios = resultado.get("success") and resultado.get("rows_received")
+        return {**resultado, "success": bool(tiene_precios)}
+
+    def get_estado_precios(self) -> list[dict]:
+        """Activos de la cartera que cotizan, con la fecha de su ultimo precio. No consulta a nadie."""
+        guardados: dict[tuple[str, str], dict] = {}
+        for item in IOLHistoricalPriceSnapshot.objects.values("simbolo", "mercado", "source").annotate(
+            hasta=Max("fecha"), consultado=Max("updated_at")
+        ):
+            clave = (self._normalize_text(item["simbolo"]), self._normalize_text(item["mercado"]))
+            guardados.setdefault(clave, {})[item["source"]] = item
+        estados = []
+        for row in self._get_latest_position_rows():
+            if not self.classify_position_for_history(row)["supported"]:
+                continue
+            fuentes = guardados.get((self._normalize_text(row["simbolo"]), self._normalize_text(row["mercado"])), {})
+            estados.append(
+                {
+                    "posicion": row,
+                    "hasta": max((item["hasta"] for item in fuentes.values()), default=None),
+                    "consultado": max((item["consultado"] for item in fuentes.values()), default=None),
+                    "ultima_yahoo": fuentes.get("yfinance", {}).get("hasta"),
+                }
+            )
+        return estados
+
+    @staticmethod
+    def _save_rows(simbolo: str, mercado: str, source: str, rows: list[dict]) -> tuple[int, int]:
+        """Devuelve `(creadas, actualizadas)`. Escribe en bloque: la primera vez es un anio por activo."""
+        by_date = {row["fecha"]: row for row in rows}
+        existentes = set(
+            IOLHistoricalPriceSnapshot.objects.filter(
+                simbolo=simbolo, mercado=mercado, source=source, fecha__in=by_date
+            ).values_list("fecha", flat=True)
+        )
+        now = timezone.now()
+        with transaction.atomic():
+            IOLHistoricalPriceSnapshot.objects.bulk_create(
+                [
+                    IOLHistoricalPriceSnapshot(
+                        simbolo=simbolo, mercado=mercado, source=source, updated_at=now, **row
+                    )
+                    for row in by_date.values()
+                ],
+                batch_size=500,
+                update_conflicts=True,
+                unique_fields=["simbolo", "mercado", "source", "fecha"],
+                update_fields=["open", "high", "low", "close", "volume", "updated_at"],
+            )
+        return len(by_date) - len(existentes), len(existentes)
 
     def sync_current_portfolio_symbols(self, params: dict | None = None) -> dict:
         latest_positions = self._get_latest_position_rows()
@@ -445,7 +520,7 @@ class IOLHistoricalPriceService:
                 "reason": "Instrumento sin simbolo o mercado valido",
                 "support_source": "local_classification",
             }
-        if simbolo_norm in self.CASH_MANAGEMENT_SYMBOLS or "FCI" in tipo or "FONDO" in descripcion:
+        if simbolo_norm in self.CASH_MANAGEMENT_SYMBOLS or "FCI" in tipo or "FONDOCOMUN" in tipo or "FONDO" in descripcion:
             return {
                 "supported": False,
                 "mercado": mercado,
@@ -606,29 +681,7 @@ class IOLHistoricalPriceService:
             }
 
         normalized_rows = self._normalize_rows(raw_rows)
-        created = 0
-        updated = 0
-
-        with transaction.atomic():
-            for row in normalized_rows:
-                _, was_created = IOLHistoricalPriceSnapshot.objects.update_or_create(
-                    simbolo=simbolo,
-                    mercado=mercado,
-                    source="yfinance",
-                    fecha=row["fecha"],
-                    defaults={
-                        "open": row["open"],
-                        "high": row["high"],
-                        "low": row["low"],
-                        "close": row["close"],
-                        "volume": row["volume"],
-                    },
-                )
-                if was_created:
-                    created += 1
-                else:
-                    updated += 1
-
+        created, updated = self._save_rows(simbolo, mercado, "yfinance", normalized_rows)
         latest_date = max((row["fecha"] for row in normalized_rows), default=None)
         return {
             "success": True,
@@ -657,6 +710,11 @@ class IOLHistoricalPriceService:
             auto_adjust=False,
         )
         if history is None or history.empty:
+            return None
+
+        # Sin volumen no hubo rueda: Yahoo repite el ultimo precio, a veces durante todo el anio.
+        history = history[history["Volume"] > 0]
+        if history.empty:
             return None
 
         rows = []
@@ -829,9 +887,10 @@ class IOLHistoricalPriceService:
         if value in (None, ""):
             return None
         try:
-            return Decimal(str(value))
+            number = Decimal(str(value))
         except Exception:
             return None
+        return number if number.is_finite() else None
 
     @staticmethod
     def _coerce_datetime(value):

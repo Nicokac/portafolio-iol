@@ -385,10 +385,9 @@ class TestIOLAPIClient:
 
         assert result == [{'fechaHora': '2026-03-19T17:00:00', 'ultimoPrecio': 100.0}]
         called_url = mock_get.call_args.args[0]
-        assert '/api/v2/bCBA/Titulos/GGAL/Cotizacion/seriehistorica/' in called_url
-        assert '2026-01-01T00%3A00%3A00' in called_url
-        assert '2026-03-19T23%3A59%3A59' in called_url
-        assert called_url.endswith('/ajustada')
+        assert called_url.endswith(
+            '/api/v2/bCBA/Titulos/GGAL/Cotizacion/seriehistorica/2026-01-01/2026-03-19/ajustada'
+        )
         assert mock_get.call_args.kwargs['params'] is None
 
     @patch('apps.core.services.iol_api_client.requests.get')

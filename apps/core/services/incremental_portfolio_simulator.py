@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Callable
 
+import pandas as pd
+
 from apps.core.services.analytics_v2 import (
     CovarianceAwareRiskContributionService,
     ExpectedReturnService,
@@ -45,10 +47,10 @@ class _InMemoryScenarioAnalysisService(ScenarioAnalysisService):
 
 
 class _InMemoryRiskContributionService(RiskContributionService):
-    def __init__(self, positions: list[NormalizedPosition], volatility_cache: dict | None = None):
+    def __init__(self, positions: list[NormalizedPosition], returns_cache: dict | None = None):
         super().__init__()
         self._positions = positions
-        self._volatility_cache = {} if volatility_cache is None else volatility_cache
+        self._returns_cache = {} if returns_cache is None else returns_cache
         self._params = {
             position.symbol: _SyntheticParametro(
                 simbolo=position.symbol,
@@ -60,13 +62,14 @@ class _InMemoryRiskContributionService(RiskContributionService):
             for position in positions
         }
 
-    def _get_asset_historical_volatility(self, symbol: str, *, mercado: str | None, lookback_days: int) -> float | None:
-        key = (symbol, mercado, lookback_days)
-        if key not in self._volatility_cache:
-            self._volatility_cache[key] = super()._get_asset_historical_volatility(
-                symbol, mercado=mercado, lookback_days=lookback_days
-            )
-        return self._volatility_cache[key]
+    def _load_returns(self, symbols: list[str], *, lookback_days: int) -> pd.DataFrame:
+        missing = [symbol for symbol in symbols if (symbol, lookback_days) not in self._returns_cache]
+        if missing:
+            loaded = super()._load_returns(missing, lookback_days=lookback_days)
+            for symbol in missing:
+                self._returns_cache[(symbol, lookback_days)] = loaded[symbol] if symbol in loaded else None
+        cached = {symbol: self._returns_cache[(symbol, lookback_days)] for symbol in symbols}
+        return pd.DataFrame({symbol: returns for symbol, returns in cached.items() if returns is not None})
 
     def _load_current_invested_positions(self) -> list[_SyntheticSnapshotPosition]:
         rows: list[_SyntheticSnapshotPosition] = []
@@ -128,8 +131,8 @@ class IncrementalPortfolioSimulator:
         self.asset_metadata_loader = asset_metadata_loader or self._load_asset_metadata
         self.analytics_runner = analytics_runner or self._run_analytics
         self._before_cache: tuple[tuple, dict] | None = None
-        # La volatilidad historica de un activo no depende del plan simulado.
-        self._volatility_cache: dict = {}
+        # Los precios de un activo no dependen del plan simulado.
+        self._returns_cache: dict = {}
 
     def simulate(self, proposal: dict) -> dict:
         capital_amount = self._coerce_amount(proposal.get("capital_amount"))
@@ -242,7 +245,7 @@ class IncrementalPortfolioSimulator:
         expected_return_service = ExpectedReturnService(positions_loader=scenario_service)
         factor_exposure_service = FactorExposureService(positions_loader=scenario_service)
         stress_fragility_service = StressFragilityService(scenario_analysis_service=scenario_service)
-        risk_base_service = _InMemoryRiskContributionService(positions, self._volatility_cache)
+        risk_base_service = _InMemoryRiskContributionService(positions, self._returns_cache)
         covariance_service = CovarianceAwareRiskContributionService(base_service=risk_base_service)
 
         expected_return_result = expected_return_service.calculate()

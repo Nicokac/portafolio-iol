@@ -84,6 +84,7 @@ def build_risk_contribution_detail(*, resolved: Dict, explanation_service) -> Di
         "covariance_observations": int(covariance_result.get("covariance_observations") or 0),
         "coverage_pct": float(covariance_result.get("coverage_pct") or 0.0),
         "portfolio_volatility_proxy": covariance_result.get("portfolio_volatility_proxy"),
+        "undiversified_volatility": covariance_result.get("undiversified_volatility"),
         "confidence": metadata.get("confidence", "low"),
         "warnings": metadata.get("warnings", []),
         "methodology": metadata.get("methodology"),

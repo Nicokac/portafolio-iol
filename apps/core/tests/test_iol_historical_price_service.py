@@ -868,3 +868,75 @@ def test_iol_historical_price_service_confirms_fci_when_title_metadata_is_missin
     assert result["eligibility_status"] == "unsupported_fci"
     assert "confirmado por IOL como FCI" in result["error"]
     client.get_titulo_historicos.assert_not_called()
+
+
+def _make_position(simbolo, tipo):
+    activo = _make_asset_snapshot(simbolo, "bcba")
+    ActivoPortafolioSnapshot.objects.filter(pk=activo.pk).update(tipo=tipo)
+
+
+def _serie(*dias, cierre=100.0):
+    return [{"fecha": dia, "close": cierre, "volume": 10} for dia in dias]
+
+
+@pytest.mark.django_db
+def test_sync_precios_asks_yahoo_only_for_new_days_and_skips_funds():
+    _make_position("AAPL", "CEDEARS")
+    _make_position("IOLDOLD", "FondoComundeInversion")
+    service = IOLHistoricalPriceService(client=Mock())
+    service._get_yfinance_historical_rows = Mock(
+        side_effect=[_serie(date(2026, 3, 18), date(2026, 3, 19)), _serie(date(2026, 3, 19), cierre=105.0)]
+    )
+
+    assert list(service.sync_precios_activos()) == ["AAPL"]
+    second = service.sync_precios_activos()["AAPL"]
+
+    pedidos = [call.kwargs["params"] for call in service._get_yfinance_historical_rows.call_args_list]
+    assert pedidos == [None, {"fecha_desde": date(2026, 3, 19)}]
+    assert (second["created"], second["updated"]) == (0, 1)
+    # El ultimo dia se corrige: pudo guardarse con la rueda abierta.
+    assert IOLHistoricalPriceSnapshot.objects.get(fecha=date(2026, 3, 19)).close == Decimal("105")
+
+
+@pytest.mark.django_db
+def test_sync_precios_isolates_failures_and_falls_back_to_iol():
+    _make_position("DISN", "CEDEARS")
+    _make_position("GD30", "TitulosPublicos")
+    _make_position("KO", "CEDEARS")
+    client = Mock()
+    client.get_titulo.side_effect = lambda mercado, simbolo: {"simbolo": simbolo, "mercado": "BCBA", "tipo": "x"}
+    client.get_titulo_historicos.side_effect = lambda mercado, simbolo, params=None: (
+        [{"fechaHora": "2026-03-19T17:00:00", "ultimoPrecio": 50.0}] if simbolo == "DISN" else []
+    )
+
+    def yahoo(*, ticker, params=None):
+        if ticker == "KO.BA":
+            raise RuntimeError("sin conexion")
+        return None
+
+    service = IOLHistoricalPriceService(client=client)
+    service._get_yfinance_historical_rows = yahoo
+
+    resultados = service.sync_precios_activos()
+
+    assert {simbolo: item["success"] for simbolo, item in resultados.items()} == {
+        "DISN": True,
+        "GD30": False,
+        "KO": False,
+    }
+    estado = {item["posicion"]["simbolo"]: item["hasta"] for item in service.get_estado_precios()}
+    assert estado == {"DISN": date(2026, 3, 19), "GD30": None, "KO": None}
+
+
+def test_yahoo_rows_without_volume_are_not_trading_days(monkeypatch):
+    historial = pd.DataFrame(
+        {"Open": [1.0, 1.0], "High": [1.0, 1.0], "Low": [1.0, 1.0], "Close": [10.0, 11.0], "Volume": [0, 5]},
+        index=pd.to_datetime(["2026-03-18", "2026-03-19"]),
+    )
+    monkeypatch.setattr("yfinance.Ticker", lambda ticker: Mock(history=Mock(return_value=historial)))
+    service = IOLHistoricalPriceService(client=Mock())
+
+    assert [row["fecha"] for row in service._get_yfinance_historical_rows(ticker="X.BA")] == [date(2026, 3, 19)]
+
+    historial["Volume"] = 0
+    assert service._get_yfinance_historical_rows(ticker="X.BA") is None
