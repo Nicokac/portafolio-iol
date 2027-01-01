@@ -25,12 +25,14 @@ def build_evolucion_page(
     mercado: Dict,
     mercado_hasta: date | None,
     dias_requeridos: int,
+    dolar_nombre: str = "oficial",
     flujos: List[Dict] | None = None,
     cobertura: tuple[date, date] | None = None,
 ) -> Dict:
     page = {
         "tiene_datos": len(patrimonio) >= 2,
         "metricas": _build_metricas(volatilidad, mercado, mercado_hasta, dias_requeridos),
+        "dolar_nombre": dolar_nombre,
         "cobertura_hasta": cobertura[1] if cobertura else None,
     }
     if not page["tiene_datos"]:

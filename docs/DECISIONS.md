@@ -740,3 +740,26 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - la simulacion no cuenta comisiones, impuestos ni el plazo de liquidacion
 - `PortfolioSimulator` y sus endpoints siguen en la API, sin uso en pantalla
+
+---
+
+## D-024 - Ops pasa a ser Estado de los datos
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- una tabla dice hasta que dia llega cada dato, donde se usa y como actualizarlo; se mantiene la ruta `/ops/`
+- abrir la pagina no consulta servicios externos
+- un dato viejo consultado hace poco figura como "sin novedades de la fuente", no como atrasado
+- los precios del mercado estan al dia solo si tienen menos de 7 dias; antes alcanzaba con que hubiera dos
+- el control de integridad suma los titulos de la cuenta de EE.UU.
+- `actualizar_todo` reune IOL, macro y mercado; corre desde la pagina o como tarea diaria de Windows, sin Redis ni Celery
+- Evolucion mide en dolares con el MEP si cubre todo el periodo; si no, con el oficial
+- las series macro se guardan en bloque, porque las fuentes mandan todo el historial en cada consulta
+
+### Riesgo aceptado
+
+- el plan gratuito de Alpha Vantage trae unas 100 ruedas: un hueco mas largo no se recupera
+- la comparacion con el mercado sigue usando el dolar oficial

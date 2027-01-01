@@ -20,8 +20,12 @@ from apps.core.services.account_valuation import (
     get_usd_ars_rate,
     has_usd_positions,
 )
+from apps.core.services.actualizacion_service import get_ultima_actualizacion_automatica
+from apps.core.services.benchmark_series_service import BenchmarkSeriesService
+from apps.core.services.data_quality.snapshot_integrity import SnapshotIntegrityService
+from apps.core.services.dolar_history import get_dolar
 from apps.core.services.flujos_externos import get_cobertura, get_flujos
-from apps.core.services.patrimonio_history import build_patrimonio_series
+from apps.core.services.patrimonio_history import build_patrimonio_series, daily_returns
 from apps.core.services.iol_mep_service import IOLMEPService
 from apps.core.services.finviz import (
     FinvizOpportunityWatchlistService,
@@ -172,6 +176,7 @@ from apps.dashboard.portfolio_risk import (
     build_riesgo_portafolio,
     build_riesgo_portafolio_detallado,
 )
+from apps.dashboard.estado_datos import build_estado_datos, build_fila
 from apps.dashboard.objetivos_page import build_posiciones_simulables, simular_operacion
 from apps.dashboard.portfolio_analytics import build_analytics_mensual
 from apps.dashboard.incremental_simulation import (
@@ -620,6 +625,87 @@ MACRO_STALE_DAYS = {
 }
 
 
+MERCADO_STALE_DAYS = BenchmarkSeriesService.STALE_DAYS
+MOVIMIENTOS_STALE_DAYS = 31
+_USO_MACRO = {
+    "usdars_oficial": ("Dólar oficial", "Resumen y comparación con el mercado"),
+    "usdars_mep": ("Dólar MEP", "Evolución en dólares"),
+    "usdars_ccl": ("Dólar CCL", "Dólar financiero en Resumen"),
+    "uva": ("UVA", "Evolución sin inflación"),
+    "ipc_nacional": ("IPC", "Inflación en Resumen y Estrategia"),
+    "badlar_privada": ("BADLAR", "Comparar con una tasa en pesos"),
+    "riesgo_pais_arg": ("Riesgo país", "Resumen y señales de Planeación"),
+}
+
+
+def get_estado_datos() -> Dict:
+    """Lee solo la base: abrir la pagina no consulta servicios externos."""
+    hoy = timezone.localdate()
+    ultima_cartera = ActivoPortafolioSnapshot.objects.aggregate(latest=Max("fecha_extraccion"))["latest"]
+    filas = [
+        build_fila(
+            nombre="Cartera y cuentas",
+            uso="Todo el sitio",
+            accion="iol",
+            hasta=timezone.localtime(ultima_cartera).date() if ultima_cartera else None,
+            dias_maximos=PORTFOLIO_STALE_DAYS,
+            hoy=hoy,
+        )
+    ]
+    macro = {
+        row["series_key"]: row
+        for row in MacroSeriesSnapshot.objects.values("series_key").annotate(
+            hasta=Max("fecha"), consultado=Max("updated_at")
+        )
+    }
+    for clave, (nombre, uso) in _USO_MACRO.items():
+        serie = macro.get(clave, {})
+        filas.append(
+            build_fila(
+                nombre=nombre,
+                uso=uso,
+                accion="macro",
+                hasta=serie.get("hasta"),
+                dias_maximos=MACRO_STALE_DAYS.get(clave, ("", 7))[1],
+                hoy=hoy,
+                consultado=serie.get("consultado"),
+            )
+        )
+    mercado = [row["daily_latest_date"] for row in BenchmarkSeriesService().get_status_summary()]
+    filas.append(
+        build_fila(
+            nombre="Precios del mercado",
+            uso="Comparación en Evolución",
+            accion="mercado",
+            hasta=min(mercado) if mercado and all(mercado) else None,
+            dias_maximos=MERCADO_STALE_DAYS,
+            hoy=hoy,
+        )
+    )
+    cobertura = get_cobertura()
+    filas.append(
+        build_fila(
+            nombre="Aportes y retiros",
+            uso="Rendimiento en Evolución",
+            accion="importar",
+            hasta=cobertura[1] if cobertura else None,
+            dias_maximos=MOVIMIENTOS_STALE_DAYS,
+            hoy=hoy,
+        )
+    )
+    ultima = get_ultima_actualizacion_automatica()
+    patrimonio = build_patrimonio_series(365)
+    integridad = SnapshotIntegrityService().run_checks(days=120)
+    return build_estado_datos(
+        filas=filas,
+        dias_guardados=len(patrimonio),
+        variaciones=len(daily_returns(patrimonio)),
+        variaciones_requeridas=VolatilityService.MIN_OBSERVATIONS,
+        ultima_automatica={"fecha": ultima.created_at, "ok": ultima.status == "success"} if ultima else None,
+        fotos_inconsistentes=[item["fecha"] for item in integridad["valuation_inconsistencies"]],
+    )
+
+
 def get_data_freshness(macro_local: Dict) -> Dict:
     """Fecha de los datos de cartera y series macro atrasadas."""
     today = timezone.localdate()
@@ -789,12 +875,17 @@ def get_evolucion_page(days: int = 365) -> Dict:
         ultimo_precio = BenchmarkSnapshot.objects.filter(benchmark_key="cedear_usa").aggregate(hasta=Max("fecha"))
         patrimonio = build_patrimonio_series(days)
         tiene_datos = len(patrimonio) >= 2
+        dolar = get_dolar(
+            patrimonio.index[0].date() if tiene_datos else desde,
+            patrimonio.index[-1].date() if tiene_datos else timezone.localdate(),
+        )
         return build_evolucion_page(
             patrimonio=patrimonio,
             flujos=get_flujos(patrimonio.index[0].date(), patrimonio.index[-1].date()) if tiene_datos else [],
             cobertura=get_cobertura(),
             uva=_get_macro_series("uva", desde),
-            dolar=_get_macro_series("usdars_oficial", desde),
+            dolar=dolar["serie"],
+            dolar_nombre=dolar["nombre"],
             volatilidad=VolatilityService().calculate_volatility(days=days),
             mercado=TrackingErrorService().calculate(days=days),
             mercado_hasta=ultimo_precio["hasta"],

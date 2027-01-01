@@ -8,6 +8,7 @@ from typing import Iterable
 import pandas as pd
 from django.db import transaction
 from django.db.models import Count, Max
+from django.utils import timezone
 
 from apps.core.config.parametros_benchmark import ParametrosBenchmark
 from apps.core.models import BenchmarkSnapshot
@@ -21,6 +22,7 @@ class BenchmarkSeriesService:
     }
     # Alpha Vantage rechaza mas de una consulta por segundo en el plan gratuito.
     SECONDS_BETWEEN_REQUESTS = 1.1
+    STALE_DAYS = 7
     # Un dato que tarda mas que esto en llegar no es un feriado: es un hueco en la serie.
     MAX_GAP_DAYS = {"daily": 7, "weekly_adjusted": 11}
 
@@ -195,6 +197,7 @@ class BenchmarkSeriesService:
         return self.build_returns(benchmark_key, dates, interval="weekly_adjusted")
 
     def get_status_summary(self) -> list[dict]:
+        today = timezone.localdate()
         rows = []
         aggregated = {
             (row["benchmark_key"], row["interval"]): row
@@ -224,8 +227,7 @@ class BenchmarkSeriesService:
                     "weekly_rows_count": weekly["rows_count"] if weekly else 0,
                     "weekly_latest_date": weekly["latest_date"] if weekly else None,
                     "is_ready": bool(
-                        (daily and daily["rows_count"] >= 2) or
-                        (weekly and weekly["rows_count"] >= 2)
+                        daily and daily["rows_count"] >= 2 and (today - daily["latest_date"]).days <= self.STALE_DAYS
                     ),
                 }
             )

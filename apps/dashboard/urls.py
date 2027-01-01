@@ -2,6 +2,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from apps.dashboard.views import (
+    ActualizarTodoView,
     AnalisisView,
     CarteraDetalleView,
     DashboardView,
@@ -53,6 +54,7 @@ urlpatterns = [
     path('planeacion/decidir-propuestas-visibles/', BulkDecideIncrementalProposalView.as_view(), name='bulk_decide_incremental_proposal'),
     path('ops/', OpsView.as_view(), name='ops'),
     path('preferencias/', SetPreferencesView.as_view(), name='set_preferences'),
+    path('acciones/actualizar-todo/', ActualizarTodoView.as_view(), name='actualizar_todo'),
     path('acciones/sync/', RunSyncView.as_view(), name='run_sync'),
     path('acciones/snapshot/', GenerateSnapshotView.as_view(), name='generate_snapshot'),
     path('acciones/benchmarks/', SyncBenchmarksView.as_view(), name='sync_benchmarks'),

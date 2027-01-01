@@ -5,6 +5,7 @@ import pandas as pd
 from django.db.models import Count
 from django.utils import timezone
 
+from apps.core.services.patrimonio_history import get_titulos_eeuu_ars
 from apps.portafolio_iol.models import PortfolioSnapshot
 
 
@@ -92,7 +93,7 @@ class SnapshotIntegrityService:
                     + (snap.cash_disponible_broker or 0)
                     + (snap.caucion_colocada or 0)
                     + snap.cash_management
-                )
+                ) + float(get_titulos_eeuu_ars(snap.fecha))
                 total = float(snap.total_patrimonio_modelado or 0)
                 reference_field = "total_patrimonio_modelado"
             else:

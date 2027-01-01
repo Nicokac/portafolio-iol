@@ -3,7 +3,6 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.mixins import UserPassesTestMixin
-from django_celery_beat.models import PeriodicTask
 from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import redirect
@@ -13,11 +12,11 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import TemplateView
 from django.views import View
 from apps.core.models import PortfolioParameters
+from apps.core.services.actualizacion_service import ACCION, actualizar_todo
 from apps.core.services.iol_sync_service import IOLSyncService
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
 from apps.core.services.observability import record_state
-from apps.core.services.pipeline_observability_service import PipelineObservabilityService
 from apps.core.services.portfolio_snapshot_service import PortfolioSnapshotService
 from apps.core.services.benchmark_series_service import BenchmarkSeriesService
 from apps.core.services.incremental_proposal_history_service import IncrementalProposalHistoryService
@@ -41,6 +40,7 @@ from apps.dashboard.selectors import (
     get_finviz_opportunity_watchlist,
     get_finviz_portfolio_overlay,
     get_cartera_rows,
+    get_estado_datos,
     get_estrategia_summary,
     get_exposicion_resto,
     get_incremental_proposal_history,
@@ -376,22 +376,16 @@ class RiesgoSectionRedirectView(AnalysisSectionRedirectView):
     active_section = 'estrategia'
 
 
-class OpsView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
+class OpsView(LoginRequiredMixin, UserPassesTestMixin, DashboardBaseContextMixin, TemplateView):
     template_name = 'dashboard/ops.html'
-    active_section = 'analisis'
+    active_section = 'ops'
 
     def test_func(self):
         return bool(self.request.user and self.request.user.is_staff)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        pipeline_observability = PipelineObservabilityService().build_ops_lite_summary(
-            lookback_days=30,
-            integrity_days=120,
-        )
-        context['pipeline_observability'] = pipeline_observability
-        context['snapshot_coverage'] = get_snapshot_coverage_summary(days=90)
-        context['periodic_tasks_count'] = PeriodicTask.objects.count()
+        context['estado'] = get_estado_datos()
         return context
 
 
@@ -508,6 +502,24 @@ class StaffRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
         return UserPassesTestMixin.handle_no_permission(self)
 
 
+class ActualizarTodoView(StaffRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
+        resultados = actualizar_todo()
+        invalidate_selector_cache()
+        fallas = [item for item in resultados if not item['ok']]
+        record_sensitive_action(
+            request, action=ACCION, status='failed' if fallas else 'success', details={'resultados': resultados}
+        )
+        if fallas:
+            detalle = '; '.join(f"{item['fuente']} ({', '.join(item['fallas'])})" for item in fallas)
+            messages.warning(request, f'Actualizado, salvo: {detalle}.')
+        else:
+            messages.success(request, 'Todos los datos se actualizaron.')
+        return redirect('dashboard:ops')
+
+
 class RunSyncView(StaffRequiredMixin, View):
     http_method_names = ['post']
 
@@ -531,7 +543,7 @@ class RunSyncView(StaffRequiredMixin, View):
             failed = [key for key, value in results.items() if value is False]
             failed_text = ", ".join(failed) if failed else "sync"
             messages.error(request, f"Sincronizacion incompleta. Fallo en: {failed_text}.")
-        return redirect('dashboard:dashboard')
+        return redirect('dashboard:ops' if request.POST.get('origen') == 'ops' else 'dashboard:dashboard')
 
 
 class GenerateSnapshotView(StaffRequiredMixin, View):
@@ -571,14 +583,13 @@ class SyncBenchmarksView(StaffRequiredMixin, View):
                 status='failed' if has_failures else 'success',
                 details={'result': result},
             )
-            completed = ", ".join(
-                f"{key}: {payload['rows_received']} rows"
-                for key, payload in result.items()
+            failed = ', '.join(
+                payload.get('symbol') or key for key, payload in result.items() if not payload.get('success', True)
             )
             if has_failures:
-                messages.warning(request, f"Benchmarks sincronizados con fallos parciales. {completed}.")
+                messages.warning(request, f"Precios del mercado actualizados, salvo: {failed}.")
             else:
-                messages.success(request, f"Benchmarks sincronizados. {completed}.")
+                messages.success(request, "Precios del mercado actualizados.")
         except Exception as exc:
             record_sensitive_action(
                 request,
@@ -586,7 +597,7 @@ class SyncBenchmarksView(StaffRequiredMixin, View):
                 status='failed',
                 details={'reason': 'exception', 'message': str(exc)},
             )
-            messages.error(request, "No fue posible sincronizar benchmarks historicos.")
+            messages.error(request, "No se pudieron actualizar los precios del mercado.")
         return redirect('dashboard:ops')
 
 

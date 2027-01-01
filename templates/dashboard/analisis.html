@@ -49,7 +49,7 @@
                 {% if total.pct_dolar is not None %}
                 <div class="kpi-value {% if total.pct_dolar < 0 %}text-danger{% else %}text-success{% endif %}">{{ total.pct_dolar|pct:1 }}</div>
                 <div class="small">{% if evolucion.es_rendimiento %}US$ {{ total.monto_dolar|floatformat:"0g" }}{% else %}De US$ {{ total.inicial_dolar|floatformat:"0g" }} a US$ {{ total.final_dolar|floatformat:"0g" }}{% endif %}</div>
-                <div class="text-muted small">Al dólar oficial</div>
+                <div class="text-muted small">Al dólar {{ evolucion.dolar_nombre }}</div>
                 {% else %}
                 <div class="kpi-value">-</div>
                 <div class="text-muted small">Faltan datos del dólar: usá Actualizar macro en Resumen.</div>
@@ -82,7 +82,7 @@
     <div class="card"><div class="card-body">
         <h2 class="h5 mb-1">Tu patrimonio, la inflación y el dólar</h2>
         <p class="small text-muted">Las líneas de inflación y dólar muestran cuánto tendrías si los {{ total.inicial|currency:0 }} iniciales{% if evolucion.es_rendimiento %}, con los mismos aportes y retiros,{% endif %} hubieran subido igual que ellos. El tramo punteado une fechas sin datos tuyos en el medio.</p>
-        <div class="estrategia-grafico"><canvas id="evolucionChart" role="img" aria-label="Patrimonio en pesos comparado con la inflación y el dólar oficial"></canvas></div>
+        <div class="estrategia-grafico"><canvas id="evolucionChart" role="img" aria-label="Patrimonio en pesos comparado con la inflación y el dólar {{ evolucion.dolar_nombre }}"></canvas></div>
     </div></div>
 </section>
 
@@ -161,7 +161,7 @@ if (datosEvolucion) {
                     segment: { borderDash: ctx => ctx.p1.parsed.x - ctx.p0.parsed.x > HUECO ? [6, 6] : undefined }
                 },
                 referencia('Inflación', grafico.inflacion, '#B45309'),
-                referencia('Dólar oficial', grafico.dolar, '#0F766E')
+                referencia('Dólar {{ evolucion.dolar_nombre }}', grafico.dolar, '#0F766E')
             ]
         },
         options: {

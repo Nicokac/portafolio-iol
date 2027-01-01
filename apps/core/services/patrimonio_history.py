@@ -17,6 +17,7 @@ from django.utils import timezone
 from apps.core.services.account_valuation import (
     convert_usd_positions_to_ars,
     get_total_en_pesos,
+    get_us_account_titles_usd,
     get_us_account_total_usd,
     get_usd_ars_rate,
     normalize_currency,
@@ -49,6 +50,17 @@ def total_patrimonio_ars(resumen: list, portafolio: list, usd_ars_rate: Decimal 
     cash_ars = sum(c.disponible for c in resumen if normalize_currency(c.moneda) == "ARS")
     cash_usd = sum(c.disponible for c in resumen if normalize_currency(c.moneda) == "USD") * rate
     return sum(activo.valorizado for activo in portafolio) + cash_ars + cash_usd
+
+
+def get_titulos_eeuu_ars(fecha) -> Decimal:
+    """Titulos de la cuenta de EE.UU. en un dia. `PortfolioSnapshot` los suma al total, sin un campo propio."""
+    cuentas = [
+        cuenta
+        for cuenta in ResumenCuentaSnapshot.objects.filter(fecha_extraccion__date=fecha)
+        if dia_local(cuenta.fecha_extraccion) == fecha
+    ]
+    cuentas = keep_latest_extraction(cuentas)
+    return get_us_account_titles_usd(cuentas) * (get_usd_ars_rate(cuentas, as_of=fecha) or 0)
 
 
 def build_patrimonio_series(days: int = 365) -> pd.Series:

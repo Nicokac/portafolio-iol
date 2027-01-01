@@ -84,26 +84,7 @@ class LocalMacroSeriesService:
                 "skipped": True,
                 "reason": str(exc),
             }
-        created = 0
-        updated = 0
-
-        with transaction.atomic():
-            for row in rows:
-                _, was_created = MacroSeriesSnapshot.objects.update_or_create(
-                    series_key=series_key,
-                    source=config["source"],
-                    fecha=row["fecha"],
-                    defaults={
-                        "external_id": config["external_id"],
-                        "frequency": config["frequency"],
-                        "value": Decimal(str(row["value"])),
-                        "metadata": {"title": config["title"]},
-                    },
-                )
-                if was_created:
-                    created += 1
-                else:
-                    updated += 1
+        created, updated = self._save_rows(series_key, config, rows)
 
         return {
             "success": True,
@@ -117,6 +98,36 @@ class LocalMacroSeriesService:
 
     def get_context_summary(self, total_iol: float | None = None, usd_ars_rate=None) -> dict:
         return build_context_summary(self, total_iol=total_iol, usd_ars_rate=usd_ars_rate)
+
+    @staticmethod
+    def _save_rows(series_key: str, config: dict, rows: list[dict]) -> tuple[int, int]:
+        """Las fuentes mandan todo el historial cada vez: se escribe en bloque, no fila por fila."""
+        by_date = {row["fecha"]: Decimal(str(row["value"])) for row in rows}
+        snapshots = MacroSeriesSnapshot.objects.filter(series_key=series_key, source=config["source"])
+        existing = set(snapshots.values_list("fecha", flat=True))
+        now = timezone.now()
+        with transaction.atomic():
+            MacroSeriesSnapshot.objects.bulk_create(
+                [
+                    MacroSeriesSnapshot(
+                        series_key=series_key,
+                        source=config["source"],
+                        fecha=fecha,
+                        external_id=config["external_id"],
+                        frequency=config["frequency"],
+                        value=value,
+                        metadata={"title": config["title"]},
+                        updated_at=now,
+                    )
+                    for fecha, value in by_date.items()
+                ],
+                batch_size=500,
+                update_conflicts=True,
+                unique_fields=["series_key", "source", "fecha"],
+                update_fields=["external_id", "frequency", "value", "metadata", "updated_at"],
+            )
+        created = len(by_date.keys() - existing)
+        return created, len(by_date) - created
 
     def get_status_summary(self) -> list[dict]:
         today = timezone.localdate()

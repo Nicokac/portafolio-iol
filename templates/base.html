@@ -70,7 +70,7 @@
                                 <li><a class="dropdown-item" href="{% url 'portafolio_iol:portafolio_list' %}">Cartera técnica</a></li>
                                 <li><a class="dropdown-item" href="{% url 'operaciones_iol:operaciones_list' %}">Operaciones IOL</a></li>
                                 <li><a class="dropdown-item" href="{% url 'parametros:parametros_list' %}">Parámetros técnicos</a></li>
-                                <li><a class="dropdown-item {% if active_section == 'ops' %}active{% endif %}" href="{% url 'dashboard:ops' %}">Observabilidad</a></li>
+                                <li><a class="dropdown-item {% if active_section == 'ops' %}active{% endif %}" href="{% url 'dashboard:ops' %}">Estado de los datos</a></li>
                                 {% endif %}
                             </ul>
                         </li>

@@ -6,12 +6,11 @@ from typing import Dict, List
 
 import pandas as pd
 
-from apps.core.models import MacroSeriesSnapshot
 from apps.core.services.account_valuation import normalize_currency
+from apps.core.services.dolar_history import get_dolar
 from apps.operaciones_iol.models import FlujoExterno, ImportacionMovimientos
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
-ANTIGUEDAD_MAXIMA_DOLAR_DIAS = 7
 _SALIDAS = {FlujoExterno.Tipo.RETIRO, FlujoExterno.Tipo.TITULOS_ENVIADOS}
 
 
@@ -63,14 +62,5 @@ def _valor_titulos(flujo: FlujoExterno) -> float | None:
 
 
 def _a_pesos(monto: float, fecha: date) -> float | None:
-    cotizacion = (
-        MacroSeriesSnapshot.objects.filter(
-            series_key="usdars_oficial",
-            fecha__lte=fecha,
-            fecha__gte=fecha - timedelta(days=ANTIGUEDAD_MAXIMA_DOLAR_DIAS),
-        )
-        .order_by("-fecha")
-        .values_list("value", flat=True)
-        .first()
-    )
-    return monto * float(cotizacion) if cotizacion else None
+    cotizaciones = get_dolar(fecha, fecha)["serie"]
+    return monto * float(cotizaciones.iloc[-1]) if len(cotizaciones) else None

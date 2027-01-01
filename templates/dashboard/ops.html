@@ -1,234 +1,80 @@
 {% extends 'base.html' %}
-{% block title %}Ops - Portafolio IOL{% endblock %}
+{% block title %}Estado de los datos - Portafolio IOL{% endblock %}
 
 {% block content %}
 <section class="dashboard-hero mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <h1 class="mb-1">Ops - Observabilidad</h1>
-            <p class="text-muted mb-0">Vista operativa compacta para validar salud del pipeline sin distraerse del flujo de inversión.</p>
+            <h1 class="h2 mb-1">Estado de los datos</h1>
+            <p class="small text-muted mb-0">{% if estado.pendientes %}{{ estado.pendientes|length|pluralize:"Falta,Faltan" }} actualizar: {{ estado.pendientes|join:", " }}.{% else %}Todo al día.{% endif %}</p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <form method="post" action="{% url 'dashboard:sync_local_macro' %}">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-outline-secondary">Sincronizar Macro Local</button>
-            </form>
-            <form method="post" action="{% url 'dashboard:refresh_iol_market_snapshot' %}">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-outline-success">Refrescar market snapshot IOL</button>
-            </form>
-            <form method="post" action="{% url 'dashboard:sync_benchmarks' %}">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-outline-primary">Sincronizar Benchmarks</button>
-            </form>
-        </div>
+        <form class="m-0" method="post" action="{% url 'dashboard:actualizar_todo' %}" data-espera>
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary">Actualizar todo</button>
+        </form>
     </div>
 </section>
 
-{% if snapshot_coverage.status != 'ok' or periodic_tasks_count == 0 %}
-<section class="mb-4">
-    <div class="alert alert-warning mb-0">
-        <strong>Cobertura operativa incompleta.</strong>
-        Faltan snapshots diarios para métricas de riesgo robustas. Verificá que <code>celery worker</code>
-        y <code>celery beat</code> estén activos y que se haya ejecutado
-        <code>python manage.py setup_periodic_tasks</code>.
-        <div class="small mt-2 text-muted">
-            Snapshots recientes: {{ snapshot_coverage.snapshots_count }}/{{ snapshot_coverage.requested_days }} días.
-            Tareas periódicas registradas: {{ periodic_tasks_count }}.
-        </div>
-    </div>
-</section>
+{% if estado.fotos_inconsistentes %}
+<div class="alert alert-warning" role="status">El patrimonio guardado no coincide con la suma de sus partes: {% for fecha in estado.fotos_inconsistentes %}{{ fecha|date:"d/m/y" }}{% if not forloop.last %}, {% endif %}{% endfor %}.</div>
 {% endif %}
 
-<section class="mb-4">
-    <div class="card border-0 shadow-sm">
-        <div class="card-body py-3">
-            <h2 class="h5 mb-1">Mapa operativo</h2>
-            <p class="text-muted mb-0">La hoja quedó reducida a salud general, alertas y fuentes. El detalle técnico por símbolo sale de esta vista principal.</p>
-        </div>
-    </div>
+<section id="estado-datos" class="mb-4">
+    <div class="card"><div class="card-body">
+        <h2 class="h5 mb-3">Hasta qué día llega cada dato</h2>
+        <table class="table table-sm align-middle planeacion-tabla mb-0">
+            <thead><tr><th>Dato</th><th>Dónde se usa</th><th class="text-end">Hasta</th><th class="text-end">Estado</th><th><span class="visually-hidden">Actualizar</span></th></tr></thead>
+            <tbody>
+                {% for fila in estado.filas %}
+                <tr>
+                    <td><strong>{{ fila.nombre }}</strong></td>
+                    <td class="small text-muted">{{ fila.uso }}</td>
+                    <td class="text-end" data-label="Hasta">{{ fila.hasta|date:"d/m/y"|default:"-" }}</td>
+                    <td class="text-end" data-label="Estado">{% if fila.estado == 'al_dia' %}<span class="text-success">Al día</span>{% elif fila.estado == 'espera' %}<span class="text-muted" data-bs-toggle="tooltip" title="Lo consultamos hace poco y la fuente todavía no publicó un dato más nuevo.">Sin novedades de la fuente</span>{% elif fila.estado == 'atrasado' %}<strong class="text-danger">Atrasado</strong>{% else %}<strong class="text-danger">Sin datos</strong>{% endif %}</td>
+                    <td class="text-end">
+                        {% if fila.accion == 'importar' %}
+                        <a class="btn btn-sm btn-outline-secondary" href="{% url 'operaciones_iol:importar_movimientos' %}">Importar</a>
+                        {% elif fila.estado == 'al_dia' or fila.estado == 'espera' %}{% elif fila.accion == 'iol' %}
+                        <button type="submit" form="form-iol" class="btn btn-sm btn-outline-secondary" aria-label="Actualizar {{ fila.nombre }}">Actualizar</button>
+                        {% elif fila.accion == 'macro' %}
+                        <button type="submit" form="form-macro" class="btn btn-sm btn-outline-secondary" aria-label="Actualizar {{ fila.nombre }}">Actualizar</button>
+                        {% else %}
+                        <button type="submit" form="form-mercado" class="btn btn-sm btn-outline-secondary" aria-label="Actualizar {{ fila.nombre }}">Actualizar</button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <form id="form-iol" method="post" action="{% url 'dashboard:run_sync' %}" data-espera>{% csrf_token %}<input type="hidden" name="origen" value="ops"></form>
+        <form id="form-macro" method="post" action="{% url 'dashboard:sync_local_macro' %}" data-espera>{% csrf_token %}</form>
+        <form id="form-mercado" method="post" action="{% url 'dashboard:sync_benchmarks' %}" data-espera>{% csrf_token %}</form>
+    </div></div>
 </section>
 
-<section class="row g-3 mb-4">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header bg-transparent d-flex justify-content-between align-items-center gap-2">
-                <h5 class="mb-0">Resumen unificado del pipeline</h5>
-                <span class="badge {% if pipeline_observability.covariance_readiness.status == 'ready' %}text-bg-success{% elif pipeline_observability.covariance_readiness.status == 'partial' %}text-bg-warning{% else %}text-bg-danger{% endif %}">
-                    {{ pipeline_observability.covariance_readiness.label }}
-                </span>
-            </div>
-            <div class="card-body table-responsive">
-                <table class="table table-sm mb-0">
-                    <tbody>
-                        <tr>
-                            <td><strong>Último sync IOL exitoso</strong></td>
-                            <td class="text-end">{{ pipeline_observability.last_successful_iol_sync|default:"-" }}</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Estado sync IOL</strong></td>
-                            <td class="text-end">{{ pipeline_observability.iol_sync_status|default:"-" }}</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Último asset snapshot</strong></td>
-                            <td class="text-end">{{ pipeline_observability.latest_asset_snapshot_at|default:"-" }}</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Último account snapshot</strong></td>
-                            <td class="text-end">{{ pipeline_observability.latest_account_snapshot_at|default:"-" }}</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Último portfolio snapshot</strong></td>
-                            <td class="text-end">{{ pipeline_observability.latest_portfolio_snapshot_date|default:"-" }}</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Días desde último portfolio snapshot</strong></td>
-                            <td class="text-end">
-                                {% if pipeline_observability.days_since_last_portfolio_snapshot is not None %}
-                                {{ pipeline_observability.days_since_last_portfolio_snapshot }}
-                                {% else %}
-                                -
-                                {% endif %}
-                            </td>
-                        </tr>
-                        <tr>
-                            <td><strong>Covariance readiness</strong></td>
-                            <td class="text-end">
-                                {{ pipeline_observability.covariance_readiness.label }}
-                                ({{ pipeline_observability.usable_observations_count }}/{{ pipeline_observability.covariance_readiness.minimum_required }} obs)
-                            </td>
-                        </tr>
-                        <tr>
-                            <td><strong>Usable observations</strong></td>
-                            <td class="text-end">{{ pipeline_observability.usable_observations_count }}</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Available price dates</strong></td>
-                            <td class="text-end">{{ pipeline_observability.available_price_dates_count }}</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Resumen benchmarks</strong></td>
-                            <td class="text-end">
-                                {{ pipeline_observability.benchmark_status_summary.ready_count }}/{{ pipeline_observability.benchmark_status_summary.total_series }}
-                                listos ({{ pipeline_observability.benchmark_status_summary.overall_status }})
-                            </td>
-                        </tr>
-                        <tr>
-                            <td><strong>Resumen macro local</strong></td>
-                            <td class="text-end">
-                                {{ pipeline_observability.local_macro_status_summary.ready }}/{{ pipeline_observability.local_macro_status_summary.total_series }}
-                                listas · stale {{ pipeline_observability.local_macro_status_summary.stale }} · missing {{ pipeline_observability.local_macro_status_summary.missing }} · sin configurar {{ pipeline_observability.local_macro_status_summary.not_configured }}
-                            </td>
-                        </tr>
-                        <tr>
-                            <td><strong>Series macro críticas</strong></td>
-                            <td class="text-end">
-                                {{ pipeline_observability.critical_local_macro_summary.ready_count }}/{{ pipeline_observability.critical_local_macro_summary.total_series }}
-                                listas · en atención {{ pipeline_observability.critical_local_macro_summary.attention_count }} ({{ pipeline_observability.critical_local_macro_summary.overall_status }})
-                            </td>
-                        </tr>
-                        <tr>
-                            <td><strong>Fuentes externas</strong></td>
-                            <td class="text-end">
-                                {{ pipeline_observability.external_sources_status_summary.ready_count }}/{{ pipeline_observability.external_sources_status_summary.total_sources }}
-                                listas ({{ pipeline_observability.external_sources_status_summary.overall_status }})
-                            </td>
-                        </tr>
-                        <tr>
-                            <td><strong>Issues integridad snapshots</strong></td>
-                            <td class="text-end">{{ pipeline_observability.snapshot_integrity_issues_count }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
+<section id="estado-historial" class="mb-4">
+    <div class="card"><div class="card-body">
+        <h2 class="h5 mb-3">Historial diario</h2>
+        <dl class="planeacion-impacto mb-0">
+            <dt>Días guardados en el último año</dt><dd>{{ estado.dias_guardados }}</dd>
+            <dt data-bs-toggle="tooltip" title="Variaciones entre un día hábil y el siguiente. Con ellas Evolución calcula la volatilidad y la comparación con el mercado.">Días seguidos para medir el riesgo</dt><dd>{{ estado.variaciones }} de {{ estado.variaciones_requeridas }}</dd>
+            <dt>Última actualización automática</dt><dd>{% if estado.ultima_automatica %}{{ estado.ultima_automatica.fecha|date:"d/m/y H:i" }}{% if not estado.ultima_automatica.ok %} <span class="text-danger">con fallas</span>{% endif %}{% else %}<span class="fw-normal text-muted">Nunca corrió</span>{% endif %}</dd>
+        </dl>
+        {% if not estado.ultima_automatica %}
+        <p class="small text-muted mt-3 mb-0">Para sumar un día de historial sin entrar al sitio, programá el comando diario. Los pasos están en <code>docs/ACTUALIZACION_DIARIA.md</code>.</p>
+        {% endif %}
+    </div></div>
 </section>
+{% endblock %}
 
-<section class="row g-3 mb-4">
-    <div class="col-lg-6">
-        <div class="card h-100">
-            <div class="card-header bg-transparent"><h5 class="mb-0">Alertas operativas</h5></div>
-            <div class="card-body">
-                <ul class="list-group list-group-flush">
-                    <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-3">
-                        <div>
-                            <strong>Snapshots recientes</strong>
-                            <div class="small text-muted">Cobertura mínima para métricas diarias y riesgo.</div>
-                        </div>
-                        <span class="badge {% if snapshot_coverage.status == 'ok' %}text-bg-success{% else %}text-bg-warning{% endif %}">
-                            {{ snapshot_coverage.snapshots_count }}/{{ snapshot_coverage.requested_days }}
-                        </span>
-                    </li>
-                    <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-3">
-                        <div>
-                            <strong>Tareas periódicas</strong>
-                            <div class="small text-muted">Debe existir al menos la base para sync y snapshot diario.</div>
-                        </div>
-                        <span class="badge {% if periodic_tasks_count > 0 %}text-bg-success{% else %}text-bg-danger{% endif %}">
-                            {{ periodic_tasks_count }}
-                        </span>
-                    </li>
-                    <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-3">
-                        <div>
-                            <strong>Benchmarks</strong>
-                            <div class="small text-muted">Sirven para contexto relativo, no bloquean decisiones tácticas del día.</div>
-                        </div>
-                        <span class="badge {% if pipeline_observability.benchmark_status_summary.overall_status == 'ready' %}text-bg-success{% elif pipeline_observability.benchmark_status_summary.overall_status == 'partial' %}text-bg-warning{% else %}text-bg-danger{% endif %}">
-                            {{ pipeline_observability.benchmark_status_summary.overall_status }}
-                        </span>
-                    </li>
-                    <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-3">
-                        <div>
-                            <strong>Series macro críticas</strong>
-                            <div class="small text-muted">Sólo para verificar que el stack macro no quedó roto.</div>
-                        </div>
-                        <span class="badge {% if pipeline_observability.critical_local_macro_summary.overall_status == 'ready' %}text-bg-success{% elif pipeline_observability.critical_local_macro_summary.overall_status == 'warning' %}text-bg-warning{% else %}text-bg-danger{% endif %}">
-                            {{ pipeline_observability.critical_local_macro_summary.overall_status }}
-                        </span>
-                    </li>
-                    <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-3">
-                        <div>
-                            <strong>Integridad de snapshots</strong>
-                            <div class="small text-muted">Si este número sube, conviene revisar el pipeline antes de confiar en analytics.</div>
-                        </div>
-                        <span class="badge {% if pipeline_observability.snapshot_integrity_issues_count == 0 %}text-bg-success{% else %}text-bg-warning{% endif %}">
-                            {{ pipeline_observability.snapshot_integrity_issues_count }}
-                        </span>
-                    </li>
-                </ul>
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-6">
-        <div class="card h-100">
-            <div class="card-header bg-transparent"><h5 class="mb-0">Fuentes externas</h5></div>
-            <div class="card-body">
-                <div class="small text-muted mb-3">
-                    Se mantiene sólo una lectura compacta de estado. El detalle técnico fino sale de la vista principal.
-                </div>
-                <ul class="list-group list-group-flush">
-                    {% for row in pipeline_observability.external_source_status_rows %}
-                    <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-3">
-                        <div>
-                            <strong>{{ row.label }}</strong>
-                            <div class="small text-muted">
-                                <code>{{ row.endpoint }}</code>
-                                {% if row.detail %}
-                                · {{ row.detail }}
-                                {% endif %}
-                            </div>
-                        </div>
-                        <span class="badge {% if row.is_ready %}text-bg-success{% else %}text-bg-danger{% endif %}">
-                            {% if row.is_ready %}Listo{% else %}Fallando{% endif %}
-                        </span>
-                    </li>
-                    {% empty %}
-                    <li class="list-group-item px-0 text-muted">Sin fuentes externas observadas.</li>
-                    {% endfor %}
-                </ul>
-            </div>
-        </div>
-    </div>
-</section>
+{% block extra_js %}
+<script>
+document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
+// Consultar todas las fuentes puede tardar: se evita un segundo clic.
+document.querySelectorAll('form[data-espera]').forEach(form => form.addEventListener('submit', event => {
+    document.querySelectorAll('button[type="submit"]').forEach(boton => { boton.disabled = true; });
+    if (event.submitter) event.submitter.textContent = 'Actualizando…';
+}));
+window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
+</script>
 {% endblock %}
