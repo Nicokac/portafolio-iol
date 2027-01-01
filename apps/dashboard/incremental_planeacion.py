@@ -113,7 +113,7 @@ def get_decision_engine_summary(
 
     query_params = query_params or {}
     query_stamp = _build_decision_engine_query_stamp(query_params)
-    query_signature = hashlib.md5(query_stamp.encode("utf-8")).hexdigest()
+    query_signature = hashlib.md5(query_stamp.encode("utf-8"), usedforsecurity=False).hexdigest()
     cache_key = f"decision_engine_summary:{getattr(user, 'pk', 'anon')}:{int(capital_amount)}:{query_signature}"
 
     def build():

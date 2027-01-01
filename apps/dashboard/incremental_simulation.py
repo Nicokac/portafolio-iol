@@ -260,7 +260,8 @@ def get_manual_incremental_portfolio_simulation_comparison(
                 for plan in normalized_plans
             ],
             sort_keys=True,
-        ).encode("utf-8")
+        ).encode("utf-8"),
+        usedforsecurity=False,
     ).hexdigest()
     cache_key = f"manual_incremental_portfolio_simulation_comparison:{signature}"
 
@@ -335,7 +336,8 @@ def get_candidate_incremental_portfolio_comparison(
                 "candidates": selected_block_data["candidates"],
             },
             sort_keys=True,
-        ).encode("utf-8")
+        ).encode("utf-8"),
+        usedforsecurity=False,
     ).hexdigest()
     cache_key = f"candidate_incremental_portfolio_comparison:{signature}"
 
@@ -416,7 +418,8 @@ def get_candidate_split_incremental_portfolio_comparison(
                 "candidates": selected_block_data["candidates"][:2],
             },
             sort_keys=True,
-        ).encode("utf-8")
+        ).encode("utf-8"),
+        usedforsecurity=False,
     ).hexdigest()
     cache_key = f"candidate_split_incremental_portfolio_comparison:{signature}"
 

@@ -36,7 +36,7 @@ def _get_data_stamp() -> str:
 
 def _get_cached_selector_result(cache_key_prefix: str, builder):
     stamp = _get_data_stamp()
-    stamp_hash = hashlib.md5(stamp.encode("utf-8")).hexdigest()
+    stamp_hash = hashlib.md5(stamp.encode("utf-8"), usedforsecurity=False).hexdigest()
     cache_key = f"dashboard_selector:{cache_key_prefix}:{stamp_hash}"
     cached = cache.get(cache_key)
     if cached is not None:

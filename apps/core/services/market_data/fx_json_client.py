@@ -52,11 +52,7 @@ class FXJSONClient:
         headers = {}
         if self.country_risk_api_key:
             headers[self.country_risk_api_key_header] = self.country_risk_api_key
-        request_kwargs = {"timeout": 30}
-        if headers:
-            request_kwargs["headers"] = headers
-
-        response = requests.get(self.country_risk_url, **request_kwargs)
+        response = requests.get(self.country_risk_url, timeout=30, **({"headers": headers} if headers else {}))
         response.raise_for_status()
         payload = response.json()
 
@@ -109,10 +105,7 @@ class FXJSONClient:
         if not url:
             raise OptionalSourceUnavailableError(missing_url_error)
 
-        request_kwargs = {"timeout": 30}
-        if headers:
-            request_kwargs["headers"] = headers
-        response = requests.get(url, **request_kwargs)
+        response = requests.get(url, timeout=30, **({"headers": headers} if headers else {}))
         response.raise_for_status()
         payload = response.json()
 
@@ -141,10 +134,7 @@ class FXJSONClient:
         if not url:
             raise OptionalSourceUnavailableError(missing_url_error)
 
-        request_kwargs = {"timeout": 30}
-        if headers:
-            request_kwargs["headers"] = headers
-        response = requests.get(url, **request_kwargs)
+        response = requests.get(url, timeout=30, **({"headers": headers} if headers else {}))
         response.raise_for_status()
         payload = response.json()
 
