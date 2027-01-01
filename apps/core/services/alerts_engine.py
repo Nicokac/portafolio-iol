@@ -7,7 +7,6 @@ from apps.dashboard.selectors import (
     get_dashboard_kpis,
     get_liquidity_contract_summary,
     get_portafolio_enriquecido_actual,
-    get_senales_rebalanceo,
 )
 
 logger = logging.getLogger(__name__)

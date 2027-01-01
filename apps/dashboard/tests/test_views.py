@@ -8,7 +8,7 @@ from django.test import Client, override_settings
 from django.urls import NoReverseMatch, reverse
 from django.test.utils import CaptureQueriesContext
 
-from apps.core.models import IncrementalProposalSnapshot, SensitiveActionAudit
+from apps.core.models import SensitiveActionAudit
 
 
 @pytest.mark.django_db

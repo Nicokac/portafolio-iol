@@ -1,8 +1,7 @@
 import logging
-from typing import Dict, List, Optional
+from typing import Dict
 from decimal import Decimal
 
-from apps.dashboard.selectors import get_dashboard_kpis
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot as Activo
 
 logger = logging.getLogger(__name__)

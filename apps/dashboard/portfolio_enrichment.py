@@ -4,7 +4,6 @@ from typing import Dict, List
 from apps.core.services.account_valuation import get_us_account_titles_usd, get_us_account_total_usd
 from apps.core.services.fci_classification import CASH_MANAGEMENT_FCI_SYMBOLS, INVESTMENT_FCI_SYMBOLS
 from apps.dashboard.portfolio_distribution import _normalize_account_currency
-from apps.parametros.models import ParametroActivo
 
 
 _TIPO_TRADUCCIONES = {

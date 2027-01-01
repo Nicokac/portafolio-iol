@@ -170,7 +170,7 @@ class TestAPIErrorHandling:
         ('rebalance-suggestions', 'apps.api.views.RebalanceEngine'),
     ])
     def test_get_endpoint_returns_500_on_exception(self, auth_client, url_name, selector_path):
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
         with patch(selector_path, side_effect=Exception('forced error')):
             url = reverse(url_name)
             response = auth_client.get(url)

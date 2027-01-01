@@ -1,6 +1,7 @@
 import logging
+from collections.abc import Sequence
 from datetime import timedelta
-from typing import Dict, List
+from typing import Dict
 
 import pandas as pd
 from django.utils import timezone
@@ -284,7 +285,7 @@ class TemporalMetricsService:
         logger.info(f"Performance metrics calculated: {len(metrics)} categories")
         return metrics
 
-    def get_historical_comparison(self, periods: List[int] = [7, 30, 90, 180]) -> Dict:
+    def get_historical_comparison(self, periods: Sequence[int] = (7, 30, 90, 180)) -> Dict:
         logger.info(f"Comparing performance across periods: {periods}")
 
         comparison = {}

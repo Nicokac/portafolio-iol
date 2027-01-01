@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import Counter
 
 from apps.core.services.data_quality.snapshot_history_audit import SnapshotHistoryAuditService
-from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
+from apps.portafolio_iol.models import PortfolioSnapshot
 from apps.resumen_iol.models import ResumenCuentaSnapshot
 
 
@@ -17,11 +17,6 @@ class DailySnapshotContinuityService:
         audit = self.audit_service.audit_current_invested_history(lookback_days=lookback_days)
         rows = audit.get("rows", [])
 
-        asset_days = Counter(
-            dt.date().isoformat()
-            for dt in ActivoPortafolioSnapshot.objects.values_list("fecha_extraccion", flat=True)
-            if dt is not None
-        )
         account_days = Counter(
             dt.date().isoformat()
             for dt in ResumenCuentaSnapshot.objects.values_list("fecha_extraccion", flat=True)

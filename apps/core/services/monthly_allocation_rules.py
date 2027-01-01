@@ -174,7 +174,7 @@ def apply_recommendation_rules(candidates: dict, avoided_blocks: dict, analytics
                     {
                         "bucket": f"country:{country.lower()}",
                         "label": country,
-                        "reason": f"ese país ya explica más riesgo que peso patrimonial en la cartera actual",
+                        "reason": "ese país ya explica más riesgo que peso patrimonial en la cartera actual",
                     },
                 )
 

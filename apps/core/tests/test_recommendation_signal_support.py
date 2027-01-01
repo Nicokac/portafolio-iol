@@ -6,7 +6,8 @@ from apps.core.services.recommendation_signal_support import (
 
 
 def test_build_analytics_v2_recommendations_uses_service_mappers():
-    empty_service = lambda: type("DummySignals", (), {"build_recommendation_signals": lambda self: []})()
+    def empty_service():
+        return type("DummySignals", (), {"build_recommendation_signals": lambda self: []})()
 
     class DummyService:
         def _build_risk_contribution_signals(self):

@@ -13,7 +13,7 @@ def _build_request(path="/dashboard/planeacion/", data=None):
     factory = RequestFactory()
     request = factory.post(path, data=data or {})
     request.session = {}
-    setattr(request, "_messages", FallbackStorage(request))
+    request._messages = FallbackStorage(request)
     User = get_user_model()
     request.user = User(username="tester")
     return request

@@ -1,4 +1,4 @@
-from typing import Dict, List
+from typing import Dict
 
 from apps.core.services.data_quality.metadata_audit import MetadataAuditService
 from apps.core.services.liquidity.liquidity_service import LiquidityService

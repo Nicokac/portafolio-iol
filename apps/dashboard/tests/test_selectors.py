@@ -17,15 +17,12 @@ from apps.dashboard.selectors import (
     get_concentracion_pais,
     get_concentracion_moneda,
     get_concentracion_moneda_operativa,
-    get_concentracion_sector,
     get_concentracion_sector_agregado,
     get_concentracion_tipo_patrimonial,
     get_dashboard_kpis,
     get_distribucion_moneda,
     get_distribucion_moneda_operativa,
-    get_distribucion_pais,
     get_distribucion_sector,
-    get_distribucion_tipo_patrimonial,
     get_evolucion_historica,
     get_expected_return_detail,
     get_factor_exposure_detail,
@@ -6059,7 +6056,7 @@ class TestDashboardSelectors(TestCase):
         fecha = timezone.now()
 
         # Hard Assets — sin pais_exposicion USA, tipo_patrimonial Hard Assets
-        pa_hard = ParametroActivo.objects.create(
+        ParametroActivo.objects.create(
             simbolo='ORO',
             sector='Commodities',
             bloque_estrategico='Defensivo',

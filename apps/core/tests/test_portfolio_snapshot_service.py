@@ -78,7 +78,7 @@ class TestPortfolioSnapshotService:
         snapshot.refresh_from_db()
         assert snapshot.total_iol == mock_kpis['total_iol']
         assert snapshot.total_patrimonio_modelado == mock_kpis['total_patrimonio_modelado']
-        assert getattr(snapshot, '_refresh_action') == 'refreshed'
+        assert snapshot._refresh_action == 'refreshed'
 
     def test_sync_iol_data_no_estado_cuenta(self, service):
         service.api_client.get_estado_cuenta.return_value = None

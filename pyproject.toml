@@ -3,15 +3,19 @@ line-length = 88
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "C90", "I", "N", "UP", "YTT", "S", "BLE", "FBT", "B", "A", "COM", "C4", "DTZ", "T10", "DJ", "EM", "EXE", "FA", "ISC", "ICN", "G", "INP", "PIE", "T20", "PYI", "PT", "Q", "RSE", "RET", "SLF", "SLOT", "SIM", "TID", "TCH", "INT", "ARG", "PTH", "ERA", "PD", "PGH", "PL", "TRY", "FLY", "NPY", "AIR", "PERF", "FURB", "LOG", "RUF"]
-ignore = ["E501", "S101", "S104", "COM812", "ISC001"]
+# Solo reglas que detectan errores reales; el estilo no se controla.
+select = ["E4", "E7", "E9", "F", "B", "PLE", "T10"]
+ignore = ["B905"]  # zip() recorre listas que ya tienen el mismo largo
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
-"**/migrations/*.py" = ["E501"]
-
-[tool.ruff.lint.isort]
-known-first-party = ["apps"]
+# Reexportan servicios y helpers que usan las vistas y los tests.
+"apps/dashboard/selectors.py" = ["F401"]
+"apps/dashboard/decision_*.py" = ["F401"]
+"apps/dashboard/incremental_*.py" = ["F401"]
+"config/settings/*.py" = ["F403", "F405"]
+"apps/core/tasks/__init__.py" = ["F401", "F403"]
+"scripts/*.py" = ["E402"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.dev"

@@ -292,7 +292,7 @@ def test_tracking_error_service_uses_historical_daily_benchmark_when_available()
 @pytest.mark.django_db
 def test_tracking_error_service_falls_back_to_weekly_benchmark_when_daily_is_short():
     now = timezone.now()
-    base_date = today = now.date()
+    base_date = now.date()
 
     ParametroActivo.objects.create(
         simbolo="AAPL",

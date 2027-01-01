@@ -524,7 +524,7 @@ def test_list_recent_can_filter_by_manual_decision_status():
         },
         capital_amount=100000,
     )
-    second = service.save_preferred_proposal(
+    service.save_preferred_proposal(
         user=user,
         preferred_payload={
             "source_key": "manual_plan",

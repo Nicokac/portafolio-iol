@@ -166,8 +166,8 @@ def _serialize_historical_snapshot(snapshot_like: dict | object, *, fallback: bo
 def _coerce_positive_number(value, *, field_name: str, max_value: float) -> float:
     try:
         numeric = float(value)
-    except (TypeError, ValueError):
-        raise ValueError(f"{field_name} debe ser numérico")
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{field_name} debe ser numérico") from exc
 
     if not math.isfinite(numeric):
         raise ValueError(f"{field_name} debe ser numérico")
@@ -216,8 +216,8 @@ def _validate_weight_mapping(mapping, *, field_name: str) -> dict[str, float]:
 def _coerce_target_return(value) -> float:
     try:
         numeric = float(value)
-    except (TypeError, ValueError):
-        raise ValueError("target_return debe ser numérico")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("target_return debe ser numérico") from exc
 
     if not math.isfinite(numeric):
         raise ValueError("target_return debe ser numérico")

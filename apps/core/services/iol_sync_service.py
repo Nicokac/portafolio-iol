@@ -1,5 +1,5 @@
 import logging
-from typing import List, Optional
+from typing import Optional
 
 from django.utils.dateparse import parse_datetime
 from django.utils import timezone

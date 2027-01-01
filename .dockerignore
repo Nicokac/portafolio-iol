@@ -1,0 +1,22 @@
+# Secretos y datos locales: nunca dentro de la imagen
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-journal
+*.log
+
+# Entornos, caches y artefactos
+.git
+.github
+venv
+venv.bak
+.venv
+**/__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+staticfiles
+media

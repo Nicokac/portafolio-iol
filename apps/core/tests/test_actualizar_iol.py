@@ -1,4 +1,3 @@
-import pytest
 from unittest.mock import patch
 
 from django.core.management import call_command
@@ -80,8 +79,6 @@ class TestActualizarIOLCommand(TestCase):
             'portafolio_argentina': True,
             'operaciones': False,
         }
-        mock_sync_service = mock_sync.return_value
-        # no-op; we inspect patched instance via class mock below
 
         with patch('apps.core.management.commands.actualizar_iol.IOLSyncService') as mock_service_cls:
             service = mock_service_cls.return_value

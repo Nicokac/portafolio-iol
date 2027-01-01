@@ -1,6 +1,5 @@
 from types import SimpleNamespace
 
-import pytest
 
 from apps.core.services.analytics_v2.factor_exposure_service import FactorExposureService
 from apps.core.services.analytics_v2.schemas import NormalizedPosition
