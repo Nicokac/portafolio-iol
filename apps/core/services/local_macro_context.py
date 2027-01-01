@@ -70,6 +70,13 @@ def build_context_summary(service, *, total_iol: float | None = None, usd_ars_ra
         "usdars_ccl_date": usdars_ccl_latest.fecha if usdars_ccl_latest else None,
         "usdars_financial": fx_context["financial_value"],
         "usdars_financial_source": fx_context["financial_source"],
+        "usdars_financial_date": {
+            "mep": usdars_mep_latest.fecha if usdars_mep_latest else None,
+            "ccl": usdars_ccl_latest.fecha if usdars_ccl_latest else None,
+            "blend_mep_ccl": min(
+                (snapshot.fecha for snapshot in (usdars_mep_latest, usdars_ccl_latest) if snapshot), default=None
+            ),
+        }.get(fx_context["financial_source"]),
         "fx_gap_pct": fx_context["fx_gap_pct"],
         "fx_gap_mep_pct": fx_context["fx_gap_mep_pct"],
         "fx_gap_ccl_pct": fx_context["fx_gap_ccl_pct"],

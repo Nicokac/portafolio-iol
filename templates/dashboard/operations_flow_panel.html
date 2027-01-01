@@ -6,7 +6,7 @@
                 <small class="text-muted">{{ subtitle }}</small>
             </div>
             <div class="small text-muted">
-                {{ analytics_mensual.operaciones_ejecutadas_count|default:0 }} operación(es) ejecutadas {{ period_label|default:'este mes' }}
+                {{ analytics_mensual.operaciones_ejecutadas_count|default:0 }} operaci{{ analytics_mensual.operaciones_ejecutadas_count|pluralize:'ón,ones' }} {{ period_label|default:'este mes' }}
             </div>
         </div>
     </div>
@@ -15,8 +15,8 @@
         <div class="row g-2 mb-3">
             <div class="col-md-4">
                 <div class="border rounded p-2 h-100">
-                    <div class="small text-muted">Aporte ejecutado</div>
-                    <div class="{% if analytics_mensual.aporte_mensual_ejecutado >= 0 %}text-success{% else %}text-danger{% endif %} fw-semibold">
+                    <div class="small text-muted">{{ net_label|default:'Aporte ejecutado' }}</div>
+                    <div class="fw-semibold">
                         {{ analytics_mensual.aporte_mensual_ejecutado|currency:0 }}
                     </div>
                 </div>
@@ -93,7 +93,7 @@
                     <tr>
                         <th>Últimas operaciones</th>
                         <th class="text-end">Monto</th>
-                        <th>Estado</th>
+                        {% if panel_mode != 'compact' %}<th>Estado</th>{% endif %}
                     </tr>
                 </thead>
                 <tbody>
@@ -104,10 +104,10 @@
                             <div class="small text-muted">{{ op.tipo }} · {{ op.fecha_label }}</div>
                         </td>
                         <td class="text-end">{% if op.es_usd %}US$ {{ op.monto|floatformat:"2g" }}{% else %}{{ op.monto|currency:0 }}{% endif %}</td>
-                        <td>
+                        {% if panel_mode != 'compact' %}<td>
                             <div>{{ op.estado }}</div>
                             <div class="small text-muted">{{ op.plazo|default:"Sin plazo" }}</div>
-                        </td>
+                        </td>{% endif %}
                     </tr>
                     {% endfor %}
                 </tbody>

@@ -8,16 +8,16 @@
             <div class="text-end">
                 <div class="small text-muted">
                     {% if market_snapshot_feature.refreshed_at_label %}
-                    Refrescado {{ market_snapshot_feature.refreshed_at_label }}
+                    Actualizado {{ market_snapshot_feature.refreshed_at_label }}
                     {% else %}
-                    Sin refresh reciente
+                    Sin actualización reciente
                     {% endif %}
                 </div>
                 {% if user.is_staff %}
                 <form method="post" action="{% url 'dashboard:refresh_iol_market_snapshot' %}" class="mt-2">
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{{ current_path }}">
-                    <button type="submit" class="btn btn-sm btn-outline-secondary">Refrescar market snapshot</button>
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">Actualizar cotizaciones</button>
                 </form>
                 {% endif %}
             </div>
@@ -28,19 +28,19 @@
         <div class="row g-2 mb-3">
             <div class="col-md-4">
                 <div class="border rounded p-2 h-100">
-                    <div class="small text-muted">Disponibles</div>
+                    <div class="small text-muted">Con cotización</div>
                     <div class="fw-semibold">{{ market_snapshot_feature.summary.available_count }}/{{ market_snapshot_feature.summary.total_symbols }}</div>
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="border rounded p-2 h-100">
-                    <div class="small text-muted">Libro visible</div>
+                    <div class="small text-muted">Con puntas visibles</div>
                     <div class="fw-semibold">{{ market_snapshot_feature.summary.order_book_count }}</div>
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="border rounded p-2 h-100">
-                    <div class="small text-muted">Top sin snapshot</div>
+                    <div class="small text-muted">Principales sin cotización</div>
                     <div class="fw-semibold">{{ market_snapshot_feature.top_missing_count }}</div>
                 </div>
             </div>
@@ -55,7 +55,7 @@
             </div>
             <div class="col-md-3">
                 <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Libro visible</div>
+                    <div class="small text-muted">Con puntas visibles</div>
                     <div class="h5 mb-0">{{ market_snapshot_feature.summary.order_book_count }}</div>
                 </div>
             </div>
@@ -67,7 +67,7 @@
             </div>
             <div class="col-md-3">
                 <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Top sin snapshot</div>
+                    <div class="small text-muted">Principales sin cotización</div>
                     <div class="h5 mb-0">{{ market_snapshot_feature.top_missing_count }}</div>
                 </div>
             </div>

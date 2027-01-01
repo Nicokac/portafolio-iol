@@ -13,6 +13,10 @@ from apps.dashboard.selectors import (
 logger = logging.getLogger(__name__)
 
 
+def _format_pct(value) -> str:
+    return f"{value:.1f}%".replace(".", ",")
+
+
 class AlertRule:
     """Clase base para reglas de alerta."""
 
@@ -43,7 +47,7 @@ class ConcentrationAlert(AlertRule):
         if data.get('top_10_concentracion', 0) > 50:  # Ejemplo simplificado
             return {
                 'tipo': self.name,
-                'mensaje': f"Alta concentración en top 10 posiciones ({data['top_10_concentracion']:.1f}%)",
+                'mensaje': f"Alta concentración en top 10 posiciones ({_format_pct(data['top_10_concentracion'])})",
                 'severidad': self.severity,
                 'valor': data['top_10_concentracion']
             }
@@ -66,7 +70,7 @@ class LiquidityAlert(AlertRule):
         if pct_liquidez > self.threshold:
             return {
                 'tipo': self.name,
-                'mensaje': f"Liquidez desplegable elevada ({pct_liquidez:.1f}%)",
+                'mensaje': f"Liquidez desplegable elevada ({_format_pct(pct_liquidez)})",
                 'severidad': self.severity,
                 'valor': pct_liquidez
             }
@@ -90,7 +94,7 @@ class CountryExposureAlert(AlertRule):
             if porcentaje > self.threshold:
                 return {
                     'tipo': self.name,
-                    'mensaje': f"Alta exposición a {pais} ({porcentaje:.1f}%)",
+                    'mensaje': f"Alta exposición a {pais} ({_format_pct(porcentaje)})",
                     'severidad': self.severity,
                     'valor': porcentaje,
                     'pais': pais
@@ -115,7 +119,7 @@ class SectorExposureAlert(AlertRule):
             if porcentaje > self.threshold:
                 return {
                     'tipo': self.name,
-                    'mensaje': f"Alta exposición al sector {sector} ({porcentaje:.1f}%)",
+                    'mensaje': f"Alta exposición al sector {sector} ({_format_pct(porcentaje)})",
                     'severidad': self.severity,
                     'valor': porcentaje,
                     'sector': sector
@@ -142,7 +146,7 @@ class LossAlert(AlertRule):
         perdidas = [(pct, simbolo) for pct, simbolo in perdidas if pct < self.threshold]
         if not perdidas:
             return {}
-        detalle = ', '.join(f"{simbolo} ({pct:.1f}%)" for pct, simbolo in perdidas)
+        detalle = ', '.join(f"{simbolo} ({_format_pct(pct)})" for pct, simbolo in perdidas)
         return {
             'tipo': self.name,
             'mensaje': f"Pérdida mayor a {abs(self.threshold):.0f}% en: {detalle}",

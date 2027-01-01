@@ -260,6 +260,9 @@ def build_dashboard_kpis(
         'usd_ars_rate': usd_ars_rate,
         'titulos_eeuu': titulos_eeuu,
         'titulos_eeuu_usd': titulos_eeuu_usd,
+        'pct_titulos_eeuu': (
+            titulos_eeuu / total_patrimonio_modelado * 100 if total_patrimonio_modelado > 0 else Decimal('0')
+        ),
         'cash_a_liquidar_ars': cash_a_liquidar_ars,
         'cash_a_liquidar_usd': cash_a_liquidar_usd,
         'cash_a_liquidar_broker': cash_a_liquidar_ars + cash_a_liquidar_usd * rate,

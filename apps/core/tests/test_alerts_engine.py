@@ -77,7 +77,7 @@ class TestAlertRules:
             for simbolo, pct in (('A', -21), ('B', -35.5), ('C', -20), ('D', 10))
         ]
         alert = LossAlert().check({'posiciones': posiciones})
-        assert alert['mensaje'] == 'Pérdida mayor a 20% en: B (-35.5%), A (-21.0%)'
+        assert alert['mensaje'] == 'Pérdida mayor a 20% en: B (-35,5%), A (-21,0%)'
         assert (alert['simbolo'], alert['severidad']) == ('B', 'critical')
 
     def test_loss_alert_returns_empty(self):

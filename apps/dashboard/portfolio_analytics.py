@@ -84,7 +84,7 @@ def _process_operaciones(
                 'tipo': op.tipo,
                 'tipo_key': operation_type_key,
                 'estado': op.estado_actual or op.estado,
-                'fecha_label': timezone.localtime(event_at).strftime('%Y-%m-%d %H:%M') if event_at else '',
+                'fecha_label': timezone.localtime(event_at).strftime('%d/%m/%Y %H:%M') if event_at else '',
                 'monto': original_amount,
                 'es_usd': is_usd,
                 'plazo': op.plazo or '',

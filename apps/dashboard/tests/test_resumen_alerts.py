@@ -46,5 +46,5 @@ def test_resumen_shows_alerts_and_unclassified(client, django_user_model):
 
     html = client.get(reverse("dashboard:dashboard")).content.decode()
 
-    assert "Pérdida mayor a 20% en: XYZ (-30.0%)" in html
+    assert "Pérdida mayor a 20% en: XYZ (-30,0%)" in html
     assert "Sin clasificar: XYZ" in html

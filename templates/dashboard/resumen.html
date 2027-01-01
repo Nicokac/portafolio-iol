@@ -5,478 +5,302 @@
 <section class="dashboard-hero mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <h1 class="mb-1">Resumen diario</h1>
-            <p class="text-muted mb-0">Vista compacta para controlar salud del portafolio sin sobrecarga.</p>
+            <h1 class="h2 mb-1">Resumen</h1>
             {% if freshness.portfolio_at %}
-            <p class="small mb-0 mt-1 {% if freshness.portfolio_is_stale %}text-danger fw-semibold{% else %}text-muted{% endif %}">
+            <p class="small mb-0 {% if freshness.portfolio_is_stale %}text-danger fw-semibold{% else %}text-muted{% endif %}">
                 Cartera al {{ freshness.portfolio_at|date:"d/m/Y H:i" }}{% if freshness.portfolio_is_stale %} · atrasada {{ freshness.portfolio_age_days }} días: actualizá IOL{% endif %}
             </p>
+            {% else %}
+            <p class="small mb-0 text-muted">Todavía no hay datos de cartera: actualizá IOL.</p>
             {% endif %}
         </div>
-        <div class="d-flex gap-2">
+        <div class="resumen-actions">
             {% if user.is_staff %}
-            <form method="post" action="{% url 'dashboard:run_sync' %}">
+            <form class="m-0" method="post" action="{% url 'dashboard:run_sync' %}">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-outline-secondary">Actualizar IOL</button>
+                <button type="submit" class="btn btn-primary">Actualizar IOL</button>
             </form>
-            <form method="post" action="{% url 'dashboard:generate_snapshot' %}">
+            <form class="m-0" method="post" action="{% url 'dashboard:generate_snapshot' %}">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-outline-dark">Generar Snapshot</button>
+                <button type="submit" class="btn btn-outline-secondary" data-bs-toggle="tooltip" title="Guarda los totales de hoy para el historial.">Guardar foto del día</button>
             </form>
             {% endif %}
-            <a href="{% url 'dashboard:analisis' %}" class="btn btn-outline-primary">Ir a Análisis</a>
-            <a href="{% url 'dashboard:estrategia' %}" class="btn btn-primary">Ir a Estrategia</a>
         </div>
     </div>
 </section>
 
-<section class="mb-4">
-    <div class="card border-0 shadow-sm">
-        <div class="card-body py-3">
-            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
-                <div>
-                    <h2 class="h5 mb-1">Mapa de lectura</h2>
-                    <p class="text-muted mb-0">Primero estado general. Después pulso táctico, contexto macro, evolución y alertas activas.</p>
-                </div>
-                <div class="d-flex flex-wrap gap-2">
-                    <a class="btn btn-sm btn-outline-primary" href="#resumen-kpis">KPIs</a>
-                    <a class="btn btn-sm btn-outline-warning" href="#resumen-macro">Macro local</a>
-                    <a class="btn btn-sm btn-outline-success" href="#resumen-evolucion">Evolución</a>
-                    <a class="btn btn-sm btn-outline-danger" href="#resumen-alertas">Alertas</a>
+<section id="resumen-kpis" class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card h-100 kpi-card">
+            <div class="card-body">
+                <div class="text-muted" data-bs-toggle="tooltip" title="Todo lo que tenés en IOL, incluida la cuenta de EE.UU. Los dólares se convierten al tipo de cambio que aplica IOL.">Patrimonio total</div>
+                <div class="kpi-value kpi-value-main">{{ kpis.total_patrimonio_modelado|currency:0 }}</div>
+                <div class="text-muted small">
+                    {% if macro_local.total_iol_usd %}US$ {{ macro_local.total_iol_usd|floatformat:"0g" }} a {{ macro_local.total_iol_usd_rate|currency:0 }} por dólar (IOL){% else %}Sin tipo de cambio: los dólares no están convertidos{% endif %}
                 </div>
             </div>
         </div>
     </div>
-</section>
-
-<section id="resumen-kpis" class="mb-3">
-    <div class="border-start border-4 border-primary ps-3 mb-3">
-        <h2 class="mb-1">Estado general</h2>
-        <p class="text-muted mb-0">Tamaño, liquidez, retorno, exposición y concentración para una lectura diaria rápida.</p>
+    <div class="col-md-4">
+        <div class="card h-100 kpi-card">
+            <div class="card-body">
+                <div class="text-muted" data-bs-toggle="tooltip" title="Ganancia de las posiciones que tenés hoy sobre lo que costaron. No incluye la cuenta de EE.UU. ni posiciones ya vendidas.">Rendimiento acumulado</div>
+                <div class="kpi-value kpi-value-main {% if kpis.rendimiento_total_porcentaje > 0 %}text-success{% elif kpis.rendimiento_total_porcentaje < 0 %}text-danger{% endif %}">{{ kpis.rendimiento_total_porcentaje|pct:2 }}</div>
+                <div class="text-muted small">{{ kpis.rendimiento_total_dinero|currency:0 }} sobre el costo de lo invertido</div>
+                <div class="text-muted small">
+                    <span data-bs-toggle="tooltip" title="Variación del patrimonio en el año, descontada la inflación. Incluye aportes y retiros, porque IOL no los informa.">Real en el año</span>:
+                    {% if macro_local.portfolio_return_ytd_real is not None %}{{ macro_local.portfolio_return_ytd_real|pct:2 }}{% elif macro_local.portfolio_return_ytd_nominal is None or macro_local.portfolio_return_ytd_is_partial %}sin foto de cierre de diciembre{% else %}falta la inflación del período{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 kpi-card">
+            <div class="card-body">
+                <div class="text-muted" data-bs-toggle="tooltip" title="Cash en cuenta, caución colocada y FCI de liquidez.">Liquidez</div>
+                <div class="kpi-value kpi-value-main">{{ kpis.liquidez_total_combinada|currency:0 }}</div>
+                <div class="text-muted small">{{ kpis.pct_liquidez_total_combinada|pct:1 }} del patrimonio</div>
+                <div class="text-muted small">{{ kpis.cash_disponible_broker|currency:0 }} en cuenta, el resto colocado</div>
+            </div>
+        </div>
     </div>
 </section>
 
 <section class="row g-3 mb-4">
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
+    <div class="col-lg-8" id="resumen-evolucion">
+        <div class="card h-100">
             <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Capital invertido analizado + FCI cash management + cash + caución + cuenta de EE.UU. Los dólares se convierten al tipo de cambio que aplica IOL.">Total patrimonio modelado</div>
-                <div class="kpi-value text-primary">{{ kpis.total_patrimonio_modelado|currency:0 }}</div>
-                <div class="text-body-secondary small">
-                    {% if kpis.usd_ars_rate %}Dólares a {{ kpis.usd_ars_rate|currency:0 }} (tipo de cambio IOL){% else %}Sin tipo de cambio: dólares sin convertir{% endif %}
+                <h2 class="h5 mb-1">Evolución del patrimonio</h2>
+                {% if evolucion_historica_obj.tiene_datos %}
+                <p class="text-muted small mb-3">Último año · {{ evolucion_historica_obj.fechas|length }} días con datos. Entre puntos alejados, la línea solo los une.</p>
+                <div class="chart-container">
+                    <canvas id="evolucionResumenChart" role="img" aria-label="Evolución del patrimonio total en pesos"></canvas>
                 </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Cash real disponible en broker. Incluye saldos ARS/USD y no trata FCI cash management como dinero en cuenta.">Liquidez operativa</div>
-                <div class="kpi-value text-success">{{ kpis.cash_disponible_broker|currency:0 }}</div>
-                <div class="text-body-secondary small">{{ kpis.pct_liquidez_operativa|pct:1 }} del total modelado</div>
-                {% if kpis.cash_usd %}
-                <div class="text-body-secondary small">Incluye US$ {{ kpis.cash_usd|floatformat:2 }}</div>
+                {% else %}
+                <p class="text-muted mb-0">{{ evolucion_historica_obj.mensaje }}</p>
                 {% endif %}
             </div>
         </div>
     </div>
-    {% if kpis.cash_a_liquidar_sin_caucion %}
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
+    <div class="col-lg-4" id="resumen-alertas">
+        <div class="card h-100">
             <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Saldos que se acreditan en las próximas liquidaciones, por ejemplo por ventas. No incluye la caución colocada, que se muestra aparte, ni suma al total modelado.">Cash a liquidar</div>
-                <div class="kpi-value text-warning-emphasis">{{ kpis.cash_a_liquidar_sin_caucion|currency:0 }}</div>
-                <div class="text-body-secondary small">Sin contar la caución</div>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Familia: acumulado sobre costo invertido. Mide la ganancia acumulada del portafolio invertido sobre su costo estimado. No es un retorno temporal del patrimonio total.">Rendimiento acumulado invertido</div>
-                <div class="kpi-value {% if kpis.rendimiento_total_porcentaje >= 0 %}text-success{% else %}text-danger{% endif %}">
-                    {{ kpis.rendimiento_total_porcentaje|pct:2 }}
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h2 class="h5 mb-0">Alertas</h2>
+                    <div>
+                        {% if alerts_critical_count %}<span class="badge text-bg-danger">Críticas: {{ alerts_critical_count }}</span>{% endif %}
+                        {% if alerts_warning_count %}<span class="badge text-bg-warning">Advertencias: {{ alerts_warning_count }}</span>{% endif %}
+                    </div>
                 </div>
-                <div class="text-body-secondary small">Familia: acumulado sobre costo · comparar retornos temporales en Performance</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Peso conjunto de las 10 posiciones más grandes. Sirve para detectar concentración excesiva.">Riesgo Concentración</div>
-                <div class="kpi-value {% if kpis.top_10_concentracion > 75 %}text-danger{% elif kpis.top_10_concentracion > 50 %}text-warning-emphasis{% else %}text-success{% endif %}">
-                    {{ kpis.top_10_concentracion|pct:1 }}
+                {% for alert in alerts|slice:":5" %}
+                <div class="resumen-alert resumen-alert-{{ alert.severidad }}">
+                    <div class="fw-semibold">{{ alert.tipo_label }}</div>
+                    <div class="small text-muted">{{ alert.mensaje }}</div>
                 </div>
-                <div class="text-body-secondary small">Top 10 posiciones</div>
+                {% empty %}
+                <div class="fw-semibold">Sin alertas activas</div>
+                {% endfor %}
+                <div class="small text-muted mt-3">Se avisa si el top 10 supera 50%, la liquidez 40%, un país 60%, un sector 30% o un activo pierde más de 20%.</div>
+                {% if unclassified_positions.symbols %}
+                <div class="small text-muted border-top pt-2 mt-2">
+                    Sin clasificar: {{ unclassified_positions.symbols|join:", " }}
+                    ({{ unclassified_positions.pct_invertido|pct:1 }} de lo invertido). No suman a país ni sector.
+                </div>
+                {% endif %}
             </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
+</section>
+
+<section class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="card h-100">
             <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Exposición económica real a activos con subyacente USA. Base: portafolio invertido.">Exposición USA</div>
-                <div class="kpi-value text-primary">{{ riesgo_portafolio_detallado.pct_usa|pct:1 }}</div>
-                <div class="text-body-secondary small">Base: portafolio invertido</div>
+                <h2 class="h5 mb-3">Composición</h2>
+                <table class="table table-sm align-middle mb-0">
+                    <tbody>
+                        <tr>
+                            <td><span data-bs-toggle="tooltip" title="Acciones, CEDEARs, bonos y FCI de inversión de la cuenta argentina.">Portafolio invertido</span></td>
+                            <td class="text-end">{{ kpis.portafolio_invertido|currency:0 }}</td>
+                            <td class="text-end text-muted">{{ kpis.pct_portafolio_invertido_modelado|pct:1 }}</td>
+                        </tr>
+                        {% if kpis.titulos_eeuu %}
+                        <tr>
+                            <td><span data-bs-toggle="tooltip" title="IOL informa solo el total de esta cuenta. No entra en exposición, concentración ni rendimiento.">Títulos en cuenta EE.UU.</span><div class="small text-muted">US$ {{ kpis.titulos_eeuu_usd|floatformat:"2g" }} · sin detalle por activo</div></td>
+                            <td class="text-end">{{ kpis.titulos_eeuu|currency:0 }}</td>
+                            <td class="text-end text-muted">{{ kpis.pct_titulos_eeuu|pct:1 }}</td>
+                        </tr>
+                        {% endif %}
+                        <tr>
+                            <td><span data-bs-toggle="tooltip" title="Plata prestada a corto plazo. Vuelve a la cuenta al vencimiento.">Caución colocada</span></td>
+                            <td class="text-end">{{ kpis.caucion_colocada|currency:0 }}</td>
+                            <td class="text-end text-muted">{{ kpis.pct_caucion_colocada|pct:1 }}</td>
+                        </tr>
+                        {% if kpis.liquidez_estrategica %}
+                        <tr>
+                            <td><span data-bs-toggle="tooltip" title="Fondos usados como reserva de cash.">FCI de liquidez</span></td>
+                            <td class="text-end">{{ kpis.liquidez_estrategica|currency:0 }}</td>
+                            <td class="text-end text-muted">{{ kpis.pct_liquidez_estrategica|pct:1 }}</td>
+                        </tr>
+                        {% endif %}
+                        <tr>
+                            <td><span data-bs-toggle="tooltip" title="Saldo disponible hoy, en pesos y dólares.">Cash en cuenta</span>{% if kpis.cash_usd %}<div class="small text-muted">Incluye US$ {{ kpis.cash_usd|floatformat:"2g" }}</div>{% endif %}</td>
+                            <td class="text-end">{{ kpis.cash_disponible_broker|currency:0 }}</td>
+                            <td class="text-end text-muted">{{ kpis.pct_liquidez_operativa|pct:1 }}</td>
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr class="fw-semibold">
+                            <td>Patrimonio total</td>
+                            <td class="text-end">{{ kpis.total_patrimonio_modelado|currency:0 }}</td>
+                            <td class="text-end"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+                {% if kpis.cash_a_liquidar_sin_caucion %}
+                <div class="small text-muted mt-2">Además, cash a liquidar: {{ kpis.cash_a_liquidar_sin_caucion|currency:0 }}. Todavía no suma al total.</div>
+                {% endif %}
             </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
+    <div class="col-lg-5">
+        <div class="card h-100">
             <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Exposición económica real a activos argentinos. Base: portafolio invertido.">Exposición Argentina</div>
-                <div class="kpi-value text-warning-emphasis">{{ riesgo_portafolio_detallado.pct_argentina|pct:1 }}</div>
-                <div class="text-body-secondary small">Base: portafolio invertido</div>
+                <h2 class="h5 mb-1">Exposición</h2>
+                <p class="text-muted small mb-3">Sobre el portafolio invertido, según dónde está el negocio de cada activo.</p>
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between">
+                        <span>USA</span>
+                        <strong>{{ riesgo_portafolio_detallado.pct_usa|pct:1 }}</strong>
+                    </div>
+                    <div class="progress-custom"><div class="resumen-bar" style="width: {{ riesgo_portafolio_detallado.pct_usa|floatformat:"1u" }}%"></div></div>
+                </div>
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between">
+                        <span>Argentina</span>
+                        <strong>{{ riesgo_portafolio_detallado.pct_argentina|pct:1 }}</strong>
+                    </div>
+                    <div class="progress-custom"><div class="resumen-bar" style="width: {{ riesgo_portafolio_detallado.pct_argentina|floatformat:"1u" }}%"></div></div>
+                </div>
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between">
+                        <span>Resto</span>
+                        <strong>{{ exposicion_resto.pct|pct:1 }}</strong>
+                    </div>
+                    <div class="progress-custom"><div class="resumen-bar" style="width: {{ exposicion_resto.pct|floatformat:"1u" }}%"></div></div>
+                    <div class="small text-muted mt-1">{% for row in exposicion_resto.detalle %}{{ row.pais }} {{ row.pct|pct:1 }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+                </div>
+                <div class="d-flex justify-content-between border-top pt-2">
+                    <span data-bs-toggle="tooltip" title="Peso conjunto de tus 10 posiciones más grandes. Avisa si supera 50%.">Top 10 posiciones</span>
+                    <strong class="{% if kpis.top_10_concentracion > 50 %}text-warning-emphasis{% endif %}">{{ kpis.top_10_concentracion|pct:1 }}</strong>
+                </div>
             </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Exposición económica fuera de USA y Argentina. Base: portafolio invertido.">Exposición resto</div>
-                <div class="kpi-value text-secondary">{{ exposicion_resto.pct|pct:1 }}</div>
-                <div class="text-body-secondary small">{% for row in exposicion_resto.detalle %}{{ row.pais }} {{ row.pct|pct:1 }}{% if not forloop.last %} · {% endif %}{% empty %}Base: portafolio invertido{% endfor %}</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Capital desplegado en activos de riesgo analizados: acciones, bonos, ETF y otros instrumentos de inversión.">Capital invertido analizado</div>
-                <div class="kpi-value text-success">{{ kpis.portafolio_invertido|currency:0 }}</div>
-                <div class="text-body-secondary small">{{ kpis.pct_portafolio_invertido_modelado|pct:1 }} del total modelado</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Fondos líquidos ya invertidos en cash management. Son fácilmente desplegables, pero no son cash directo en broker.">Liquidez estratégica</div>
-                <div class="kpi-value text-info">{{ kpis.liquidez_estrategica|currency:0 }}</div>
-                <div class="text-body-secondary small">{{ kpis.pct_liquidez_estrategica|pct:1 }} del total modelado · combinada {{ kpis.pct_liquidez_total_combinada|pct:1 }}</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Caución colocada como capa táctica de liquidez. No es cash real en broker, pero tampoco se interpreta como capital de riesgo.">Caución colocada</div>
-                <div class="kpi-value text-secondary">{{ kpis.caucion_colocada|currency:0 }}</div>
-                <div class="text-body-secondary small">{{ kpis.pct_caucion_colocada|pct:1 }} del total modelado</div>
-            </div>
-        </div>
-    </div>
-    {% if kpis.titulos_eeuu %}
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Títulos de la cuenta de EE.UU. según el estado de cuenta. IOL no los incluye en su total en pesos. No entran en exposición, concentración ni rendimiento porque su detalle por activo todavía no se sincroniza.">Títulos en cuenta EE.UU.</div>
-                <div class="kpi-value text-primary">{{ kpis.titulos_eeuu|currency:0 }}</div>
-                <div class="text-body-secondary small">US$ {{ kpis.titulos_eeuu_usd|floatformat:2 }} · sin detalle por activo</div>
-            </div>
-        </div>
-    </div>
-    {% endif %}
 </section>
 
 <section class="mb-4">
-    {% include 'dashboard/market_snapshot_panel.html' with title='Pulso de mercado puntual' subtitle='Señal táctica puntual de IOL sobre posiciones relevantes. Complementa la valuación persistida; no la reemplaza.' row_limit=':3' panel_mode='compact' %}
+    {% include 'dashboard/operations_flow_panel.html' with title='Actividad' subtitle='Últimos 30 días. Los dólares se convierten al tipo de cambio de IOL.' analytics_mensual=actividad_reciente period_label='en los últimos 30 días' net_label='Compras netas' row_limit=':3' panel_mode='compact' %}
 </section>
 
+{% if market_snapshot_feature.has_cached_snapshot %}
 <section class="mb-4">
-    {% include 'dashboard/operations_flow_panel.html' with title='Actividad operativa reciente' subtitle='Operaciones de los últimos 30 días. Los dólares se convierten al tipo de cambio de IOL.' analytics_mensual=actividad_reciente period_label='en los últimos 30 días' row_limit=':3' panel_mode='compact' %}
+    {% include 'dashboard/market_snapshot_panel.html' with title='Cotizaciones del día' subtitle='Tus posiciones más grandes. No cambia los totales de la página.' row_limit=':3' panel_mode='compact' %}
 </section>
+{% endif %}
 
+{% if parking_feature.has_visible_parking %}
 <section class="mb-4">
-    {% include 'dashboard/parking_panel.html' with title='Parking visible en cartera' subtitle='Chequeo táctico de posiciones que hoy siguen mostrando restricción visible de parking en IOL.' row_limit=':3' panel_mode='compact' %}
+    {% include 'dashboard/parking_panel.html' with title='Parking visible en cartera' subtitle='Posiciones que todavía no podés vender o transferir.' row_limit=':3' panel_mode='compact' %}
 </section>
+{% endif %}
 
-<section id="resumen-macro" class="mb-3">
-    <div class="border-start border-4 border-warning ps-3 mb-3">
-        <h2 class="mb-1">Contexto macro local</h2>
-        <p class="text-muted mb-0">Dólar oficial y financiero, inflación, BADLAR, UVA y lectura real del patrimonio.</p>
-    </div>
-    {% if freshness.macro_stale_series %}
-    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-            <strong>Datos macro atrasados.</strong>
-            {% for serie in freshness.macro_stale_series %}{{ serie.label }} al {{ serie.fecha|date:"d/m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+{% if not market_snapshot_feature.has_cached_snapshot or not parking_feature.has_visible_parking %}
+<section class="card mb-4">
+    <div class="card-body py-2">
+        {% if not market_snapshot_feature.has_cached_snapshot %}
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-1">
+            <span><strong>Cotizaciones del día:</strong> sin cargar.</span>
+            {% if user.is_staff %}
+            <form class="m-0" method="post" action="{% url 'dashboard:refresh_iol_market_snapshot' %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ current_path }}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Actualizar cotizaciones</button>
+            </form>
+            {% endif %}
         </div>
-        {% if user.is_staff %}
-        <form method="post" action="{% url 'dashboard:sync_local_macro' %}">
-            {% csrf_token %}
-            <input type="hidden" name="origen" value="resumen">
-            <button type="submit" class="btn btn-sm btn-outline-dark">Actualizar macro</button>
-        </form>
+        {% endif %}
+        {% if not parking_feature.has_visible_parking %}
+        <div class="py-1"><strong>Parking:</strong> ninguna posición con restricción.</div>
         {% endif %}
     </div>
-    {% endif %}
 </section>
+{% endif %}
 
-<section class="row g-3 mb-4">
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Tipo de cambio oficial mayorista de referencia obtenido desde BCRA.">USD oficial mayorista BCRA</div>
-                <div class="kpi-value text-primary">
-                    {% if macro_local.usdars_oficial %}
-                    {{ macro_local.usdars_oficial|floatformat:2 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-                <div class="text-body-secondary small">Mayorista ref. {% if macro_local.usdars_oficial_date %}{{ macro_local.usdars_oficial_date }}{% else %}-{% endif %}</div>
-            </div>
+<section id="resumen-macro" class="card mb-4">
+    <div class="card-body">
+        <h2 class="h5 mb-3">Contexto macro</h2>
+        {% if freshness.macro_stale_series %}
+        <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+            <div><strong>Datos macro atrasados:</strong> {% for serie in freshness.macro_stale_series %}{{ serie.label }}{% if not forloop.last %}, {% endif %}{% endfor %}.</div>
+            {% if user.is_staff %}
+            <form class="m-0" method="post" action="{% url 'dashboard:sync_local_macro' %}">
+                {% csrf_token %}
+                <input type="hidden" name="origen" value="resumen">
+                <button type="submit" class="btn btn-sm btn-outline-dark">Actualizar macro</button>
+            </form>
+            {% endif %}
         </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Variación mensual del IPC nacional. También se muestra la inflación interanual y acumulada del año.">IPC Mensual</div>
-                <div class="kpi-value text-warning-emphasis">
-                    {% if macro_local.ipc_nacional_variation_mom is not None %}
-                    {{ macro_local.ipc_nacional_variation_mom|pct:2 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-                <div class="text-body-secondary small">Ultimo dato {% if macro_local.ipc_nacional_date %}{{ macro_local.ipc_nacional_date }}{% else %}-{% endif %}</div>
-                <div class="small mt-2">
-                    <div class="text-body-secondary">
-                        Interanual:
-                        {% if macro_local.ipc_nacional_variation_yoy is not None %}
-                        <strong>{{ macro_local.ipc_nacional_variation_yoy|pct:2 }}</strong>
-                        {% else %}
-                        <strong>N/D</strong>
-                        {% endif %}
-                    </div>
-                    <div class="text-body-secondary">
-                        Acum. anual:
-                        {% if macro_local.ipc_nacional_variation_ytd is not None %}
-                        <strong>{{ macro_local.ipc_nacional_variation_ytd|pct:2 }}</strong>
-                        {% else %}
-                        <strong>N/D</strong>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Patrimonio total, incluida la cuenta de EE.UU., expresado en dólares al tipo de cambio que aplica IOL.">Total en dólares</div>
-                <div class="kpi-value text-success">
-                    {% if macro_local.total_iol_usd %}
-                    US$ {{ macro_local.total_iol_usd|floatformat:"0g" }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-                <div class="text-body-secondary small">{% if macro_local.total_iol_usd_rate %}A {{ macro_local.total_iol_usd_rate|currency:0 }} por dólar (IOL){% else %}Sin tipo de cambio disponible{% endif %}</div>
-                <div class="text-body-secondary small">
-                    BADLAR:
-                    {% if macro_local.badlar_privada is not None %}
-                    {{ macro_local.badlar_privada|pct:2 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Variación del patrimonio en el año, descontada la inflación. Incluye aportes y retiros, porque IOL no los informa. Solo se calcula si hay un cierre de diciembre e inflación del mismo período.">Variación real en el año</div>
-                <div class="kpi-value {% if macro_local.portfolio_return_ytd_real is not None and macro_local.portfolio_return_ytd_real >= 0 %}text-success{% elif macro_local.portfolio_return_ytd_real is not None %}text-danger{% else %}text-muted{% endif %}">
-                    {% if macro_local.portfolio_return_ytd_real is not None %}
-                    {{ macro_local.portfolio_return_ytd_real|pct:2 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-                <div class="text-body-secondary small">
-                    Nominal en el año:
-                    {% if macro_local.portfolio_return_ytd_nominal is not None %}
-                    {{ macro_local.portfolio_return_ytd_nominal|pct:2 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-                <div class="text-body-secondary small">
-                    {% if macro_local.portfolio_return_ytd_nominal is None %}Sin foto de cierre de año para comparar{% elif macro_local.portfolio_return_ytd_real is None %}Sin inflación del mismo período · Base: {{ macro_local.portfolio_return_ytd_base_date }}{% else %}Base: {{ macro_local.portfolio_return_ytd_base_date }}{% endif %}
-                    {% if macro_local.portfolio_return_ytd_is_partial %}
-                    <span class="badge text-bg-warning ms-1">Parcial</span>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Último valor de riesgo país Argentina persistido localmente desde ArgentinaDatos. Sirve como referencia rápida de stress soberano local.">Riesgo país Argentina</div>
-                <div class="kpi-value {% if macro_local.riesgo_pais_arg is not None and macro_local.riesgo_pais_arg >= 1200 %}text-danger{% elif macro_local.riesgo_pais_arg is not None and macro_local.riesgo_pais_arg >= 800 %}text-warning-emphasis{% elif macro_local.riesgo_pais_arg is not None %}text-success{% else %}text-muted{% endif %}">
-                    {% if macro_local.riesgo_pais_arg is not None %}
-                    {{ macro_local.riesgo_pais_arg|floatformat:0 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-                <div class="text-body-secondary small">Fuente: ArgentinaDatos</div>
-                <div class="text-body-secondary small">Último dato {% if macro_local.riesgo_pais_arg_date %}{{ macro_local.riesgo_pais_arg_date }}{% else %}-{% endif %}</div>
-                <div class="text-body-secondary small">
-                    Cambio 30d:
-                    {% if macro_local.riesgo_pais_arg_change_30d is not None %}
-                    {{ macro_local.riesgo_pais_arg_change_30d|floatformat:0 }}
-                    pts
-                    {% if macro_local.riesgo_pais_arg_change_pct_30d is not None %}
-                    ({{ macro_local.riesgo_pais_arg_change_pct_30d|pct:1 }})
-                    {% endif %}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="Referencia financiera local usando MEP, CCL o el blend disponible. Resume tensión y divergencia del régimen cambiario.">Dólar financiero y régimen FX</div>
-                <div class="kpi-value {% if macro_local.fx_signal_state == 'divergent' %}text-danger{% elif macro_local.fx_signal_state == 'tensioned' %}text-warning-emphasis{% elif macro_local.usdars_financial is not None %}text-primary{% else %}text-muted{% endif %}">
-                    {% if macro_local.usdars_financial is not None %}
-                    {{ macro_local.usdars_financial|floatformat:2 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-                <div class="text-body-secondary small">
-                    Fuente:
-                    {% if macro_local.usdars_financial_source == 'blend_mep_ccl' %}
-                    Blend MEP + CCL
-                    {% elif macro_local.usdars_financial_source == 'mep' %}
-                    MEP
-                    {% elif macro_local.usdars_financial_source == 'ccl' %}
-                    CCL
-                    {% else %}
-                    -
-                    {% endif %}
-                </div>
-                <div class="text-body-secondary small">
-                    Brecha:
-                    {% if macro_local.fx_gap_pct is not None %}
-                    {{ macro_local.fx_gap_pct|pct:1 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                    {% if macro_local.fx_signal_state %}
-                    | Estado: <strong>{{ macro_local.fx_signal_state }}</strong>
-                    {% endif %}
-                </div>
-                <div class="text-body-secondary small">
-                    Spread MEP/CCL:
-                    {% if macro_local.fx_mep_ccl_spread_pct is not None %}
-                    {{ macro_local.fx_mep_ccl_spread_pct|pct:1 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100 kpi-card">
-            <div class="card-body">
-                <div class="text-muted small" data-bs-toggle="tooltip" title="UVA como proxy simple de inflación indexada reciente. Ayuda a leer CER y tasa real local.">UVA y tasa real local</div>
-                <div class="kpi-value {% if macro_local.real_rate_badlar_vs_uva_30d is not None and macro_local.real_rate_badlar_vs_uva_30d < 0 %}text-danger{% elif macro_local.real_rate_badlar_vs_uva_30d is not None %}text-success{% else %}text-muted{% endif %}">
-                    {% if macro_local.real_rate_badlar_vs_uva_30d is not None %}
-                    {{ macro_local.real_rate_badlar_vs_uva_30d|pct:2 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-                <div class="text-body-secondary small">Real rate BADLAR vs UVA 30d anualizada</div>
-                <div class="text-body-secondary small">
-                    UVA anualizada:
-                    {% if macro_local.uva_annualized_pct_30d is not None %}
-                    {{ macro_local.uva_annualized_pct_30d|pct:2 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-                <div class="text-body-secondary small">
-                    Cambio 30d:
-                    {% if macro_local.uva_change_pct_30d is not None %}
-                    {{ macro_local.uva_change_pct_30d|pct:2 }}
-                    {% else %}
-                    N/D
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<section class="row g-3 mb-4">
-    <div class="col-lg-8">
-        <div id="resumen-evolucion"></div>
-        <div class="card h-100">
-            <div class="card-header bg-transparent">
-                <h5 class="mb-0">Evolución del Portafolio</h5>
-                {% if evolucion_historica_obj.tiene_datos %}
-                <small class="text-muted">Último año · {{ evolucion_historica_obj.fechas|length }} días con datos. Entre puntos alejados, la línea solo los une.</small>
-                {% endif %}
-            </div>
-            <div class="card-body">
-                {% if evolucion_historica_obj.tiene_datos %}
-                <div class="chart-container">
-                    <canvas id="evolucionResumenChart"></canvas>
-                </div>
-                {% else %}
-                <div class="empty-state py-4">
-                    <div class="empty-state-title">{{ evolucion_historica_obj.mensaje }}</div>
-                    <div class="empty-state-description">Sin snapshots suficientes para trazar tendencia.</div>
-                </div>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-4">
-        <div id="resumen-alertas"></div>
-        <div class="card h-100">
-            <div class="card-header bg-transparent">
-                <h5 class="mb-0">Alertas Activas</h5>
-            </div>
-            <div class="card-body">
-                <div class="d-flex gap-2 mb-3">
-                    <span class="badge text-bg-danger">Críticas: {{ alerts_critical_count }}</span>
-                    <span class="badge text-bg-warning">Advertencias: {{ alerts_warning_count }}</span>
-                </div>
-                {% if alerts %}
-                    <div class="list-group list-group-flush">
-                        {% for alert in alerts|slice:":5" %}
-                        <div class="list-group-item px-0">
-                            <div class="fw-semibold">{{ alert.tipo_label }}</div>
-                            <div class="small text-muted">{{ alert.mensaje }}</div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                {% else %}
-                    <div class="empty-state py-3">
-                        <div class="empty-state-title">Sin alertas activas</div>
-                        <div class="empty-state-description mb-0">Ninguna regla supera su umbral: top 10 (50%), liquidez (40%), país (60%), sector (30%) y pérdida por activo (20%).</div>
-                    </div>
-                {% endif %}
-                {% if unclassified_positions.symbols %}
-                    <div class="small text-muted border-top pt-2 mt-2">
-                        Sin clasificar: {{ unclassified_positions.symbols|join:", " }}
-                        ({{ unclassified_positions.pct_invertido|pct:1 }} de lo invertido). No suman a país ni sector.
-                    </div>
-                {% endif %}
-            </div>
+        {% endif %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 resumen-macro-table">
+                <thead>
+                    <tr>
+                        <th>Indicador</th>
+                        <th class="text-end">Valor</th>
+                        <th>Detalle</th>
+                        <th class="text-end">Dato al</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><span data-bs-toggle="tooltip" title="Referencia del BCRA.">Dólar oficial mayorista</span></td>
+                        <td class="text-end fw-semibold text-nowrap">{% if macro_local.usdars_oficial %}${{ macro_local.usdars_oficial|floatformat:"2g" }}{% else %}N/D{% endif %}</td>
+                        <td class="text-muted small">BCRA</td>
+                        <td class="text-end text-muted small text-nowrap">{{ macro_local.usdars_oficial_date|date:"d/m/Y"|default:"-" }}</td>
+                    </tr>
+                    <tr>
+                        <td><span data-bs-toggle="tooltip" title="MEP, CCL o el promedio de ambos, según lo que haya disponible.">Dólar financiero</span></td>
+                        <td class="text-end fw-semibold text-nowrap">{% if macro_local.usdars_financial is not None %}${{ macro_local.usdars_financial|floatformat:"2g" }}{% else %}N/D{% endif %}</td>
+                        <td class="text-muted small">{% if macro_local.usdars_financial_source == 'blend_mep_ccl' %}Promedio MEP y CCL{% elif macro_local.usdars_financial_source == 'mep' %}MEP{% elif macro_local.usdars_financial_source == 'ccl' %}CCL{% endif %}{% if macro_local.fx_gap_pct is not None %} · brecha {{ macro_local.fx_gap_pct|pct:1 }}{% endif %}{% if macro_local.fx_signal_state == 'tensioned' %} · <strong>mercado tensionado</strong>{% elif macro_local.fx_signal_state == 'divergent' %} · <strong>MEP y CCL divergen</strong>{% endif %}</td>
+                        <td class="text-end text-muted small text-nowrap">{{ macro_local.usdars_financial_date|date:"d/m/Y"|default:"-" }}</td>
+                    </tr>
+                    <tr>
+                        <td><span data-bs-toggle="tooltip" title="Variación mensual del IPC nacional.">Inflación mensual</span></td>
+                        <td class="text-end fw-semibold text-nowrap">{% if macro_local.ipc_nacional_variation_mom is not None %}{{ macro_local.ipc_nacional_variation_mom|pct:1 }}{% else %}N/D{% endif %}</td>
+                        <td class="text-muted small">{% if macro_local.ipc_nacional_variation_yoy is not None %}Interanual {{ macro_local.ipc_nacional_variation_yoy|pct:1 }}{% endif %}{% if macro_local.ipc_nacional_variation_ytd is not None %} · en {{ macro_local.ipc_nacional_date|date:"Y" }} {{ macro_local.ipc_nacional_variation_ytd|pct:1 }}{% endif %}</td>
+                        <td class="text-end text-muted small text-nowrap">{{ macro_local.ipc_nacional_date|date:"m/Y"|default:"-" }}</td>
+                    </tr>
+                    <tr>
+                        <td><span data-bs-toggle="tooltip" title="Tasa anual que pagan los bancos privados por plazos fijos grandes.">Tasa BADLAR</span></td>
+                        <td class="text-end fw-semibold text-nowrap">{% if macro_local.badlar_privada is not None %}{{ macro_local.badlar_privada|pct:1 }}{% else %}N/D{% endif %}</td>
+                        <td class="text-muted small">{% if macro_local.real_rate_badlar_vs_uva_30d is not None %}{{ macro_local.real_rate_badlar_vs_uva_30d|floatformat:1 }} puntos contra la inflación UVA{% endif %}</td>
+                        <td class="text-end text-muted small text-nowrap">{{ macro_local.badlar_privada_date|date:"d/m/Y"|default:"-" }}</td>
+                    </tr>
+                    <tr>
+                        <td><span data-bs-toggle="tooltip" title="Ritmo de los últimos 30 días llevado a un año. Sirve para leer bonos CER.">Inflación UVA anualizada</span></td>
+                        <td class="text-end fw-semibold text-nowrap">{% if macro_local.uva_annualized_pct_30d is not None %}{{ macro_local.uva_annualized_pct_30d|pct:1 }}{% else %}N/D{% endif %}</td>
+                        <td class="text-muted small">{% if macro_local.uva_change_pct_30d is not None %}{{ macro_local.uva_change_pct_30d|pct:1 }} en 30 días{% endif %}</td>
+                        <td class="text-end text-muted small text-nowrap">{{ macro_local.uva_date|date:"d/m/Y"|default:"-" }}</td>
+                    </tr>
+                    <tr>
+                        <td><span data-bs-toggle="tooltip" title="Diferencia de tasa entre los bonos argentinos y los de EE.UU. Fuente: ArgentinaDatos.">Riesgo país</span></td>
+                        <td class="text-end fw-semibold text-nowrap">{% if macro_local.riesgo_pais_arg is not None %}{{ macro_local.riesgo_pais_arg|floatformat:"0g" }}{% else %}N/D{% endif %}</td>
+                        <td class="text-muted small">{% if macro_local.riesgo_pais_arg_change_30d is not None %}{% if macro_local.riesgo_pais_arg_change_30d > 0 %}+{% endif %}{{ macro_local.riesgo_pais_arg_change_30d|floatformat:0 }} puntos en 30 días{% endif %}</td>
+                        <td class="text-end text-muted small text-nowrap">{{ macro_local.riesgo_pais_arg_date|date:"d/m/Y"|default:"-" }}</td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
     </div>
 </section>
@@ -503,7 +327,7 @@ function createResumenEvolutionChart() {
         type: 'line',
         data: {
             datasets: [{
-                label: 'Total IOL',
+                label: 'Patrimonio',
                 data: resumenEvolution.fechas.map((fecha, i) => ({ x: Date.parse(fecha), y: resumenEvolution.total_iol[i] })),
                 borderColor: '#2563EB',
                 backgroundColor: gradient,

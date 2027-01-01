@@ -179,6 +179,43 @@ body {
   margin: var(--space-2) 0;
 }
 
+.kpi-value-main {
+  font-size: var(--font-size-3xl);
+}
+
+/* Resumen */
+.resumen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.resumen-bar {
+  height: 100%;
+  background-color: var(--brand-primary);
+}
+
+.resumen-alert {
+  border-left: 3px solid var(--info);
+  padding-left: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.resumen-alert-warning { border-left-color: var(--warning); }
+.resumen-alert-critical { border-left-color: var(--error); }
+
+@media (max-width: 576px) {
+  /* En celular cada indicador ocupa dos renglones: nombre y valor, detalle y fecha. */
+  .resumen-macro-table thead { display: none; }
+  .resumen-macro-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--brand-neutral-200);
+  }
+  .resumen-macro-table td { border: 0; padding: 0; }
+}
+
 /* Avatar de usuario */
 .user-avatar {
   width: 32px;

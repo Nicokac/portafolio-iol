@@ -543,3 +543,18 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - las operaciones se convierten al tipo de cambio actual, no al del dia en que ocurrieron
 - los saldos a liquidar que no son caucion siguen fuera del total modelado
+
+---
+
+## D-015 - Rediseno de Resumen
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- orden de la pagina: patrimonio, rendimiento y liquidez; evolucion y alertas; composicion y exposicion; actividad; macro
+- los paneles de cotizaciones y parking ocupan una linea cuando no tienen datos
+- verde y rojo quedan solo para ganancia y perdida; amarillo, para advertencias
+- los nombres visibles cambian (`Patrimonio total`, `Cash en cuenta`, `FCI de liquidez`); las claves internas de los KPIs no
+- `Generar Snapshot` pasa a llamarse `Guardar foto del dia` en esta pagina

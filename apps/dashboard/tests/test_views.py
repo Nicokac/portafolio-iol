@@ -57,21 +57,20 @@ class TestDashboardView:
     def test_resumen_shows_macro_exposure_and_liquidity_labels(self, auth_client):
         response = auth_client.get(reverse('dashboard:dashboard'))
         body = response.content.decode()
-        assert 'Exposición USA' in body
-        assert 'Exposición Argentina' in body
-        assert 'Total patrimonio modelado' in body
-        assert 'Capital invertido analizado' in body
-        assert 'Liquidez operativa' in body
-        assert 'Liquidez estrat' in body
-        assert 'Caución colocada' in body or 'Caucion colocada' in body
-        assert 'USD oficial mayorista BCRA' in body
-        assert 'Riesgo país Argentina' in body
-        assert 'Dólar financiero y régimen FX' in body
-        assert 'UVA y tasa real local' in body
-        assert 'Actividad operativa reciente' in body
-        assert 'Real rate BADLAR vs UVA 30d anualizada' in body
-        assert 'Fuente: ArgentinaDatos' in body
-        assert 'Cambio 30d:' in body
+        for label in (
+            'Patrimonio total', 'Rendimiento acumulado', 'Liquidez', 'Evolución del patrimonio', 'Alertas',
+            'Composición', 'Portafolio invertido', 'Caución colocada', 'Cash en cuenta',
+            'Exposición', 'Top 10 posiciones', 'Actividad',
+            'Dólar oficial mayorista', 'Dólar financiero', 'Inflación mensual', 'Tasa BADLAR',
+            'Inflación UVA anualizada', 'Riesgo país', 'Fuente: ArgentinaDatos',
+        ):
+            assert label in body, label
+
+    def test_resumen_collapses_panels_without_data(self, auth_client):
+        body = auth_client.get(reverse('dashboard:dashboard')).content.decode()
+        assert 'Cotizaciones del día:</strong> sin cargar' in body
+        assert 'Parking:</strong> ninguna posición con restricción' in body
+        assert 'Parking visible en cartera' not in body
 
     def test_resumen_renders_market_snapshot_panel(self, auth_client, monkeypatch):
         monkeypatch.setattr(
@@ -105,7 +104,7 @@ class TestDashboardView:
         )
         response = auth_client.get(reverse('dashboard:dashboard'))
         body = response.content.decode()
-        assert 'Pulso de mercado puntual' in body
+        assert 'Cotizaciones del día' in body
         assert 'CotizacionDetalle' in body
         assert 'Cobertura parcial en posiciones relevantes' in body
         assert 'Fallbacks' not in body
