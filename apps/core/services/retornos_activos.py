@@ -4,6 +4,7 @@ Salen del precio y no del monto que se tiene, asi una compra no cuenta como suba
 """
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 from typing import Iterable
 
@@ -25,6 +26,8 @@ FACTOR_MAXIMO = 1.5
 # Entre dos precios mas separados que un feriado largo ya no hay una variacion diaria.
 MAX_DIAS_ENTRE_PRECIOS = 7
 _TIPO_FONDO = "FondoComundeInversion"
+# Bonos del canje de 2020: todos pagan renta y amortizacion el 9 de enero y el 9 de julio.
+_BONO_CANJE = re.compile(r"^(AL|AE|GD)\d{2}[CD]?$")
 
 
 def get_retornos_activos(simbolos: Iterable[str], dias: int = DIAS_HISTORIAL) -> pd.DataFrame:
@@ -40,7 +43,7 @@ def get_retornos_activos(simbolos: Iterable[str], dias: int = DIAS_HISTORIAL) ->
     fondos_en_dolares = _get_fondos_en_dolares(pendientes)
 
     def agregar(simbolo: str, precios: pd.Series) -> None:
-        variaciones = calcular_variaciones(precios)
+        variaciones = _sin_dias_de_pago(simbolo, calcular_variaciones(precios))
         if len(variaciones) >= MIN_RUEDAS and variaciones.std() > 0:
             retornos[simbolo] = variaciones
             pendientes.discard(simbolo)
@@ -71,6 +74,18 @@ def calcular_variaciones(precios: pd.Series) -> pd.Series:
     return (factor - 1)[validas]
 
 
+def _sin_dias_de_pago(simbolo: str, variaciones: pd.Series) -> pd.Series:
+    """El precio del bono baja por lo que pago: el 8/7/2026 GD30 cayo 13% sin que nadie perdiera plata."""
+    if variaciones.empty or not _BONO_CANJE.match(simbolo):
+        return variaciones
+    cerca = pd.Series(False, index=variaciones.index)
+    for anio in range(variaciones.index[0].year, variaciones.index[-1].year + 1):
+        for mes in (1, 7):
+            pago = pd.Timestamp(anio, mes, 9)
+            cerca |= (cerca.index >= pago - pd.Timedelta(days=4)) & (cerca.index <= pago + pd.Timedelta(days=2))
+    return variaciones[~cerca]
+
+
 def _get_precios_historicos(simbolos: set[str], desde: date) -> dict[str, pd.Series]:
     # Como numero comun: convertir miles de filas a Decimal demora la pagina.
     filas = pd.DataFrame(
@@ -86,7 +101,7 @@ def _get_precios_historicos(simbolos: set[str], desde: date) -> dict[str, pd.Ser
     filas = filas[filas["mercado"].str.upper() == "BCBA"]
     precios: dict[str, pd.Series] = {}
     for (simbolo, _), grupo in filas.groupby(["simbolo", "source"]):
-        # Dos fuentes no se mezclan: ajustan distinto los cupones y los cambios de ratio.
+        # Dos fuentes no se mezclan: ajustan distinto los cambios de ratio.
         if len(grupo) > len(precios.get(simbolo, ())):
             precios[simbolo] = _to_serie(grupo["fecha"], grupo["cierre"])
     return precios

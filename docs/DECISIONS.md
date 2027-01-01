@@ -775,7 +775,9 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - `sync_precios_activos` baja los precios de la cartera: CEDEAR y acciones de Yahoo (`SIMBOLO.BA`), bonos de IOL. Entra en `actualizar_todo`
 - a Yahoo solo se le mandan simbolos. Un dia sin volumen se descarta: Yahoo repite el precio de activos que no sigue (por ejemplo DISN), y esos se piden a IOL
-- Yahoo trae un anio la primera vez y despues lo nuevo; IOL trae siempre el anio, porque ajusta el pasado por cupones y amortizaciones
+- tambien se pide a IOL lo que Yahoo tenga con menos de 60 ruedas (por ejemplo XLV y VIST, con un solo dia)
+- se pide un anio la primera vez y despues lo nuevo. A IOL se le pide la serie `sinAjustar`: con `ajustada` responde una lista vacia
+- en los bonos AL, AE y GD se descartan las ruedas cercanas al 9 de enero y al 9 de julio: el precio baja por la renta y la amortizacion que pagan
 - la volatilidad usa variaciones del precio en pesos, no del monto: antes una compra contaba como suba. Hacen falta 60 ruedas
 - se descartan las variaciones de 50% o mas hacia arriba, o su equivalente hacia abajo: son cambios de ratio
 - los fondos en dolares usan el MEP; los demas, su cuota guardada en cada sincronizacion cuando junten 60 ruedas
@@ -787,5 +789,7 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 ### Riesgo aceptado
 
 - la volatilidad del MEP no cuenta lo que se mueva el fondo en dolares
+- los cupones de otros bonos (BPOC7 paga en abril y octubre) cuentan como variacion: son de 2% a 4%
+- IOL no incluye el ultimo dia pedido: sus precios llegan hasta la rueda anterior
 - un cambio de ratio chico (menos de 1,5 a 1) cuenta como variacion
 - el optimizador de la API sigue usando el monto valorizado

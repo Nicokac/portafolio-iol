@@ -386,7 +386,7 @@ class TestIOLAPIClient:
         assert result == [{'fechaHora': '2026-03-19T17:00:00', 'ultimoPrecio': 100.0}]
         called_url = mock_get.call_args.args[0]
         assert called_url.endswith(
-            '/api/v2/bCBA/Titulos/GGAL/Cotizacion/seriehistorica/2026-01-01/2026-03-19/ajustada'
+            '/api/v2/bCBA/Titulos/GGAL/Cotizacion/seriehistorica/2026-01-01/2026-03-19/sinAjustar'
         )
         assert mock_get.call_args.kwargs['params'] is None
 

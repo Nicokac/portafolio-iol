@@ -36,7 +36,7 @@ class Command(BaseCommand):
             if statuses or eligibility_reason_keys:
                 raise SystemExit("No se puede combinar --simbolo/--mercado con --statuses o --eligibility-reason-keys")
             result = service.sync_symbol_history(mercado=mercado, simbolo=simbolo)
-            if result.get("success"):
+            if result.get("success") and result.get("rows_received"):
                 self.stdout.write(
                     self.style.SUCCESS(
                         f"  {mercado}:{simbolo}: created={result['created']} updated={result['updated']} rows={result['rows_received']}"
@@ -46,7 +46,7 @@ class Command(BaseCommand):
             else:
                 self.stdout.write(
                     self.style.WARNING(
-                        f"  {mercado}:{simbolo}: error={result.get('error', 'unknown')} rows={result.get('rows_received', 0)}"
+                        f"  {mercado}:{simbolo}: error={result.get('error') or 'sin precios'} rows={result.get('rows_received', 0)}"
                     )
                 )
                 self.stdout.write(self.style.WARNING("Sincronizacion de historicos IOL completada con fallos"))

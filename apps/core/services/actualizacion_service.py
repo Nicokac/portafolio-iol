@@ -50,15 +50,23 @@ def _ejecutar(fuente: str, paso) -> Dict:
     except Exception:
         logger.exception("Fallo la actualizacion de %s", fuente)
         fallas = ["error inesperado"]
-    return {"fuente": fuente, "ok": not fallas, "fallas": fallas}
+    resultado = {"fuente": fuente, "ok": not fallas, "fallas": list(fallas)}
+    if isinstance(fallas, dict) and fallas:
+        resultado["motivos"] = fallas
+    return resultado
 
 
 def _actualizar_iol() -> List[str]:
     return [_PASOS_IOL.get(paso, paso) for paso, ok in IOLSyncService().sync_all().items() if not ok]
 
 
-def _actualizar_precios_activos() -> List[str]:
-    return _fallas(IOLHistoricalPriceService().sync_precios_activos(), "simbolo")
+def _actualizar_precios_activos() -> Dict[str, str]:
+    return get_motivos(IOLHistoricalPriceService().sync_precios_activos())
+
+
+def get_motivos(resultado: Dict[str, Dict]) -> Dict[str, str]:
+    """Motivo de cada activo que fallo: queda en la auditoria, no en la pagina."""
+    return {simbolo: item.get("error") or "-" for simbolo, item in resultado.items() if not item.get("success")}
 
 
 def _actualizar_macro() -> List[str]:

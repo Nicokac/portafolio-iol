@@ -880,7 +880,29 @@ def _serie(*dias, cierre=100.0):
 
 
 @pytest.mark.django_db
-def test_sync_precios_asks_yahoo_only_for_new_days_and_skips_funds():
+def test_sync_precios_asks_iol_when_yahoo_has_only_a_few_days():
+    _make_position("XLV", "CEDEARS")
+    client = Mock()
+    client.get_titulo.return_value = {"simbolo": "XLV", "mercado": "bcba", "tipo": "CEDEARS"}
+    client.get_titulo_historicos.return_value = [
+        {"fechaHora": "2026-03-19T17:00:21.2", "ultimoPrecio": 50.0},
+        {"fechaHora": "2026-03-19T11:05:00", "ultimoPrecio": 48.0},
+        {"fechaHora": "2026-03-18T17:00:06.257", "ultimoPrecio": 49.0},
+    ]
+    service = IOLHistoricalPriceService(client=client)
+    service._get_yfinance_historical_rows = Mock(return_value=_serie(date(2026, 3, 19)))
+
+    assert service.sync_precios_activos()["XLV"]["success"] is True
+    de_iol = IOLHistoricalPriceSnapshot.objects.filter(source="iol").order_by("fecha")
+    assert [int(item.close) for item in de_iol] == [49, 50]
+
+    service.sync_precios_activos()
+    assert client.get_titulo_historicos.call_args.kwargs["params"] == {"fecha_desde": date(2026, 3, 19)}
+
+
+@pytest.mark.django_db
+def test_sync_precios_asks_yahoo_only_for_new_days_and_skips_funds(monkeypatch):
+    monkeypatch.setattr("apps.core.services.iol_historical_price_service.MIN_RUEDAS", 1)
     _make_position("AAPL", "CEDEARS")
     _make_position("IOLDOLD", "FondoComundeInversion")
     service = IOLHistoricalPriceService(client=Mock())
@@ -924,6 +946,7 @@ def test_sync_precios_isolates_failures_and_falls_back_to_iol():
         "GD30": False,
         "KO": False,
     }
+    assert resultados["GD30"]["error"] == "IOL no devolvio precios"
     estado = {item["posicion"]["simbolo"]: item["hasta"] for item in service.get_estado_precios()}
     assert estado == {"DISN": date(2026, 3, 19), "GD30": None, "KO": None}
 

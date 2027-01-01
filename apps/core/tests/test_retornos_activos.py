@@ -5,7 +5,12 @@ import pytest
 from django.utils import timezone
 
 from apps.core.models import IOLHistoricalPriceSnapshot, MacroSeriesSnapshot
-from apps.core.services.retornos_activos import MIN_RUEDAS, calcular_variaciones, get_retornos_activos
+from apps.core.services.retornos_activos import (
+    MIN_RUEDAS,
+    _sin_dias_de_pago,
+    calcular_variaciones,
+    get_retornos_activos,
+)
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
 
@@ -80,6 +85,15 @@ def test_daily_changes_skip_weekends_gaps_and_ratio_changes():
     variaciones = calcular_variaciones(precios)
 
     assert [(dia.day, round(valor, 4)) for dia, valor in variaciones.items()] == [(8, 0.1), (10, 0.2)]
+
+
+def test_bond_payment_days_are_not_volatility():
+    fechas = pd.bdate_range("2026-06-25", "2026-07-20")
+    precios = pd.Series([101300.0 if fecha < pd.Timestamp("2026-07-08") else 87800.0 for fecha in fechas], index=fechas)
+    variaciones = calcular_variaciones(precios)
+
+    assert _sin_dias_de_pago("GD30", variaciones).abs().max() == 0
+    assert _sin_dias_de_pago("GGAL", variaciones).abs().max() > 0.13
 
 
 @pytest.mark.django_db

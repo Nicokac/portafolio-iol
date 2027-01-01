@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from apps.core.models import IOLHistoricalPriceSnapshot
 from apps.core.services.iol_api_client import IOLAPIClient
+from apps.core.services.retornos_activos import MIN_RUEDAS
 from apps.parametros.models import ParametroActivo
 from apps.core.services.iol_market_snapshot_support import (
     build_current_portfolio_market_snapshot_payload,
@@ -139,13 +140,13 @@ class IOLHistoricalPriceService:
             row = estado["posicion"]
             simbolo, mercado = row["simbolo"], row["mercado"]
             try:
-                resultados[simbolo] = self._sync_precio_activo(row, estado["ultima_yahoo"])
+                resultados[simbolo] = self._sync_precio_activo(row, estado["ultima_yahoo"], estado["ultima_iol"])
             except Exception:
                 logger.exception("Fallo la descarga de precios de %s:%s", mercado, simbolo)
                 resultados[simbolo] = {"success": False, "simbolo": simbolo, "error": "error inesperado"}
         return resultados
 
-    def _sync_precio_activo(self, row: dict, ultima_yahoo: date | None) -> dict:
+    def _sync_precio_activo(self, row: dict, ultima_yahoo: date | None, ultima_iol: date | None) -> dict:
         simbolo, mercado = row["simbolo"], row["mercado"]
         yahoo = self.resolve_symbol_history_support_via_yfinance(mercado=mercado, simbolo=simbolo, row=row)
         if yahoo.get("supported"):
@@ -156,18 +157,32 @@ class IOLHistoricalPriceService:
                 params={"fecha_desde": ultima_yahoo} if ultima_yahoo else None,
                 yfinance_support=yahoo,
             )
-            if resultado["success"] or ultima_yahoo:
+            if ultima_yahoo and not resultado["success"]:
                 return resultado
-        # IOL ajusta todo el pasado por cupones y amortizaciones: siempre se pide el anio completo.
-        resultado = self._sync_symbol_history_from_iol(mercado=mercado, simbolo=simbolo, row=row)
-        tiene_precios = resultado.get("success") and resultado.get("rows_received")
-        return {**resultado, "success": bool(tiene_precios)}
+            guardadas = IOLHistoricalPriceSnapshot.objects.filter(simbolo=simbolo, mercado=mercado, source="yfinance")
+            if guardadas.count() > MIN_RUEDAS:
+                return resultado
+            # Yahoo tiene unos pocos dias de algunos activos: no alcanza para medir el riesgo.
+            de_iol = self._sync_desde_iol(row, ultima_iol)
+            return de_iol if de_iol["success"] or not resultado["success"] else resultado
+        return self._sync_desde_iol(row, ultima_iol)
+
+    def _sync_desde_iol(self, row: dict, ultima: date | None) -> dict:
+        resultado = self._sync_symbol_history_from_iol(
+            mercado=row["mercado"],
+            simbolo=row["simbolo"],
+            params={"fecha_desde": ultima} if ultima else None,
+            row=row,
+        )
+        if resultado.get("rows_received"):
+            return resultado
+        return {**resultado, "success": False, "error": resultado.get("error") or "IOL no devolvio precios"}
 
     def get_estado_precios(self) -> list[dict]:
         """Activos de la cartera que cotizan, con la fecha de su ultimo precio. No consulta a nadie."""
         guardados: dict[tuple[str, str], dict] = {}
         for item in IOLHistoricalPriceSnapshot.objects.values("simbolo", "mercado", "source").annotate(
-            hasta=Max("fecha"), consultado=Max("updated_at")
+            hasta=Max("fecha"), consultado=Max("updated_at"), ruedas=Count("id")
         ):
             clave = (self._normalize_text(item["simbolo"]), self._normalize_text(item["mercado"]))
             guardados.setdefault(clave, {})[item["source"]] = item
@@ -181,7 +196,9 @@ class IOLHistoricalPriceService:
                     "posicion": row,
                     "hasta": max((item["hasta"] for item in fuentes.values()), default=None),
                     "consultado": max((item["consultado"] for item in fuentes.values()), default=None),
+                    "suficientes": any(item["ruedas"] > MIN_RUEDAS for item in fuentes.values()),
                     "ultima_yahoo": fuentes.get("yfinance", {}).get("hasta"),
+                    "ultima_iol": fuentes.get("iol", {}).get("hasta"),
                 }
             )
         return estados

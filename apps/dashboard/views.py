@@ -12,7 +12,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import TemplateView
 from django.views import View
 from apps.core.models import PortfolioParameters
-from apps.core.services.actualizacion_service import ACCION, actualizar_todo
+from apps.core.services.actualizacion_service import ACCION, actualizar_todo, get_motivos
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.iol_sync_service import IOLSyncService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
@@ -608,7 +608,7 @@ class SyncPreciosActivosView(StaffRequiredMixin, View):
         try:
             result = IOLHistoricalPriceService().sync_precios_activos()
             invalidate_selector_cache()
-            failed = [simbolo for simbolo, payload in result.items() if not payload.get('success')]
+            failed = get_motivos(result)
             record_sensitive_action(
                 request,
                 action='sync_precios_activos',

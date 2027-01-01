@@ -626,7 +626,8 @@ class IOLAPIClient:
         fecha_hasta = IOLAPIClient._coerce_date_path(
             params.get("fecha_hasta") or params.get("fechaHasta") or params.get("hasta") or today
         )
-        ajustada = str(params.get("ajustada") or "ajustada").strip() or "ajustada"
+        # Con "ajustada" IOL responde una lista vacia.
+        ajustada = str(params.get("ajustada") or "sinAjustar").strip() or "sinAjustar"
         return fecha_desde, fecha_hasta, ajustada
 
     @staticmethod

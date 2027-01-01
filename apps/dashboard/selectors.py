@@ -683,13 +683,13 @@ def get_estado_datos() -> Dict:
         )
     )
     precios = IOLHistoricalPriceService().get_estado_precios()
-    sin_precios = sorted(item["posicion"]["simbolo"] for item in precios if item["hasta"] is None)
+    sin_precios = sorted(item["posicion"]["simbolo"] for item in precios if not item["suficientes"])
     con_precios = [item for item in precios if item["hasta"]]
     mas_viejo = min(con_precios, key=lambda item: item["hasta"]) if con_precios else {}
     filas.append(
         build_fila(
             nombre="Precios de tus activos",
-            uso="Riesgo por activo" + (f". Sin precios: {', '.join(sin_precios)}" if con_precios and sin_precios else ""),
+            uso="Riesgo por activo" + (f". Faltan precios: {', '.join(sin_precios)}" if con_precios and sin_precios else ""),
             accion="precios",
             hasta=mas_viejo.get("hasta"),
             dias_maximos=MERCADO_STALE_DAYS,

@@ -120,12 +120,17 @@ def test_single_updates_return_to_the_page(staff, monkeypatch):
 
 
 def test_asset_prices_can_be_updated_alone(staff, fuentes):
-    fuentes["precios"]["GD30"] = {"success": False, "simbolo": "GD30"}
+    fuentes["precios"]["GD30"] = {"success": False, "simbolo": "GD30", "error": "motivo"}
 
     content = staff.post(reverse("dashboard:sync_precios_activos"), follow=True).content.decode()
 
     assert "Precios de tus activos actualizados, salvo: GD30." in content
-    assert SensitiveActionAudit.objects.get(action="sync_precios_activos").status == "failed"
+    auditoria = SensitiveActionAudit.objects.get(action="sync_precios_activos")
+    assert (auditoria.status, auditoria.details["fallas"]) == ("failed", {"GD30": "motivo"})
+
+    staff.post(reverse("dashboard:actualizar_todo"))
+    resultados = SensitiveActionAudit.objects.get(action="actualizar_todo").details["resultados"]
+    assert {"fuente": "Precios de tus activos", "ok": False, "fallas": ["GD30"], "motivos": {"GD30": "motivo"}} in resultados
 
 
 def test_asset_prices_row_names_assets_without_prices(staff, monkeypatch):
@@ -137,5 +142,12 @@ def test_asset_prices_row_names_assets_without_prices(staff, monkeypatch):
 
     assert (fila()["estado"], fila()["uso"]) == ("falta", "Riesgo por activo")
 
-    IOLHistoricalPriceSnapshot.objects.create(simbolo="GGAL", mercado="BCBA", fecha=timezone.localdate(), close=1)
-    assert (fila()["estado"], fila()["uso"]) == ("al_dia", "Riesgo por activo. Sin precios: YPFD")
+    hoy = timezone.localdate()
+    IOLHistoricalPriceSnapshot.objects.create(simbolo="GGAL", mercado="BCBA", fecha=hoy, close=1)
+    assert (fila()["estado"], fila()["uso"]) == ("al_dia", "Riesgo por activo. Faltan precios: GGAL, YPFD")
+
+    for dias in range(1, 61):
+        IOLHistoricalPriceSnapshot.objects.create(
+            simbolo="GGAL", mercado="BCBA", fecha=hoy - timedelta(days=dias), close=1
+        )
+    assert fila()["uso"] == "Riesgo por activo. Faltan precios: YPFD"
