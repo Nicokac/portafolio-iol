@@ -8,6 +8,7 @@ from apps.core.services.iol_mep_service import IOLMEPService
 def test_iol_mep_service_builds_quotes_by_symbols():
     client = Mock()
     client.get_mep_quote.side_effect = [1392.26, None]
+    client.is_auth_unavailable.return_value = False
 
     result = IOLMEPService(client=client).get_mep_quotes_by_symbols(["AAPL", "GGAL", "AAPL"])
 
@@ -18,6 +19,32 @@ def test_iol_mep_service_builds_quotes_by_symbols():
             "source": "iol_mep_endpoint",
         }
     }
+
+
+def test_iol_mep_service_reuses_cached_quotes_including_missing_ones():
+    client = Mock()
+    client.get_mep_quote.side_effect = [1392.26, None]
+    client.is_auth_unavailable.return_value = False
+
+    first = IOLMEPService(client=client).get_mep_quotes_by_symbols(["AAPL", "GGAL"])
+    second = IOLMEPService(client=client).get_mep_quotes_by_symbols(["AAPL", "GGAL"])
+
+    assert first == second
+    assert list(second) == ["AAPL"]
+    assert client.get_mep_quote.call_count == 2
+
+
+def test_iol_mep_service_stops_when_auth_is_unavailable_without_caching_the_miss():
+    client = Mock()
+    client.get_mep_quote.return_value = None
+    client.is_auth_unavailable.return_value = True
+
+    assert IOLMEPService(client=client).get_mep_quotes_by_symbols(["AAPL", "MSFT", "KO"]) == {}
+    assert client.get_mep_quote.call_count == 1
+
+    client.get_mep_quote.return_value = 1400.0
+    client.is_auth_unavailable.return_value = False
+    assert "AAPL" in IOLMEPService(client=client).get_mep_quotes_by_symbols(["AAPL"])
 
 
 def test_iol_mep_service_builds_implicit_fx_summary():

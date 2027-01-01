@@ -5,7 +5,9 @@ from urllib.parse import quote
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from apps.core.models import IOLToken
 from apps.core.services.token_manager import IOLTokenManager
@@ -16,6 +18,10 @@ logger = logging.getLogger(__name__)
 
 class IOLAPIClient:
     """Cliente para interactuar con la API de InvertirOnline."""
+
+    # Pausa tras un login fallido, para no acumular intentos sobre la cuenta.
+    LOGIN_REJECTED_COOLDOWN_SECONDS = 15 * 60
+    LOGIN_TRANSIENT_COOLDOWN_SECONDS = 60
 
     def __init__(self):
         self.base_url = settings.IOL_BASE_URL
@@ -28,6 +34,23 @@ class IOLAPIClient:
         self.refresh_token: Optional[str] = None
         self.token_expires_at: Optional[timezone.datetime] = None
         self.last_error: Dict[str, object] = {}
+
+    def _login_cooldown_key(self) -> str:
+        """Clave por credenciales: si cambian, la pausa anterior deja de aplicar."""
+        digest = salted_hmac(
+            "iol-login-cooldown",
+            f"{self.base_url}|{self.username}|{self.password}",
+        ).hexdigest()
+        return f"iol_login_cooldown:{digest}"
+
+    def _start_login_cooldown(self, status_code: Optional[int]) -> None:
+        rejected = status_code is not None and 400 <= status_code < 500
+        timeout = self.LOGIN_REJECTED_COOLDOWN_SECONDS if rejected else self.LOGIN_TRANSIENT_COOLDOWN_SECONDS
+        cache.set(self._login_cooldown_key(), {"status_code": status_code}, timeout=timeout)
+
+    def is_auth_unavailable(self) -> bool:
+        """Indica que no hay token vigente y el login esta en pausa por un fallo reciente."""
+        return cache.get(self._login_cooldown_key()) is not None and not self.token_manager.get_valid_token()
 
     def _get_headers(self) -> Dict[str, str]:
         """Obtiene headers con token de acceso."""
@@ -86,6 +109,9 @@ class IOLAPIClient:
         params: Optional[Dict] = None,
     ) -> Optional[object]:
         self._ensure_valid_token()
+        if self.is_auth_unavailable():
+            logger.warning("Skipping %s: IOL login is paused after a recent failure", operation)
+            return None
         try:
             response = requests.get(url, headers=self._get_headers(), params=params, timeout=30)
             response.raise_for_status()
@@ -100,6 +126,9 @@ class IOLAPIClient:
                 )
                 self.token_manager.invalidate_current_token()
                 self._ensure_valid_token()
+                if self.is_auth_unavailable():
+                    logger.warning("Skipping retry of %s: IOL login failed", operation)
+                    return None
                 try:
                     retry_response = requests.get(url, headers=self._get_headers(), params=params, timeout=30)
                     retry_response.raise_for_status()
@@ -167,6 +196,16 @@ class IOLAPIClient:
                 )
                 logger.error("Cannot login to IOL API: missing credentials in environment")
                 return False
+            cooldown = cache.get(self._login_cooldown_key())
+            if cooldown is not None:
+                self._set_last_error(
+                    operation="login",
+                    url=url,
+                    error_type="login_cooldown",
+                    status_code=cooldown.get("status_code"),
+                    message="Login a IOL en pausa por un intento fallido reciente. Revisa IOL_USERNAME e IOL_PASSWORD.",
+                )
+                return False
             response = requests.post(url, data=data, timeout=30)
             response.raise_for_status()
             token_data = response.json()
@@ -183,6 +222,7 @@ class IOLAPIClient:
             self.refresh_token = token_data.get('refresh_token')
             self.token_expires_at = timezone.now() + timezone.timedelta(hours=1)
             self.last_error = {}
+            cache.delete(self._login_cooldown_key())
 
             logger.info("Successfully logged in to IOL API")
             return True
@@ -195,6 +235,7 @@ class IOLAPIClient:
                 status_code=status_code,
                 message=str(e),
             )
+            self._start_login_cooldown(status_code)
             logger.error(f"Failed to login to IOL API: {e}")
             return False
 
@@ -249,7 +290,8 @@ class IOLAPIClient:
         if not token:
             # Intentar refresh si tenemos refresh token
             current_token = self.token_manager._current_token
-            if current_token and current_token.refresh_token:
+            login_paused = cache.get(self._login_cooldown_key()) is not None
+            if not login_paused and current_token and current_token.refresh_token:
                 if not self.refresh_access_token():
                     self.login()
             else:

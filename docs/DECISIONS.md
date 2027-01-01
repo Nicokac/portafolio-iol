@@ -446,3 +446,28 @@ Fuera de alcance por ahora:
 - siga mejorando cobertura real del portfolio
 - no reemplace la capa tactica actual basada en IOL
 - se mantenga trazabilidad explicita de fuente via `source="yfinance"`
+
+---
+
+## D-011 - Pausa de login IOL y cache de cotizaciones MEP
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Contexto
+
+`Resumen` consulta `Cotizaciones/MEP/{simbolo}` por cada CEDEAR en cartera. Con credenciales invalidas, cada simbolo repetia el login, con riesgo de bloqueo de la cuenta. Con credenciales validas, las mismas consultas se repetian cada 60 segundos, al vencer el cache de selectors.
+
+### Decision
+
+- un login fallido deja el login en pausa: 15 minutos si IOL responde 4xx, 60 segundos ante errores de red o 5xx
+- la pausa vive en el cache de Django y se identifica por credenciales, por lo que cambiarlas la deja sin efecto
+- `IOLMEPService` corta el recorrido si no hay forma de autenticarse
+- cada cotizacion MEP se cachea 15 minutos; los simbolos sin cotizacion, 5 minutos
+- `apps/conftest.py` bloquea HTTP real y limpia el cache en cada test
+
+### Riesgo aceptado
+
+- la valuacion MEP puede tener hasta 15 minutos de atraso, aun despues de `Actualizar IOL`
+- la primera carga sin cache sigue consultando los simbolos de a uno
+- en `dev` el cache es por proceso: reiniciar el servidor o usar un comando de consola habilita un nuevo intento de login

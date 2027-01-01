@@ -2,10 +2,12 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 import requests
+from django.core.cache import cache
 from django.utils import timezone
 
 from apps.core.models import IOLToken
 from apps.core.services.iol_api_client import IOLAPIClient
+from apps.core.services.iol_mep_service import IOLMEPService
 
 
 @pytest.mark.django_db
@@ -677,3 +679,88 @@ class TestIOLAPIClient:
 
         assert result is None
         assert client.last_error["error_type"] == "unexpected_error"
+
+
+def _login_response(status_code=200):
+    response = Mock(status_code=status_code)
+    if status_code >= 400:
+        response.raise_for_status.side_effect = requests.HTTPError(response=Mock(status_code=status_code))
+    else:
+        response.json.return_value = {'access_token': 'new-token', 'refresh_token': 'new-refresh'}
+    return response
+
+
+@pytest.mark.django_db
+class TestIOLLoginCooldown:
+    @pytest.fixture(autouse=True)
+    def credentials(self, settings):
+        settings.IOL_USERNAME = 'user'
+        settings.IOL_PASSWORD = 'wrong'
+
+    @patch('apps.core.services.iol_api_client.requests.get')
+    @patch('apps.core.services.iol_api_client.requests.post')
+    def test_rejected_login_is_attempted_once_across_symbols_and_clients(self, mock_post, mock_get):
+        mock_post.return_value = _login_response(401)
+
+        assert IOLMEPService().get_mep_quotes_by_symbols(['AAPL', 'MSFT', 'KO']) == {}
+        other_client = IOLAPIClient()
+        assert other_client.get_estado_cuenta() is None
+
+        assert mock_post.call_count == 1
+        mock_get.assert_not_called()
+        assert other_client.last_error['error_type'] == 'login_cooldown'
+        assert other_client.last_error['status_code'] == 401
+
+    @patch('apps.core.services.iol_api_client.requests.post')
+    def test_changed_credentials_are_not_blocked(self, mock_post, settings):
+        mock_post.return_value = _login_response(401)
+        assert IOLAPIClient().login() is False
+
+        settings.IOL_PASSWORD = 'correct'
+        mock_post.return_value = _login_response()
+        assert IOLAPIClient().login() is True
+        assert mock_post.call_count == 2
+
+    @patch('apps.core.services.iol_api_client.requests.post')
+    def test_login_works_again_once_cooldown_expires(self, mock_post):
+        mock_post.return_value = _login_response(401)
+        client = IOLAPIClient()
+        assert client.login() is False
+
+        cache.delete(client._login_cooldown_key())
+        mock_post.return_value = _login_response()
+        assert client.login() is True
+        assert client.is_auth_unavailable() is False
+
+    @pytest.mark.parametrize(
+        ('failure', 'expected_timeout'),
+        [
+            ({'return_value': _login_response(401)}, IOLAPIClient.LOGIN_REJECTED_COOLDOWN_SECONDS),
+            ({'return_value': _login_response(429)}, IOLAPIClient.LOGIN_REJECTED_COOLDOWN_SECONDS),
+            ({'return_value': _login_response(503)}, IOLAPIClient.LOGIN_TRANSIENT_COOLDOWN_SECONDS),
+            ({'side_effect': requests.ConnectionError('down')}, IOLAPIClient.LOGIN_TRANSIENT_COOLDOWN_SECONDS),
+        ],
+    )
+    def test_cooldown_length_depends_on_failure(self, failure, expected_timeout):
+        with (
+            patch('apps.core.services.iol_api_client.requests.post', **failure),
+            patch('apps.core.services.iol_api_client.cache.set') as mock_set,
+        ):
+            assert IOLAPIClient().login() is False
+
+        assert mock_set.call_args.kwargs['timeout'] == expected_timeout
+
+    @patch('apps.core.services.iol_api_client.requests.get')
+    @patch('apps.core.services.iol_api_client.requests.post')
+    def test_expired_token_with_failed_refresh_and_login_returns_none(self, mock_post, mock_get):
+        """Un 401 con refresh y login fallidos no debe propagar una excepcion a la vista."""
+        IOLToken.save_token('old-token', 'old-refresh')
+        mock_get.return_value = _login_response(401)
+        mock_post.return_value = _login_response(401)
+        client = IOLAPIClient()
+
+        assert client.get_estado_cuenta() is None
+        assert client.get_estado_cuenta() is None
+
+        assert mock_get.call_count == 1
+        assert mock_post.call_count == 2  # un refresh y un login

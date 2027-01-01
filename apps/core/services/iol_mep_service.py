@@ -2,11 +2,17 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.core.cache import cache
+
 from apps.core.services.iol_api_client import IOLAPIClient
 
 
 class IOLMEPService:
     """Enriquecimiento MEP implicito para CEDEARs y lectura resumida de exposicion USD."""
+
+    QUOTE_CACHE_TTL_SECONDS = 15 * 60
+    # Simbolos sin cotizacion: se reintentan antes, pero no en cada carga.
+    MISSING_QUOTE_CACHE_TTL_SECONDS = 5 * 60
 
     def __init__(self, client: IOLAPIClient | None = None):
         self.client = client or IOLAPIClient()
@@ -21,7 +27,17 @@ class IOLMEPService:
                 continue
             seen.add(symbol)
 
-            mep_price = self.client.get_mep_quote(symbol)
+            cache_key = f"iol_mep_quote:{symbol}"
+            cached = cache.get(cache_key)
+            if cached is not None:
+                mep_price = cached["price"]
+            else:
+                mep_price = self.client.get_mep_quote(symbol)
+                if mep_price is None and self.client.is_auth_unavailable():
+                    # Sin autenticacion ningun simbolo va a responder: no insistir.
+                    break
+                ttl = self.MISSING_QUOTE_CACHE_TTL_SECONDS if mep_price is None else self.QUOTE_CACHE_TTL_SECONDS
+                cache.set(cache_key, {"price": mep_price}, timeout=ttl)
             if mep_price is None or mep_price <= 0:
                 continue
 
