@@ -8,36 +8,30 @@ from django.utils import timezone
 from apps.core.services.account_valuation import convert_latest_positions_to_ars
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
-from apps.core.services.performance.twr_service import TWRService
-from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
+from apps.core.services.patrimonio_history import build_patrimonio_series, daily_returns
+from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
 
 class VolatilityService:
-    """Calculo de volatilidad historica sobre retornos diarios netos de flujos."""
+    """Volatilidad historica sobre variaciones diarias del patrimonio, con aportes y retiros incluidos."""
 
     TRADING_DAYS_PER_YEAR = 252
-    MIN_OBSERVATIONS = 5
+    # Variaciones diarias necesarias: cerca de un mes de ruedas. Con menos, el resultado es ruido.
+    MIN_OBSERVATIONS = 20
     MAX_ABS_DAILY_RETURN = 0.50
 
     def __init__(
         self,
         local_macro_service: LocalMacroSeriesService | None = None,
-        twr_service: TWRService | None = None,
         historical_price_service: IOLHistoricalPriceService | None = None,
     ):
         self.local_macro_service = local_macro_service or LocalMacroSeriesService()
-        self.twr_service = twr_service or TWRService()
         self.historical_price_service = historical_price_service or IOLHistoricalPriceService()
 
     def calculate_volatility(self, days: int = 30) -> Dict[str, float]:
-        end_date = timezone.now().date()
-        start_date = end_date - timedelta(days=days)
-
-        snapshots = PortfolioSnapshot.objects.filter(
-            fecha__range=(start_date, end_date)
-        ).order_by("fecha")
-
-        observations = snapshots.count()
+        series = build_patrimonio_series(days)
+        returns = daily_returns(series)
+        observations = len(returns)
         if observations < self.MIN_OBSERVATIONS:
             iol_result = self._fallback_volatility_from_iol_historical_prices(days=days, observations=observations)
             if not iol_result.get("warning"):
@@ -48,14 +42,11 @@ class VolatilityService:
                 "observations": observations,
             }
 
-        returns = self.twr_service.build_daily_return_series(days=days)
-        history_span_days = int((snapshots.last().fecha - snapshots.first().fecha).days) if observations >= 2 else 0
-        result = self._build_volatility_result_from_returns(
+        return self._build_volatility_result_from_returns(
             returns=returns,
             observations=observations,
-            history_span_days=history_span_days,
+            history_span_days=int((series.index[-1] - series.index[0]).days),
         )
-        return result
 
     def _fallback_volatility_from_iol_historical_prices(self, days: int, observations: int) -> Dict[str, float]:
         proxy_returns, proxy_metadata = self.build_iol_proxy_return_series_with_metadata(days=days)
@@ -79,56 +70,6 @@ class VolatilityService:
         result["proxy_observations"] = proxy_observations
         result.update(proxy_metadata)
         return result
-
-    def _fallback_volatility_from_evolution(self, days: int, observations: int) -> Dict[str, float]:
-        try:
-            from apps.dashboard.selectors import get_evolucion_historica
-
-            evolution = get_evolucion_historica(days=days, max_points=days)
-            if not evolution or not evolution.get("tiene_datos"):
-                return {
-                    "warning": "insufficient_history",
-                    "required_min_observations": self.MIN_OBSERVATIONS,
-                    "observations": observations,
-                }
-
-            df = pd.DataFrame(
-                {
-                    "fecha": evolution.get("fechas", []),
-                    "total_iol": evolution.get("total_iol", []),
-                }
-            )
-            if df.empty or len(df) < self.MIN_OBSERVATIONS:
-                return {
-                    "warning": "insufficient_history",
-                    "required_min_observations": self.MIN_OBSERVATIONS,
-                    "observations": observations,
-                }
-
-            df["fecha"] = pd.to_datetime(df["fecha"])
-            df["total_iol"] = pd.to_numeric(df["total_iol"], errors="coerce")
-            df = df.dropna(subset=["total_iol"]).set_index("fecha").sort_index()
-            returns = self.twr_service._build_return_series_from_frame(
-                df,
-                df.index.min().date(),
-                df.index.max().date(),
-            )
-            result = self._build_volatility_result_from_returns(
-                returns=returns,
-                observations=int(len(df.index)),
-                history_span_days=int((df.index.max() - df.index.min()).days) if len(df.index) >= 2 else 0,
-            )
-            if result.get("warning"):
-                result["observations"] = observations
-                return result
-            result["fallback_source"] = "evolucion_historica"
-            return result
-        except Exception:
-            return {
-                "warning": "insufficient_history",
-                "required_min_observations": self.MIN_OBSERVATIONS,
-                "observations": observations,
-            }
 
     def build_iol_proxy_return_series(self, days: int) -> pd.Series:
         proxy_returns, _ = self.build_iol_proxy_return_series_with_metadata(days=days)
@@ -249,7 +190,7 @@ class VolatilityService:
             "outlier_returns_filtered": raw_observations - int(len(returns)),
             "history_span_days": history_span_days,
             "observations": int(observations),
-            "returns_basis": "net_of_flows",
+            "returns_basis": "total_patrimony",
         }
 
         mean_return = float(returns.mean())

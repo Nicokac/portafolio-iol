@@ -1,14 +1,12 @@
-from datetime import timedelta
 from statistics import NormalDist
 from typing import Dict
 
 import numpy as np
 import pandas as pd
-from django.utils import timezone
 
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
+from apps.core.services.patrimonio_history import build_patrimonio_series, daily_returns
 from apps.core.services.risk.volatility_service import VolatilityService
-from apps.portafolio_iol.models import PortfolioSnapshot
 
 
 class VaRService:
@@ -29,14 +27,8 @@ class VaRService:
         )
 
     def _get_returns_with_metadata(self, days: int = 252) -> tuple[pd.Series, str | None, int]:
-        end_date = timezone.now().date()
-        start_date = end_date - timedelta(days=days)
-
-        snapshots = PortfolioSnapshot.objects.filter(
-            fecha__range=(start_date, end_date)
-        ).order_by("fecha")
-
-        observations = snapshots.count()
+        series = build_patrimonio_series(days)
+        observations = len(series)
         if observations < 2:
             proxy_returns = self._sanitize_returns(
                 self.volatility_service.build_iol_proxy_return_series(days=days)
@@ -45,14 +37,7 @@ class VaRService:
                 return proxy_returns, "iol_historical_prices_proxy", int(len(proxy_returns.index) + 1)
             return pd.Series(dtype=float), None, observations
 
-        df = pd.DataFrame(list(snapshots.values("fecha", "total_iol")))
-        if df.empty:
-            return pd.Series(dtype=float), None, observations
-
-        df["fecha"] = pd.to_datetime(df["fecha"])
-        df["total_iol"] = pd.to_numeric(df["total_iol"], errors="coerce")
-        df = df.set_index("fecha").sort_index()
-        return self._sanitize_returns(df["total_iol"].pct_change()), None, observations
+        return daily_returns(series), None, observations
 
     def _get_returns(self, days: int = 252) -> pd.Series:
         returns, _, _ = self._get_returns_with_metadata(days=days)

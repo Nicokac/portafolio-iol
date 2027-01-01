@@ -1,4 +1,5 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from datetime import timezone as dt_timezone
 from unittest.mock import Mock
 
 import pandas as pd
@@ -509,7 +510,9 @@ def test_local_macro_series_service_marks_partial_portfolio_ytd_when_prior_year_
 
 
 @pytest.mark.django_db
-def test_local_macro_series_service_builds_macro_comparison():
+def test_local_macro_series_service_builds_macro_comparison(monkeypatch):
+    now = datetime(2026, 3, 12, 15, 0, tzinfo=dt_timezone.utc)
+    monkeypatch.setattr("apps.core.services.patrimonio_history.timezone.now", lambda: now)
     PortfolioSnapshot.objects.create(
         fecha=date(2026, 3, 10),
         total_iol=1000,
@@ -578,7 +581,9 @@ def test_local_macro_series_service_builds_macro_comparison():
 
 
 @pytest.mark.django_db
-def test_local_macro_series_service_builds_real_historical_metrics():
+def test_local_macro_series_service_builds_real_historical_metrics(monkeypatch):
+    now = datetime(2026, 3, 12, 15, 0, tzinfo=dt_timezone.utc)
+    monkeypatch.setattr("apps.core.services.patrimonio_history.timezone.now", lambda: now)
     for current_date, total_iol in [
         (date(2026, 3, 10), 1000),
         (date(2026, 3, 11), 950),

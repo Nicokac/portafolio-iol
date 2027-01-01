@@ -1,4 +1,5 @@
-﻿from decimal import Decimal
+﻿from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from django.contrib.auth.models import User
@@ -8,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.core.models import FinvizFundamentalsSnapshot
-from apps.portafolio_iol.models import ActivoPortafolioSnapshot
+from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
 
 
 @pytest.mark.django_db
@@ -76,7 +77,7 @@ class TestDashboardFeatureFlows:
         ("route_name", "expected_template", "required_context_keys"),
         [
             ("dashboard:dashboard", "dashboard/resumen.html", ["kpis", "alerts", "macro_local", "market_snapshot_feature", "parking_feature", "evolucion_historica"]),
-            ("dashboard:analisis", "dashboard/analisis.html", ["kpis", "concentracion_sector", "riesgo_portafolio_detallado", "analytics_v2_summary", "finviz_portfolio_overlay", "finviz_opportunity_watchlist"]),
+            ("dashboard:analisis", "dashboard/analisis.html", ["evolucion", "finviz_portfolio_overlay", "finviz_opportunity_watchlist"]),
             ("dashboard:estrategia", "dashboard/estrategia.html", ["kpis", "senales_rebalanceo", "analytics_v2_summary", "evolucion_historica"]),
             ("dashboard:cartera_detalle", "dashboard/cartera_detalle.html", ["kpis", "cartera", "market_snapshot_feature"]),
             ("dashboard:riesgo_avanzado", "dashboard/riesgo_avanzado.html", ["riesgo"]),
@@ -98,7 +99,8 @@ class TestDashboardFeatureFlows:
         response = auth_client.get(reverse("dashboard:analisis"))
 
         assert response.status_code == 200
-        assert "analytics_v2_summary" in response.context
+        assert "evolucion" in response.context
+        assert "analytics_v2_summary" not in response.context
         assert "portafolio" not in response.context
         assert "market_snapshot_feature" not in response.context
         assert "macro_local" not in response.context
@@ -121,33 +123,51 @@ class TestDashboardFeatureFlows:
         assert "alerts" not in estrategia.context
         assert "macro_local" not in estrategia.context
 
-    def test_analysis_center_absorbs_performance_and_metrics(self, auth_client, finviz_data):
+    def test_evolucion_shows_metrics_and_finviz_with_data(self, auth_client, finviz_data):
         response = auth_client.get(reverse("dashboard:analisis"))
         content = response.content.decode("utf-8")
 
         assert response.status_code == 200
-        assert "Centro analítico" in content
-        assert "Composición, performance y métricas cuantitativas en una sola superficie" in content
-        assert "Composición y concentración" in content
-        assert "Performance temporal" in content
-        assert "Métricas cuantitativas" in content
-        assert "Portafolio vs benchmark compuesto" in content
-        assert "Detalle de métricas" in content
-        assert "Overlay Finviz del portafolio" in content
-        assert "Radar Finviz de oportunidades" in content
-        assert "Ideas externas mejor rankeadas" in content
-        assert "Nombres para reforzar dentro de cartera" in content
-        assert "Catalizadores:" in content or "Sin catalizadores externos fuertes por ahora." in content
-        assert "Beta agregada" in content
-        assert "Quality del portafolio" in content
-        assert "id=\"analisis-performance\"" in content
-        assert "id=\"analisis-metricas\"" in content
+        for section in ("evolucion-metricas", "evolucion-finviz-cartera", "evolucion-finviz-ideas"):
+            assert f'id="{section}"' in content
+        assert "No las tenés" in content
+        assert "Ya las tenés" in content
+
+    def test_evolucion_shows_periods_and_metrics_with_history(self, auth_client):
+        cache.clear()
+        for day in range(31):
+            PortfolioSnapshot.objects.create(
+                fecha=timezone.localdate() - timedelta(days=day),
+                total_iol=1300 - day * 10 + day % 2,
+                liquidez_operativa=0,
+                cash_management=0,
+                portafolio_invertido=0,
+                rendimiento_total=0,
+                exposicion_usa=0,
+                exposicion_argentina=0,
+            )
+        content = auth_client.get(reverse("dashboard:analisis")).content.decode("utf-8")
+        cache.clear()
+
+        assert "<strong>30 días</strong>" in content
+        assert "30,0%" in content
+        assert "comparar 90, 180 y 365 días" in content
+        # Con 30 variaciones hay volatilidad; sin precios de SPY no hay comparacion.
+        assert "No hay precios del mercado cargados." in content
+        assert "Se calculan con" not in content
+
+    def test_evolucion_hides_finviz_without_data(self, auth_client):
+        cache.clear()
+        content = auth_client.get(reverse("dashboard:analisis")).content.decode("utf-8")
+
+        assert "Finviz" not in content
+        assert "Hacen falta al menos dos días con datos" in content
 
     @pytest.mark.parametrize(
         ("route_name", "anchor"),
         [
-            ("dashboard:performance", "#analisis-performance"),
-            ("dashboard:metricas", "#analisis-metricas"),
+            ("dashboard:performance", "#evolucion-periodos"),
+            ("dashboard:metricas", "#evolucion-metricas"),
         ],
     )
     def test_analysis_legacy_routes_redirect_to_center_sections(self, auth_client, route_name, anchor):

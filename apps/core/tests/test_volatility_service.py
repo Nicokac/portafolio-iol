@@ -9,6 +9,12 @@ from apps.core.services.risk.volatility_service import VolatilityService
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
 
 
+@pytest.fixture(autouse=True)
+def _small_sample(monkeypatch):
+    """Estos tests usan pocas variaciones diarias; el minimo real se prueba aparte."""
+    monkeypatch.setattr(VolatilityService, "MIN_OBSERVATIONS", 4)
+
+
 def _recent_business_dates(end_date, count):
     dates = []
     cursor = end_date

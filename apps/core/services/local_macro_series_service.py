@@ -25,7 +25,7 @@ from apps.core.services.local_macro_context import (
 from apps.core.services.market_data.bcra_client import BCRAClient
 from apps.core.services.market_data.datos_gob_client import DatosGobSeriesClient
 from apps.core.services.market_data.fx_json_client import FXJSONClient, OptionalSourceUnavailableError
-from apps.portafolio_iol.models import PortfolioSnapshot
+from apps.core.services.patrimonio_history import build_patrimonio_series
 
 
 class LocalMacroSeriesService:
@@ -256,6 +256,25 @@ class LocalMacroSeriesService:
         rate_series = pd.to_numeric(series_df[series_key], errors="coerce") / 100.0
         return rate_series / periods_per_year
 
+    def build_fx_returns(self, dates) -> pd.Series:
+        """Variacion del dolar oficial entre cada fecha y la anterior; sin dato reciente queda NaN."""
+        normalized_dates = pd.to_datetime(list(dates))
+        if len(normalized_dates) == 0:
+            return pd.Series(dtype=float)
+
+        start = normalized_dates.min() - pd.Timedelta(days=1)
+        rows = MacroSeriesSnapshot.objects.filter(
+            series_key="usdars_oficial",
+            fecha__range=((start - pd.Timedelta(days=7)).date(), normalized_dates.max().date()),
+        ).order_by("fecha")
+        values = {pd.Timestamp(fecha): float(value) for fecha, value in rows.values_list("fecha", "value")}
+        if not values:
+            return pd.Series(dtype=float)
+
+        levels = pd.Series(values).resample("D").last().ffill(limit=7)
+        sampled = levels.reindex(normalized_dates.insert(0, start), method="ffill", tolerance=pd.Timedelta(days=7))
+        return sampled.pct_change(fill_method=None).iloc[1:]
+
     def _get_latest_snapshot(self, series_key: str):
         return MacroSeriesSnapshot.objects.filter(series_key=series_key).order_by("-fecha").first()
 
@@ -336,18 +355,9 @@ class LocalMacroSeriesService:
         )
 
     def _build_portfolio_history(self, days: int) -> pd.DataFrame:
-        end_date = PortfolioSnapshot.objects.order_by("-fecha").first()
-        if end_date is None:
-            return pd.DataFrame()
-
-        latest_date = end_date.fecha
-        start_date = latest_date - pd.Timedelta(days=days)
-        snapshots = PortfolioSnapshot.objects.filter(fecha__range=(start_date, latest_date)).order_by("fecha")
-        if snapshots.count() >= 2:
-            df = pd.DataFrame(list(snapshots.values("fecha", "total_iol")))
-            df["fecha"] = pd.to_datetime(df["fecha"])
-            df["total_iol"] = pd.to_numeric(df["total_iol"], errors="coerce")
-            return df.dropna(subset=["total_iol"]).set_index("fecha").rename(columns={"total_iol": "portfolio"})
+        series = build_patrimonio_series(days)
+        if len(series) >= 2:
+            return series.to_frame("portfolio").rename_axis("fecha")
 
         from apps.dashboard.selectors import get_evolucion_historica
 

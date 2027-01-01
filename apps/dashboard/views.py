@@ -27,24 +27,13 @@ from apps.dashboard.selectors import (
     get_analytics_mensual,
     get_active_alerts,
     get_actividad_reciente,
-    get_concentracion_pais,
-    get_concentracion_sector,
-    get_concentracion_sector_agregado,
-    get_concentracion_tipo_patrimonial,
     get_decision_engine_summary,
     get_planeacion_incremental_context,
     get_preferred_incremental_portfolio_proposal,
-    get_concentracion_moneda,
-    get_concentracion_moneda_operativa,
     get_dashboard_kpis,
     get_data_freshness,
-    get_distribucion_moneda,
-    get_distribucion_moneda_operativa,
-    get_implicit_fx_summary,
-    get_distribucion_pais,
-    get_distribucion_sector,
-    get_distribucion_tipo_patrimonial,
     get_evolucion_historica,
+    get_evolucion_page,
     get_finviz_candidate_shortlist,
     get_finviz_opportunity_watchlist,
     get_finviz_portfolio_overlay,
@@ -167,33 +156,6 @@ class DashboardRiskSignalsContextMixin(DashboardBaseContextMixin):
         context['riesgo_portafolio'] = get_riesgo_portafolio()
         context['riesgo_portafolio_detallado'] = get_riesgo_portafolio_detallado()
         context['snapshot_coverage'] = get_snapshot_coverage_summary(days=90)
-        return context
-
-
-class DashboardAnalyticsContextMixin(DashboardBaseContextMixin):
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        to_json = self.serialize_chart_data
-        context['distribucion_sector'] = to_json(get_distribucion_sector(base='portafolio_invertido'))
-        context['distribucion_pais'] = to_json(get_distribucion_pais(base='portafolio_invertido'))
-        context['distribucion_pais_total_iol'] = to_json(get_distribucion_pais(base='total_iol'))
-        context['distribucion_tipo'] = to_json(get_distribucion_tipo_patrimonial(base='total_activos'))
-        context['distribucion_moneda'] = to_json(get_distribucion_moneda())
-        context['distribucion_moneda_operativa'] = to_json(get_distribucion_moneda_operativa())
-        context['implicit_fx_summary'] = get_implicit_fx_summary()
-        context['concentracion_sector'] = get_concentracion_sector()
-        context['concentracion_sector_agregado'] = get_concentracion_sector_agregado()
-        context['concentracion_pais'] = get_concentracion_pais(base='portafolio_invertido')
-        context['concentracion_pais_total_iol'] = get_concentracion_pais(base='total_iol')
-        context['concentracion_tipo'] = get_concentracion_tipo_patrimonial(base='total_activos')
-        context['concentracion_sector_json'] = to_json(context['concentracion_sector'])
-        context['concentracion_sector_agregado_json'] = to_json(context['concentracion_sector_agregado'])
-        context['concentracion_pais_json'] = to_json(context['concentracion_pais'])
-        context['concentracion_pais_total_iol_json'] = to_json(context['concentracion_pais_total_iol'])
-        context['concentracion_tipo_json'] = to_json(context['concentracion_tipo'])
-        context['concentracion_moneda_json'] = to_json(get_concentracion_moneda())
-        context['concentracion_moneda_operativa_json'] = to_json(get_concentracion_moneda_operativa())
-        context['analytics_v2_summary'] = get_analytics_v2_dashboard_summary()
         return context
 
 
@@ -327,14 +289,16 @@ class ResumenView(
 
 class AnalisisView(
     LoginRequiredMixin,
-    DashboardKpiContextMixin,
-    DashboardRiskSignalsContextMixin,
-    DashboardAnalyticsContextMixin,
     DashboardFinvizContextMixin,
     TemplateView,
 ):
     template_name = 'dashboard/analisis.html'
     active_section = 'analisis'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['evolucion'] = get_evolucion_page()
+        return context
 
 
 class AnalysisSectionRedirectView(LoginRequiredMixin, View):
@@ -350,11 +314,11 @@ class AnalysisSectionRedirectView(LoginRequiredMixin, View):
 
 
 class PerformanceView(AnalysisSectionRedirectView):
-    section_anchor = 'analisis-performance'
+    section_anchor = 'evolucion-periodos'
 
 
 class MetricasView(AnalysisSectionRedirectView):
-    section_anchor = 'analisis-metricas'
+    section_anchor = 'evolucion-metricas'
 
 
 class RiesgoSectionRedirectView(AnalysisSectionRedirectView):

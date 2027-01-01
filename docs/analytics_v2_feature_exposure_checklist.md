@@ -54,21 +54,20 @@ La meta no es listar archivos sin contexto, sino responder qué capacidades real
 | Estrategia | Factor exposure detallado | UI completa | `/estrategia/riesgo-avanzado/#riesgo-estilos` | `get_factor_exposure_detail()`, `FactorExposureService` | Drill-down visible con factores, dominancia y activos clasificados/unknown. |
 | Estrategia | Stress fragility detallado | UI completa | `/estrategia/riesgo-avanzado/#riesgo-crisis` | `get_stress_fragility_detail()`, `StressFragilityService` | Drill-down visible con score, pérdidas y vulnerabilidad por bloque. |
 | Estrategia | Expected return detallado | UI completa | `/estrategia/riesgo-avanzado/#riesgo-retorno` | `get_expected_return_detail()`, `ExpectedReturnService` | Drill-down visible con buckets, retorno nominal/real y composición esperada. |
-| Análisis | Centro analítico | UI completa | `/analisis/` | `AnalisisView`, selectors dashboard + APIs métricas | Vista unificada de composición, performance y métricas cuantitativas. |
-| Análisis | Distribución sectorial | UI completa | `Análisis` | `get_distribucion_sector()` | Visible en tablas/gráficos. |
-| Análisis | Distribución geográfica | UI completa | `Análisis` | `get_distribucion_pais()` | Visible sobre bases distintas. |
-| Análisis | Distribución patrimonial | UI completa | `Análisis` | `get_distribucion_tipo_patrimonial()` | Visible como lectura composicional. |
-| Análisis | Riesgo detallado descriptivo | UI completa | `Análisis` | selectors dashboard | `% USA`, `% Argentina`, `% Tech`, liquidez, etc. |
-| Análisis | Retornos históricos | UI completa | `Centro analítico` + `/api/metrics/returns/` | `TemporalMetricsService` | Visible en UI y expuesto por API. |
-| Análisis | Comparación histórica por períodos | UI completa | `Centro analítico` + `/api/metrics/historical-comparison/` | `TemporalMetricsService` | Visible en UI y disponible por API. |
-| Análisis | Evolución histórica | UI completa | `Centro analítico` + `/api/historical/evolution/` | `PortfolioSnapshot`, fallback histórico | Visible en UI y disponible por API. |
-| Análisis | Comparación macro histórica | UI completa | `Centro analítico` + `/api/metrics/macro-comparison/` | `LocalMacroSeriesService` | Visible en UI y disponible por API. |
-| Análisis | Curva vs benchmark compuesto | UI completa | `Centro analítico` + `/api/metrics/benchmark-curve/` | `TrackingErrorService` y benchmarking | Visible en UI y disponible por API. |
-| Análisis | Volatilidad | UI completa | `Centro analítico` + `/api/metrics/volatility/` | `TemporalMetricsService` | Visible en UI y expuesto por API. |
-| Análisis | Benchmarking | UI completa | `Centro analítico` + `/api/metrics/benchmarking/` | `TrackingErrorService` | Visible en UI y expuesto por API. |
-| Análisis | Returns agregados | UI completa | `Centro analítico` + `/api/metrics/returns/` | `TemporalMetricsService` | Visible en UI y expuesto por API. |
-| Análisis | Alias legacy `performance` | UI completa | `/analisis/performance/` | `PerformanceView` redirect | Alias de compatibilidad hacia `#analisis-performance`. |
-| Análisis | Alias legacy `metricas` | UI completa | `/analisis/metricas/` | `MetricasView` redirect | Alias de compatibilidad hacia `#analisis-metricas`. |
+| Evolución | Cambio del patrimonio | UI completa | `/analisis/` | `AnalisisView`, `get_evolucion_page()` | Pesos, inflación, dólar, períodos y métricas de riesgo. |
+| Estrategia | Distribución sectorial | UI completa | `/estrategia/#estrategia-composicion` | `get_distribucion_sector()` | Solo en Estrategia. |
+| Estrategia | Distribución geográfica | UI completa | `/estrategia/#estrategia-composicion` | `get_distribucion_pais()` | Solo en Estrategia. |
+| Estrategia | Distribución patrimonial | UI completa | `/estrategia/#estrategia-composicion` | `get_distribucion_tipo_patrimonial()` | Solo en Estrategia. |
+| Evolución | Retornos históricos | API-only | `/api/metrics/returns/` | `TemporalMetricsService` | Disponible por API; la pantalla se arma con `get_evolucion_page()`. |
+| Evolución | Comparación histórica por períodos | API-only | `/api/metrics/historical-comparison/` | `TemporalMetricsService` | Disponible por API; la pantalla se arma con `get_evolucion_page()`. |
+| Evolución | Evolución histórica | API-only | `/api/historical/evolution/` | `PortfolioSnapshot`, fallback histórico | Disponible por API; la pantalla se arma con `get_evolucion_page()`. |
+| Evolución | Comparación macro histórica | API-only | `/api/metrics/macro-comparison/` | `LocalMacroSeriesService` | Disponible por API; la pantalla se arma con `get_evolucion_page()`. |
+| Evolución | Curva vs benchmark compuesto | API-only | `/api/metrics/benchmark-curve/` | `TrackingErrorService` y benchmarking | Disponible por API; la pantalla se arma con `get_evolucion_page()`. |
+| Evolución | Volatilidad | API-only | `/api/metrics/volatility/` | `TemporalMetricsService` | Disponible por API; la pantalla se arma con `get_evolucion_page()`. |
+| Evolución | Benchmarking | API-only | `/api/metrics/benchmarking/` | `TrackingErrorService` | Disponible por API; la pantalla se arma con `get_evolucion_page()`. |
+| Evolución | Returns agregados | API-only | `/api/metrics/returns/` | `TemporalMetricsService` | Disponible por API; la pantalla se arma con `get_evolucion_page()`. |
+| Evolución | Alias legacy `performance` | UI completa | `/analisis/performance/` | `PerformanceView` redirect | Alias de compatibilidad hacia `#evolucion-periodos`. |
+| Evolución | Alias legacy `metricas` | UI completa | `/analisis/metricas/` | `MetricasView` redirect | Alias de compatibilidad hacia `#evolucion-metricas`. |
 | Métricas | VaR | API-only | `/api/metrics/var/` | `VaRService` | Hay endpoint, pero no hoja específica dedicada en UI actual. |
 | Métricas | CVaR | API-only | `/api/metrics/cvar/` | `CVaRService` | Igual que VaR: endpoint sí, superficie UI dedicada no. |
 | Métricas | Attribution | API-only | `/api/metrics/attribution/` | `AttributionService` | No aparece como bloque visible propio en UI actual. |

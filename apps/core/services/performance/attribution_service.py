@@ -5,17 +5,14 @@ from typing import Dict, List
 from django.db.models import Max, Min, Sum
 from django.utils import timezone
 
-from apps.core.services.performance.twr_service import TWRService
+from apps.core.services.patrimonio_history import build_patrimonio_series
 from apps.operaciones_iol.models import OperacionIOL
 from apps.parametros.models import ParametroActivo
-from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
+from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
 
 class AttributionService:
     """Attribution de performance por activo, bucket y efecto de flujos."""
-
-    def __init__(self):
-        self.twr_service = TWRService()
 
     def calculate_attribution(self, days: int = 30) -> Dict:
         end_date = timezone.now()
@@ -114,26 +111,11 @@ class AttributionService:
         return {key: round(value, 2) for key, value in bucket.items()}
 
     def _calculate_flow_attribution(self, start_date, end_date) -> Dict:
-        snapshots = PortfolioSnapshot.objects.filter(
-            fecha__range=(start_date, end_date)
-        ).order_by("fecha")
-        if snapshots.count() < 2:
+        series = build_patrimonio_series((end_date - start_date).days)
+        if len(series) < 2:
             return {}
 
-        first_snapshot = snapshots.first()
-        last_snapshot = snapshots.last()
-        if not first_snapshot or not last_snapshot or float(first_snapshot.total_iol) == 0:
-            return {}
-
-        total_period_return = (
-            (float(last_snapshot.total_iol) - float(first_snapshot.total_iol))
-            / float(first_snapshot.total_iol)
-            * 100
-        )
-
-        twr_result = self.twr_service.calculate_twr(days=(end_date - start_date).days + 1)
-        market_return = float(twr_result.get("twr_total_return", 0.0))
-        flow_effect = total_period_return - market_return
+        total_period_return = (float(series.iloc[-1] / series.iloc[0]) - 1) * 100
 
         operations = OperacionIOL.objects.filter(
             fecha_orden__date__range=(start_date, end_date),
@@ -153,8 +135,9 @@ class AttributionService:
 
         return {
             "total_period_return_pct": round(total_period_return, 2),
-            "market_return_pct": round(market_return, 2),
-            "flow_effect_pct": round(flow_effect, 2),
+            # Sin aportes ni retiros registrados no se puede separar el mercado de los flujos.
+            "market_return_pct": None,
+            "flow_effect_pct": None,
             "buy_flows": float(round(buy_total, 2)),
             "sell_flows": float(round(sell_total, 2)),
             "net_flows": float(round(net_flows, 2)),

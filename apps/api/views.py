@@ -359,7 +359,7 @@ def metrics_returns(request):
         returns = service.get_portfolio_returns(days)
         returns['metadata'] = build_metric_metadata(
             methodology='Time Weighted Return + returns by period over total portfolio value',
-            data_basis='PortfolioSnapshot.total_iol',
+            data_basis='ResumenCuentaSnapshot (PortfolioSnapshot before the first one)',
             limitations='Requires at least two historical snapshots in selected period; periods below 60 real days are flagged as partial history',
             extra={
                 'bases': METRIC_BASES,
@@ -409,7 +409,7 @@ def metrics_volatility(request):
         volatility = service.get_portfolio_volatility(days)
         volatility['metadata'] = build_metric_metadata(
             methodology='Annualized standard deviation of daily returns: std(returns) * sqrt(252)',
-            data_basis='PortfolioSnapshot.total_iol',
+            data_basis='ResumenCuentaSnapshot (PortfolioSnapshot before the first one)',
             limitations='Requires at least two snapshots; Sharpe/Sortino require non-zero volatility',
             extra={
                 'bases': METRIC_BASES,
@@ -467,7 +467,7 @@ def metrics_historical_comparison(request):
         comparison = service.get_historical_comparison(periods)
         comparison['metadata'] = build_metric_metadata(
             methodology='Comparative period returns and volatility over multiple lookback windows',
-            data_basis='PortfolioSnapshot.total_iol',
+            data_basis='ResumenCuentaSnapshot (PortfolioSnapshot before the first one)',
             limitations='Each window requires at least two snapshots; sparse periods may be absent',
         )
         return Response(comparison, status=status.HTTP_200_OK)
@@ -490,7 +490,7 @@ def metrics_macro_comparison(request):
         result = LocalMacroSeriesService().build_macro_comparison(days=days)
         result['metadata'] = build_metric_metadata(
             methodology='Normalized level comparison rebased to 100 for nominal portfolio, inflation-adjusted portfolio, USDARS official and IPC index',
-            data_basis='PortfolioSnapshot.total_iol + BCRA + datos.gob.ar/INDEC snapshots',
+            data_basis='ResumenCuentaSnapshot + BCRA + datos.gob.ar/INDEC snapshots',
             limitations='IPC is monthly and forward-filled across daily observations; real portfolio is deflated using that monthly series and sparse portfolio history may reduce overlap',
         )
         return Response(result, status=status.HTTP_200_OK)
@@ -513,7 +513,7 @@ def metrics_var(request):
         var_metrics = VaRService().calculate_var_set(confidence=confidence)
         var_metrics['metadata'] = build_metric_metadata(
             methodology='Historical VaR and Parametric VaR on daily portfolio returns',
-            data_basis='PortfolioSnapshot.total_iol returns',
+            data_basis='ResumenCuentaSnapshot daily returns',
             limitations='Requires enough historical observations and assumes stable distribution for parametric VaR',
             extra={'confidence': confidence},
         )
@@ -537,7 +537,7 @@ def metrics_cvar(request):
         cvar_metrics = CVaRService().calculate_cvar_set(confidence=confidence)
         cvar_metrics['metadata'] = build_metric_metadata(
             methodology='Historical CVaR (Expected Shortfall) over left-tail portfolio returns',
-            data_basis='PortfolioSnapshot.total_iol returns',
+            data_basis='ResumenCuentaSnapshot daily returns',
             limitations='Requires enough tail observations to be statistically stable',
             extra={'confidence': confidence},
         )
@@ -833,7 +833,7 @@ def metrics_benchmarking(request):
             extra={
                 'details': {
                     'tracking_error': 'std(portfolio_return - benchmark_return) * sqrt(252)',
-                    'information_ratio': '(portfolio_return - benchmark_return) / tracking_error',
+                    'information_ratio': 'mean(portfolio_return - benchmark_return) * 252 / tracking_error',
                 },
                 'benchmark_config': 'ParametrosBenchmark',
             },
@@ -858,7 +858,7 @@ def metrics_benchmark_curve(request):
         result = sanitize_json_payload(TrackingErrorService().build_comparison_curve(days=days))
         result['metadata'] = build_metric_metadata(
             methodology='Normalized cumulative comparison between portfolio returns and composite benchmark returns',
-            data_basis='PortfolioSnapshot.total_iol returns + benchmark configuration + local macro liquidity reference',
+            data_basis='ResumenCuentaSnapshot daily returns + benchmark configuration + local macro liquidity reference',
             limitations='Curve requires overlapping history and may downgrade to weekly frequency when daily benchmark depth is insufficient',
         )
         return Response(result, status=status.HTTP_200_OK)

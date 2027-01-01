@@ -13,6 +13,12 @@ from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapsh
 from apps.resumen_iol.models import ResumenCuentaSnapshot
 
 
+@pytest.fixture(autouse=True)
+def _small_sample(monkeypatch):
+    """Estos tests usan pocas variaciones diarias; el minimo real se prueba aparte."""
+    monkeypatch.setattr(VolatilityService, "MIN_OBSERVATIONS", 4)
+
+
 @pytest.mark.django_db
 class TestAnalyticRegressionAndExtremes:
     def _seed_snapshots(self):

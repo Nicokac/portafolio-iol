@@ -1,0 +1,50 @@
+{% comment %}Lectura de Finviz: se muestra solo si hay datos cargados.{% endcomment %}
+{% with finviz=finviz_portfolio_overlay radar=finviz_opportunity_watchlist %}
+{% if finviz.coverage.mapped_assets %}
+<details class="planeacion-detalle" id="evolucion-finviz-cartera">
+    <summary>Tus acciones de EE.UU. según Finviz<span>Datos del {{ finviz.captured_date }}</span></summary>
+    <div class="pt-3">
+        <p>{{ finviz.summary }}</p>
+        <dl class="planeacion-impacto">
+            <dt data-bs-toggle="tooltip" title="Cuánto se mueve tu cartera cuando el mercado de EE.UU. se mueve 1%.">Sensibilidad al mercado (beta)</dt>
+            <dd>{{ finviz.weighted_profiles.portfolio_beta|floatformat:2 }} ({{ finviz.beta_profile.label }})</dd>
+            <dt>Calidad, de 0 a 100</dt>
+            <dd>{{ finviz.weighted_profiles.quality_score|floatformat:0 }} ({{ finviz.quality_profile.label }})</dd>
+            <dt>Precio, de 0 (caro) a 100 (barato)</dt>
+            <dd>{{ finviz.weighted_profiles.valuation_score|floatformat:0 }} ({{ finviz.valuation_profile.label }})</dd>
+            <dt>Solidez financiera, de 0 a 100</dt>
+            <dd>{{ finviz.weighted_profiles.balance_score|floatformat:0 }} ({{ finviz.leverage_profile.label }})</dd>
+        </dl>
+        {% if finviz.warnings.expensive_names %}
+        <p class="mb-1"><strong>Caras:</strong> {% for row in finviz.warnings.expensive_names %}{{ row.symbol }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+        {% endif %}
+        {% if finviz.warnings.fragile_balance %}
+        <p class="mb-0"><strong>Con balance débil:</strong> {% for row in finviz.warnings.fragile_balance %}{{ row.symbol }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+        {% endif %}
+    </div>
+</details>
+{% endif %}
+{% if radar.coverage.shortlist_count %}
+<details class="planeacion-detalle" id="evolucion-finviz-ideas">
+    <summary>Ideas según Finviz<span>Datos del {{ radar.captured_date }}</span></summary>
+    <div class="row g-3 pt-3">
+        <div class="col-lg-6">
+            <h3 class="h6">No las tenés</h3>
+            {% for row in radar.external_candidates %}
+            <p class="mb-2"><strong>{{ row.internal_symbol }}</strong>, {{ row.composite_buy_score|floatformat:0 }} puntos<br><span class="small text-muted">{{ row.main_reason }}</span></p>
+            {% empty %}
+            <p class="text-muted mb-0">Sin ideas por ahora.</p>
+            {% endfor %}
+        </div>
+        <div class="col-lg-6">
+            <h3 class="h6">Ya las tenés</h3>
+            {% for row in radar.reinforce_candidates %}
+            <p class="mb-2"><strong>{{ row.internal_symbol }}</strong>, {{ row.composite_buy_score|floatformat:0 }} puntos ({{ row.holding_weight_pct|pct:1 }} de la cartera)<br><span class="small text-muted">{{ row.main_reason }}</span></p>
+            {% empty %}
+            <p class="text-muted mb-0">Sin ideas por ahora.</p>
+            {% endfor %}
+        </div>
+    </div>
+</details>
+{% endif %}
+{% endwith %}

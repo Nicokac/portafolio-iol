@@ -147,16 +147,12 @@ class TestDashboardView:
         response = auth_client.get(url)
         assert response.status_code == 200
 
-    def test_analisis_shows_unified_center_labels_and_aggregated_sector_view_v2(self, auth_client):
+    def test_analisis_is_now_evolucion(self, auth_client):
         response = auth_client.get(reverse('dashboard:analisis'))
         body = response.content.decode()
-        assert 'Centro analítico' in body
-        assert 'Composición, performance y métricas cuantitativas en una sola superficie' in body
-        assert 'Base: Portafolio Invertido' in body
-        assert 'Base: Total IOL' in body
-        assert 'Vista agregada opcional de sectores' in body
-        assert 'Performance temporal' in body
-        assert 'Métricas cuantitativas' in body
+        assert '<h1 class="h2 mb-1">Evolución</h1>' in body
+        for technical in ('benchmark', 'Drawdown', 'TWR', 'Fallback', 'Bucket'):
+            assert technical not in body
 
     def xtest_analisis_shows_base_labels_and_aggregated_sector_view(self, auth_client):
         response = auth_client.get(reverse('dashboard:analisis'))
@@ -2221,9 +2217,9 @@ class TestDashboardView:
         metricas = auth_client.get(reverse('dashboard:metricas'))
 
         assert performance.status_code == 302
-        assert performance['Location'].endswith(f"{reverse('dashboard:analisis')}#analisis-performance")
+        assert performance['Location'].endswith(f"{reverse('dashboard:analisis')}#evolucion-periodos")
         assert metricas.status_code == 302
-        assert metricas['Location'].endswith(f"{reverse('dashboard:analisis')}#analisis-metricas")
+        assert metricas['Location'].endswith(f"{reverse('dashboard:analisis')}#evolucion-metricas")
 
     def test_ops_requires_staff(self, auth_client, staff_client):
         url = reverse('dashboard:ops')

@@ -8,11 +8,10 @@ from dateutil.relativedelta import relativedelta
 
 from apps.core.services.account_valuation import (
     convert_usd_positions_to_ars,
-    get_total_en_pesos,
-    get_us_account_total_usd,
     get_usd_ars_rate,
     normalize_currency,
 )
+from apps.core.services.patrimonio_history import dia_local, keep_latest_extraction, total_patrimonio_ars
 from apps.parametros.models import ParametroActivo
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
 from apps.resumen_iol.models import ResumenCuentaSnapshot
@@ -60,12 +59,6 @@ def build_portafolio_clasificado_fecha(portafolio_fecha) -> Dict[str, List[Dict]
     }
 
 
-def _keep_latest_extraction(rows: list) -> list:
-    """Un dia puede tener varias sincronizaciones: solo cuenta la ultima."""
-    latest = max((row.fecha_extraccion for row in rows), default=None)
-    return [row for row in rows if row.fecha_extraccion == latest]
-
-
 def build_evolucion_historica(*, days: int = 30, max_points: int = 14) -> Dict[str, list]:
     fecha_fin = timezone.now()
     fecha_inicio = fecha_fin - relativedelta(days=days)
@@ -81,11 +74,11 @@ def build_evolucion_historica(*, days: int = 30, max_points: int = 14) -> Dict[s
 
     portafolio_por_dia = defaultdict(list)
     for activo in portafolio_snapshots:
-        portafolio_por_dia[activo.fecha_extraccion.date()].append(activo)
+        portafolio_por_dia[dia_local(activo.fecha_extraccion)].append(activo)
 
     resumen_por_dia = defaultdict(list)
     for cuenta in resumen_snapshots:
-        resumen_por_dia[cuenta.fecha_extraccion.date()].append(cuenta)
+        resumen_por_dia[dia_local(cuenta.fecha_extraccion)].append(cuenta)
 
     fechas_unicas = sorted(set(portafolio_por_dia.keys()) | set(resumen_por_dia.keys()))
     if len(fechas_unicas) < 2:
@@ -108,19 +101,15 @@ def build_evolucion_historica(*, days: int = 30, max_points: int = 14) -> Dict[s
     cash_vals = []
 
     for fecha in fechas_a_procesar:
-        portafolio_fecha = _keep_latest_extraction(portafolio_por_dia.get(fecha, []))
-        resumen_fecha = _keep_latest_extraction(resumen_por_dia.get(fecha, []))
+        portafolio_fecha = keep_latest_extraction(portafolio_por_dia.get(fecha, []))
+        resumen_fecha = keep_latest_extraction(resumen_por_dia.get(fecha, []))
         usd_ars_rate = get_usd_ars_rate(resumen_fecha, as_of=fecha)
         convert_usd_positions_to_ars(portafolio_fecha, usd_ars_rate)
         rate = usd_ars_rate or 1
 
         cash_ars = sum(c.disponible for c in resumen_fecha if normalize_currency(c.moneda) == "ARS")
         cash_usd = sum(c.disponible for c in resumen_fecha if normalize_currency(c.moneda) == "USD") * rate
-        total_en_pesos = get_total_en_pesos(resumen_fecha)
-        if total_en_pesos:
-            total_iol = total_en_pesos + get_us_account_total_usd(resumen_fecha) * rate
-        else:
-            total_iol = sum(activo.valorizado for activo in portafolio_fecha) + cash_ars + cash_usd
+        total_iol = total_patrimonio_ars(resumen_fecha, portafolio_fecha, usd_ars_rate)
 
         portafolio_clasificado = build_portafolio_clasificado_fecha(portafolio_fecha)
 

@@ -172,6 +172,11 @@ class BenchmarkSeriesService:
             return pd.Series(weekly.reindex(dates.to_period("W-FRI")).to_numpy(), index=dates)
 
         aligned = returns.reindex(dates)
+        # Entre dos fechas pedidas puede haber varias ruedas: el retorno es el acumulado.
+        for previous, date in zip(dates[:-1], dates[1:]):
+            window = returns[(returns.index > previous) & (returns.index <= date)]
+            if pd.notna(aligned.loc[date]) and len(window) > 1 and (date - previous).days <= 7:
+                aligned.loc[date] = float((1 + window).prod() - 1)
         # Un feriado entre dos ruedas con dato no mueve el precio.
         next_gap = returns.index.to_series().shift(-1)
         for date in aligned.index[aligned.isna()]:

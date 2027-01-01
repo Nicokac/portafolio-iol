@@ -670,3 +670,30 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 ### Riesgo aceptado
 
 - sin precios historicos, el riesgo por activo usa una volatilidad fija por tipo
+
+---
+
+## D-021 - Evolucion reemplaza al Centro analitico
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- la pagina responde una sola pregunta: como cambio el patrimonio en pesos, descontada la inflacion y en dolares
+- todos los calculos temporales parten de `patrimonio_history.build_patrimonio_series`, armada con los resumenes de cuenta
+- las fotos guardadas con errores no se modifican: la del 19/03/2026 no tiene la liquidez y las anteriores suman dolares como pesos
+- los dias se agrupan en hora argentina; un dia sin las posiciones necesarias para el total se descarta
+- comprar o vender no es un aporte: el TWR ya no descuenta operaciones y se anualiza por dias calendario, desde 60 dias
+- un salto de mas de 4 dias no cuenta como variacion diaria; la volatilidad pide 20 variaciones
+- el benchmark se mide en pesos con el dolar oficial, acumula los dias intermedios y compara FCI y caucion con la BADLAR
+- el information ratio usa el retorno activo anualizado
+- la inflacion se mide con la UVA, que es diaria; el IPC llega con meses de demora
+- la composicion queda solo en Estrategia y los bloques de Finviz aparecen solo si hay datos
+- se mantiene la ruta `/analisis/`
+
+### Riesgo aceptado
+
+- IOL no informa aportes ni retiros: el cambio del patrimonio no es el rendimiento de las inversiones
+- la atribucion por activo cuenta las compras como suba y usa posiciones en dolares sin convertir; no se muestra en pantalla
+- la conversion usa el dolar oficial porque no hay historial de MEP

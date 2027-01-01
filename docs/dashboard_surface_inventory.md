@@ -30,7 +30,7 @@ Se uso para cerrar el modulo `E2 - Auditoria de funciones y vistas realmente usa
 
 | Ruta | Vista | Estado | Evidencia |
 |---|---|---|---|
-| `dashboard:analisis` | `AnalisisView` | mantener como secundaria | visible en dropdown `Mas` en [templates/base.html](/c:/Users/kachu/Documents/portafolio_iol_notebook/portafolio-iol/templates/base.html) y unifica composición, performance y métricas |
+| `dashboard:analisis` | `AnalisisView` | mantener como secundaria | visible en dropdown `Mas` en [templates/base.html](/c:/Users/kachu/Documents/portafolio_iol_notebook/portafolio-iol/templates/base.html) como Evolución: cambio del patrimonio frente a la inflación y al dólar |
 | `dashboard:cartera_detalle` | `CarteraDetalleView` | mantener | visible desde `Estrategia` como extension operativa puntual |
 | `dashboard:laboratorio` | `LaboratorioView` | mantener | visible desde `Planeacion` como superficie avanzada separada |
 | `dashboard:riesgo_avanzado` | `RiesgoAvanzadoView` | mantener | visible desde `Estrategia` como unico entry point analitico profundo |
@@ -39,8 +39,8 @@ Se uso para cerrar el modulo `E2 - Auditoria de funciones y vistas realmente usa
 
 | Ruta | Vista | Estado | Evidencia |
 |---|---|---|---|
-| `dashboard:performance` | `PerformanceView` | mantener como alias tecnico | redirige a `dashboard:analisis#analisis-performance` |
-| `dashboard:metricas` | `MetricasView` | mantener como alias tecnico | redirige a `dashboard:analisis#analisis-metricas` |
+| `dashboard:performance` | `PerformanceView` | mantener como alias tecnico | redirige a `dashboard:analisis#evolucion-periodos` |
+| `dashboard:metricas` | `MetricasView` | mantener como alias tecnico | redirige a `dashboard:analisis#evolucion-metricas` |
 | `dashboard:risk_contribution_detail` | `RiesgoSectionRedirectView` | mantener como alias tecnico | redirige a `dashboard:riesgo_avanzado#riesgo-activos` |
 | `dashboard:scenario_analysis_detail` | `RiesgoSectionRedirectView` | mantener como alias tecnico | redirige a `dashboard:riesgo_avanzado#riesgo-escenarios` |
 | `dashboard:factor_exposure_detail` | `RiesgoSectionRedirectView` | mantener como alias tecnico | redirige a `dashboard:riesgo_avanzado#riesgo-estilos` |

@@ -20,3 +20,7 @@ venv.bak
 htmlcov
 staticfiles
 media
+
+# Planillas exportadas de IOL: tienen datos personales
+**/*.xls
+**/*.xlsx

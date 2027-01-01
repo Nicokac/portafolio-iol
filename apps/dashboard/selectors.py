@@ -4,14 +4,15 @@ from decimal import Decimal
 import hashlib
 import json
 from urllib.parse import urlencode
+import pandas as pd
 from django.core.cache import cache
-from django.db.models import Sum
+from django.db.models import Max, Sum
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.portafolio_iol.selectors import build_portafolio_row
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
-from apps.core.models import Alert, PortfolioParameters
+from apps.core.models import Alert, BenchmarkSnapshot, MacroSeriesSnapshot, PortfolioParameters
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.iol_fci_catalog_service import IOLFCICatalogService
 from apps.core.services.account_valuation import (
@@ -19,6 +20,7 @@ from apps.core.services.account_valuation import (
     get_usd_ars_rate,
     has_usd_positions,
 )
+from apps.core.services.patrimonio_history import build_patrimonio_series
 from apps.core.services.iol_mep_service import IOLMEPService
 from apps.core.services.finviz import (
     FinvizOpportunityWatchlistService,
@@ -204,6 +206,7 @@ from apps.dashboard.portfolio_enrichment import (
     build_portfolio_scope_summary,
 )
 from apps.dashboard.portfolio_table import build_cartera_rows
+from apps.dashboard.evolucion_page import build_evolucion_page
 from apps.dashboard.risk_page import build_riesgo_page
 from apps.dashboard.strategy_summary import (
     build_composicion,
@@ -774,6 +777,31 @@ def get_riesgo_page() -> Dict:
         estilos=get_factor_exposure_detail(),
         retorno=get_expected_return_detail(),
     )
+
+
+def get_evolucion_page(days: int = 365) -> Dict:
+    """Cambio del patrimonio en el ultimo anio, para Evolucion."""
+
+    def build():
+        desde = timezone.now().date() - timedelta(days=days + 7)
+        ultimo_precio = BenchmarkSnapshot.objects.filter(benchmark_key="cedear_usa").aggregate(hasta=Max("fecha"))
+        return build_evolucion_page(
+            patrimonio=build_patrimonio_series(days),
+            uva=_get_macro_series("uva", desde),
+            dolar=_get_macro_series("usdars_oficial", desde),
+            volatilidad=VolatilityService().calculate_volatility(days=days),
+            mercado=TrackingErrorService().calculate(days=days),
+            mercado_hasta=ultimo_precio["hasta"],
+            dias_requeridos=VolatilityService.MIN_OBSERVATIONS,
+        )
+
+    return _get_cached_selector_result(f"evolucion_page:{days}", build)
+
+
+def _get_macro_series(series_key: str, desde) -> pd.Series:
+    rows = MacroSeriesSnapshot.objects.filter(series_key=series_key, fecha__gte=desde).order_by("fecha")
+    values = dict(rows.values_list("fecha", "value"))
+    return pd.Series(list(values.values()), index=pd.to_datetime(list(values)), dtype=float)
 
 
 def get_cartera_rows() -> List[Dict]:

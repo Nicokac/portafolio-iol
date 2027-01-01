@@ -1,11 +1,11 @@
 import logging
 from collections.abc import Sequence
-from datetime import timedelta
 from typing import Dict
 
 import pandas as pd
 from django.utils import timezone
 
+from apps.core.services.patrimonio_history import build_patrimonio_series, daily_returns
 from apps.core.services.performance.twr_service import TWRService
 from apps.core.services.performance.attribution_service import AttributionService
 from apps.core.services.performance.tracking_error import TrackingErrorService
@@ -14,7 +14,6 @@ from apps.core.services.risk.var_service import VaRService
 from apps.core.services.risk.volatility_service import VolatilityService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
 from apps.core.services.observability import timed
-from apps.portafolio_iol.models import PortfolioSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -41,27 +40,7 @@ class TemporalMetricsService:
             return self._get_portfolio_returns(days)
 
     def _get_portfolio_returns(self, days: int) -> Dict:
-        end_date = timezone.now().date()
-        start_date = end_date - timedelta(days=days)
-
-        snapshots = PortfolioSnapshot.objects.filter(
-            fecha__range=(start_date, end_date)
-        ).order_by('fecha')
-
-        if not snapshots.exists():
-            logger.warning("No portfolio snapshots found for returns calculation")
-            return self._fallback_returns_from_evolution(days)
-
-        df = pd.DataFrame(list(snapshots.values('fecha', 'total_iol')))
-
-        if df.empty or len(df) < 2:
-            return self._fallback_returns_from_evolution(days)
-
-        df['fecha'] = pd.to_datetime(df['fecha'])
-        df['total_iol'] = pd.to_numeric(df['total_iol'], errors='coerce')
-        df = df.set_index('fecha').sort_index()
-        df = self._sanitize_snapshot_series(df)
-
+        df = build_patrimonio_series(days).to_frame('total_iol')
         if len(df) < 2:
             return self._fallback_returns_from_evolution(days)
 
@@ -87,9 +66,9 @@ class TemporalMetricsService:
             weekly_return = (weekly_data['total_iol'].iloc[-1] - weekly_data['total_iol'].iloc[0]) / weekly_data['total_iol'].iloc[0] * 100
             returns['weekly_return'] = round(weekly_return, 2)
 
-        if len(df) >= 2:
-            daily_return = df['total_iol'].pct_change().iloc[-1] * 100
-            returns['daily_return'] = round(daily_return, 2)
+        last_returns = daily_returns(df['total_iol'])
+        if not last_returns.empty and last_returns.index[-1] == df.index[-1]:
+            returns['daily_return'] = round(float(last_returns.iloc[-1]) * 100, 2)
 
         if len(df) >= 2:
             returns['max_drawdown'] = round(self._calculate_max_drawdown(df['total_iol']), 2)
@@ -164,14 +143,6 @@ class TemporalMetricsService:
         drawdown = ((values - running_max) / running_max.replace(0, pd.NA)) * 100
         drawdown = drawdown.fillna(0.0)
         return float(drawdown.min())
-
-    @staticmethod
-    def _sanitize_snapshot_series(df: pd.DataFrame) -> pd.DataFrame:
-        cleaned = df.copy()
-        cleaned["total_iol"] = pd.to_numeric(cleaned["total_iol"], errors="coerce")
-        cleaned = cleaned.dropna(subset=["total_iol"])
-        cleaned = cleaned.loc[cleaned["total_iol"] > 0]
-        return cleaned.sort_index()
 
     @classmethod
     def _build_history_guardrails(

@@ -1,10 +1,8 @@
-from datetime import timedelta
 import math
 from typing import Dict
 
 import pandas as pd
 from django.db.models import Max
-from django.utils import timezone
 
 from apps.core.config.parametros_benchmark import ParametrosBenchmark
 from apps.core.services.account_valuation import (
@@ -15,9 +13,10 @@ from apps.core.services.account_valuation import (
 from apps.core.services.benchmark_series_service import BenchmarkSeriesService
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
+from apps.core.services.patrimonio_history import build_patrimonio_series, daily_returns
 from apps.core.services.risk.volatility_service import VolatilityService
 from apps.parametros.models import ParametroActivo
-from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
+from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 from apps.resumen_iol.models import ResumenCuentaSnapshot
 
 
@@ -76,7 +75,8 @@ class TrackingErrorService:
 
         information_ratio = None
         if math.isfinite(tracking_error) and tracking_error > 0:
-            information_ratio = excess_return / tracking_error
+            # Los dos terminos anualizados: retorno activo medio sobre su desvio.
+            information_ratio = float(active_returns.mean()) * annualization_factor * 100 / tracking_error
         else:
             tracking_error = None
 
@@ -88,6 +88,9 @@ class TrackingErrorService:
             "requested_days": days,
             "benchmark_frequency_used": frequency_used,
             "benchmark_trace": self._build_benchmark_trace(frequency_used),
+            "benchmark_observations": self._count_historical_observations(
+                portfolio_returns.index, frequency=frequency_used, keys=("cedear_usa",)
+            ),
         }
         if tracking_error is not None:
             result["tracking_error_annualized"] = round(tracking_error, 2)
@@ -139,57 +142,25 @@ class TrackingErrorService:
         return result
 
     def _get_portfolio_returns_with_metadata(self, days: int) -> tuple[pd.Series, str | None]:
-        end_date = timezone.now().date()
-        start_date = end_date - timedelta(days=days)
-
-        snapshots = PortfolioSnapshot.objects.filter(
-            fecha__range=(start_date, end_date)
-        ).order_by("fecha")
-        if snapshots.count() < 2:
+        series = build_patrimonio_series(days)
+        if len(series) < 2:
             proxy_returns = self.volatility_service.build_iol_proxy_return_series(days=days)
             if not proxy_returns.empty:
                 return proxy_returns, "iol_historical_prices_proxy"
             return pd.Series(dtype=float), None
-
-        df = pd.DataFrame(list(snapshots.values("fecha", "total_iol")))
-        if df.empty:
-            return pd.Series(dtype=float), None
-
-        df["fecha"] = pd.to_datetime(df["fecha"])
-        df["total_iol"] = pd.to_numeric(df["total_iol"], errors="coerce")
-        df = df.dropna(subset=["total_iol"]).set_index("fecha").sort_index()
-        if len(df.index) < 2:
-            return pd.Series(dtype=float), None
-        return self._sanitize_returns(df["total_iol"].pct_change()), None
+        return daily_returns(series), None
 
     def _get_portfolio_returns(self, days: int) -> pd.Series:
         returns, _ = self._get_portfolio_returns_with_metadata(days=days)
         return returns
 
     def _get_portfolio_weekly_returns(self, days: int) -> pd.Series:
-        end_date = timezone.now().date()
-        start_date = end_date - timedelta(days=days)
-
-        snapshots = PortfolioSnapshot.objects.filter(
-            fecha__range=(start_date, end_date)
-        ).order_by("fecha")
-        if snapshots.count() < 2:
+        series = build_patrimonio_series(days)
+        if len(series) < 2:
             return pd.Series(dtype=float)
-
-        df = pd.DataFrame(list(snapshots.values("fecha", "total_iol")))
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        df["fecha"] = pd.to_datetime(df["fecha"])
-        df["total_iol"] = pd.to_numeric(df["total_iol"], errors="coerce")
-        df = df.dropna(subset=["total_iol"]).set_index("fecha").sort_index()
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        weekly = df["total_iol"].resample("W-FRI").last().dropna()
-        if len(weekly.index) < 2:
-            return pd.Series(dtype=float)
-        return self._sanitize_returns(weekly.pct_change())
+        # Las semanas sin dato quedan NaN: no se compara un salto de varias semanas con una sola.
+        weekly = series.resample("W-FRI").last()
+        return self._sanitize_returns(weekly.pct_change(fill_method=None))
 
     def _get_composite_benchmark_returns(self, index, frequency: str = "daily") -> pd.Series:
         weights = self._infer_weights_from_portfolio()
@@ -197,6 +168,7 @@ class TrackingErrorService:
         mappings = ParametrosBenchmark.BENCHMARK_MAPPINGS
         benchmark_returns = pd.Series(0.0, index=index, dtype=float)
         period_factor = self.TRADING_DAYS_PER_YEAR if frequency == "daily" else self.TRADING_WEEKS_PER_YEAR
+        fx_returns = self.local_macro_service.build_fx_returns(index) if frequency == "daily" else pd.Series(dtype=float)
 
         for key, weight in weights.items():
             if weight <= 0:
@@ -216,6 +188,9 @@ class TrackingErrorService:
                 )
                 if not local_rate_returns.empty:
                     historical_returns = local_rate_returns
+            elif not historical_returns.empty and not fx_returns.empty:
+                # SPY y EMB cotizan en dolares y la cartera se mide en pesos.
+                historical_returns = (1 + historical_returns) * (1 + fx_returns.reindex(index).fillna(0.0)) - 1
 
             fallback_period_return = annual_returns[mappings[key]] / period_factor
             if historical_returns.empty:
@@ -272,12 +247,12 @@ class TrackingErrorService:
             .dropna()
         )
 
-    def _count_historical_observations(self, index, frequency: str) -> int:
+    def _count_historical_observations(self, index, frequency: str, keys: tuple | None = None) -> int:
         weights = self._infer_weights_from_portfolio()
         observations = 0
 
         for key, weight in weights.items():
-            if weight <= 0:
+            if weight <= 0 or (keys and key not in keys):
                 continue
             if frequency == "daily":
                 series = self.benchmark_service.build_daily_returns(key, index)
@@ -334,6 +309,7 @@ class TrackingErrorService:
 
         cedear_usa = 0.0
         bonos_ar = 0.0
+        liquidity = cash
         for activo in activos:
             value = float(activo.valorizado)
             param = params.get(activo.simbolo)
@@ -343,10 +319,12 @@ class TrackingErrorService:
 
             if country in {"usa", "estados unidos"} and asset_type == "CEDEARS":
                 cedear_usa += value
-            if country == "argentina" and ("bond" in patrimonial or asset_type == "TITULOSPUBLICOS"):
+            # Los fondos comunes y la caucion rinden en pesos: se comparan con la tasa, no con SPY.
+            if asset_type in {"FONDOCOMUNDEINVERSION", "CAUCIONESPESOS"}:
+                liquidity += value
+            elif country == "argentina" and ("bond" in patrimonial or asset_type == "TITULOSPUBLICOS"):
                 bonos_ar += value
 
-        liquidity = cash
         weights = {
             "cedear_usa": cedear_usa / total,
             "bonos_ar": bonos_ar / total,
