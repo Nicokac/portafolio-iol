@@ -1,0 +1,336 @@
+"""Cuanto gano cada activo: lo que vale, menos lo que valia y lo que se puso, mas lo que se cobro.
+
+Todo en pesos. Lo operado o cobrado en dolares se pasa al dolar del dia en que ocurrio.
+"""
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Dict, List
+
+import pandas as pd
+from django.db.models.functions import Coalesce
+
+from apps.core.services.account_valuation import (
+    convert_usd_positions_to_ars,
+    get_usd_ars_rate,
+    has_usd_positions,
+    normalize_currency,
+)
+from apps.core.services.dolar_history import MARGEN_DIAS, get_dolar
+from apps.core.services.flujos_externos import get_flujos
+from apps.core.services.patrimonio_history import dia_local, get_titulos_eeuu_ars, keep_latest_extraction
+from apps.operaciones_iol.models import FlujoExterno, OperacionIOL
+from apps.portafolio_iol.models import ActivoPortafolioSnapshot
+from apps.resumen_iol.models import ResumenCuentaSnapshot
+
+MERCADOS_EEUU = {"NYSE", "NASDAQ", "AMEX", "NYSEARCA", "ARCA"}
+_SUFIJO_COBRO_DOLAR = " US$"
+# AL30D y AL30C son el bono AL30 operado en dolares (MEP y cable).
+_BONO_EN_DOLARES = re.compile(r"^(?P<base>[A-Z0-9]*\d)[CD]$")
+TOLERANCIA_CANTIDAD = 0.01
+
+
+@dataclass
+class Movimiento:
+    momento: datetime
+    simbolo: str
+    clase: str  # compra, venta o cobro
+    monto: float | None  # En pesos; None si no hay dolar cercano.
+    cantidad: float
+    en_dolares: bool
+    en_eeuu: bool
+    es_amortizacion: bool
+
+
+def get_ganancias(desde: date, hasta: date) -> Dict | None:
+    """Ganancia por activo entre dos dias con posiciones guardadas. None si falta alguna de las dos."""
+    inicio, fin = _get_foto(desde), _get_foto(hasta)
+    if not inicio or not fin or desde >= hasta:
+        return None
+
+    movimientos = _get_movimientos(inicio["momento"], fin["momento"])
+    sin_valuar = {item.simbolo for item in movimientos if item.monto is None}
+    movimientos = [item for item in movimientos if item.monto is not None]
+    compras_de_dolares = _separar_compras_de_dolares(movimientos)
+    transferencias = [flujo for flujo in get_flujos(desde, hasta) if flujo["simbolo"]]
+    sin_valuar |= {flujo["simbolo"] for flujo in transferencias if flujo["monto"] is None}
+
+    por_simbolo = defaultdict(list)
+    for item in movimientos:
+        if not item.en_eeuu:
+            por_simbolo[item.simbolo].append(item)
+    transferidos = defaultdict(list)
+    for flujo in transferencias:
+        transferidos[flujo["simbolo"]].append(flujo)
+
+    activos = []
+    for simbolo in {*inicio["posiciones"], *fin["posiciones"], *por_simbolo, *transferidos}:
+        fila = _armar_fila(
+            simbolo,
+            inicio["posiciones"].get(simbolo, {}),
+            fin["posiciones"].get(simbolo, {}),
+            por_simbolo[simbolo],
+            transferidos[simbolo],
+        )
+        if any(fila[campo] for campo in ("inicial", "compras", "ventas", "cobros", "final")):
+            activos.append(fila)
+
+    eeuu = _armar_fila(
+        "EE.UU.",
+        {"valor": float(get_titulos_eeuu_ars(desde))},
+        {"valor": float(get_titulos_eeuu_ars(hasta))},
+        [item for item in movimientos if item.en_eeuu],
+        [],
+    )
+    return {
+        "desde": desde,
+        "hasta": hasta,
+        "activos": sorted(activos, key=lambda fila: -fila["ganancia"]),
+        "eeuu": eeuu if any(eeuu[campo] for campo in ("inicial", "compras", "final")) else None,
+        "compras_de_dolares": compras_de_dolares,
+        "sin_valuar": sorted(sin_valuar),
+        "sin_explicar": sorted(fila["simbolo"] for fila in activos if not fila["cantidad_explicada"]),
+    }
+
+
+def get_cobros(desde: date, hasta: date) -> Dict[str, float]:
+    """Dividendos, rentas y amortizaciones por activo, en pesos. No incluye la cuenta de EE.UU."""
+    cobros = defaultdict(float)
+    for item in _leer_operaciones(
+        _operaciones().filter(tipo__istartswith="pago", fecha__date__gte=desde, fecha__date__lte=hasta)
+    ):
+        if item.monto and not item.en_eeuu:
+            cobros[item.simbolo] += item.monto
+    return dict(cobros)
+
+
+def medir_ganancia_en_pesos(portafolio: list) -> list:
+    """Corrige la ganancia de las posiciones en dolares, ya expresadas en pesos.
+
+    IOL informa cuantos dolares se ganaron. En pesos tambien cuenta lo que subio el dolar desde cada
+    compra. Solo se corrige si las operaciones guardadas explican toda la cantidad.
+    """
+    en_dolares = [activo for activo in portafolio if normalize_currency(getattr(activo, "moneda", None)) == "USD"]
+    if not en_dolares:
+        return portafolio
+    por_simbolo = defaultdict(list)
+    simbolos = [activo.simbolo for activo in en_dolares]
+    for item in _leer_operaciones(_operaciones().filter(simbolo__in=simbolos).exclude(tipo__istartswith="pago")):
+        por_simbolo[item.simbolo].append(item)
+    for activo in en_dolares:
+        costo = _costo_en_pesos(por_simbolo[activo.simbolo], float(activo.cantidad or 0))
+        if not costo:
+            continue
+        activo.ganancia_porcentaje_usd = float(activo.ganancia_porcentaje or 0)
+        activo.ganancia_dinero = activo.valorizado - type(activo.valorizado)(str(costo))
+        activo.ganancia_porcentaje = activo.ganancia_dinero / type(activo.valorizado)(str(costo)) * 100
+    return portafolio
+
+
+def _costo_en_pesos(movimientos: List[Movimiento], cantidad_actual: float) -> float | None:
+    """Costo promedio de lo que queda: cada venta se lleva su parte."""
+    cantidad = costo = 0.0
+    for item in movimientos:
+        if item.monto is None or not item.cantidad:
+            return None
+        if item.clase == "compra":
+            cantidad += item.cantidad
+            costo += item.monto
+        else:
+            if item.cantidad > cantidad + TOLERANCIA_CANTIDAD:
+                return None
+            costo *= max(0.0, 1 - item.cantidad / cantidad)
+            cantidad -= item.cantidad
+    return costo if costo > 0 and abs(cantidad - cantidad_actual) <= TOLERANCIA_CANTIDAD else None
+
+
+def _armar_fila(
+    simbolo: str, inicio: Dict, fin: Dict, movimientos: List[Movimiento], transferencias: List[Dict]
+) -> Dict:
+    montos = {"compra": 0.0, "venta": 0.0, "cobro": 0.0}
+    for item in movimientos:
+        montos[item.clase] += item.monto
+    for flujo in transferencias:
+        montos["compra" if flujo["tipo"] == FlujoExterno.Tipo.TITULOS_RECIBIDOS else "venta"] += abs(flujo["monto"] or 0)
+    inicial, final = inicio.get("valor", 0.0), fin.get("valor", 0.0)
+    invertido = inicial + montos["compra"]
+    ganancia = final - invertido + montos["venta"] + montos["cobro"]
+    vencio = any(item.es_amortizacion for item in movimientos) and not montos["venta"]
+    return {
+        "simbolo": simbolo,
+        "nombre": fin.get("nombre") or inicio.get("nombre") or "",
+        "inicial": inicial,
+        "compras": montos["compra"],
+        "ventas": montos["venta"],
+        "cobros": montos["cobro"],
+        "final": final,
+        "ganancia": ganancia,
+        "pct": ganancia / invertido * 100 if invertido > 0 else None,
+        "estado": "" if final else "Vencido" if vencio else "Vendido",
+        "cantidad_explicada": _cantidad_explicada(
+            inicio.get("cantidad", 0.0), fin.get("cantidad", 0.0), movimientos, transferencias, vencio
+        ),
+    }
+
+
+def _cantidad_explicada(
+    inicial: float, final: float, movimientos: List[Movimiento], transferencias: List[Dict], vencio: bool
+) -> bool:
+    """Si no, falta importar alguna operacion y la ganancia esta mal. Un split no es una operacion."""
+    if not final and vencio:
+        return True
+    cambios = [
+        (item.momento.date(), item.cantidad if item.clase == "compra" else -item.cantidad)
+        for item in movimientos
+        if item.clase != "cobro"
+    ] + [
+        (flujo["fecha"], flujo["cantidad"] if flujo["tipo"] == FlujoExterno.Tipo.TITULOS_RECIBIDOS else -flujo["cantidad"])
+        for flujo in transferencias
+    ]
+    cambios = [cambio for _, cambio in sorted(cambios, key=lambda item: item[0])]
+    esperada = inicial + sum(cambios)
+    if abs(esperada - final) <= TOLERANCIA_CANTIDAD:
+        return True
+    # El split pudo ser antes o despues de cada operacion: 3 a 1, o 1 a 10 si es inverso.
+    for corte in range(len(cambios) + 1):
+        antes, despues = inicial + sum(cambios[:corte]), final - sum(cambios[corte:])
+        if antes > 0 and despues > 0:
+            razon = max(antes / despues, despues / antes)
+            if razon >= 1.5 and abs(razon * 2 - round(razon * 2)) < 0.01:
+                return True
+    return False
+
+
+def _separar_compras_de_dolares(movimientos: List[Movimiento]) -> List[str]:
+    """Comprar un bono en pesos y venderlo el mismo dia en dolares es comprar dolares, no invertir en el bono.
+
+    Descuenta esa parte de los movimientos (tambien al reves) y devuelve los bonos usados.
+    """
+    grupos = defaultdict(list)
+    for item in movimientos:
+        if item.clase != "cobro" and not item.en_eeuu and item.cantidad:
+            grupos[(item.simbolo, dia_local(item.momento))].append(item)
+    usados = set()
+    for (simbolo, _), grupo in grupos.items():
+        for compra_en_dolares in (False, True):
+            compras = [i for i in grupo if i.clase == "compra" and i.en_dolares is compra_en_dolares]
+            ventas = [i for i in grupo if i.clase == "venta" and i.en_dolares is not compra_en_dolares]
+            comprado, vendido = sum(i.cantidad for i in compras), sum(i.cantidad for i in ventas)
+            cantidad = min(comprado, vendido)
+            if not cantidad:
+                continue
+            usados.add(simbolo)
+            for lado, total in ((compras, comprado), (ventas, vendido)):
+                for item in lado:
+                    item.monto *= 1 - cantidad / total
+                    item.cantidad *= 1 - cantidad / total
+    return sorted(usados)
+
+
+def _get_foto(dia: date) -> Dict | None:
+    """Ultimas posiciones del dia, en pesos. La caucion no cuenta: es liquidez, no un activo que suba o baje."""
+    posiciones = keep_latest_extraction(list(ActivoPortafolioSnapshot.objects.filter(fecha_extraccion__date=dia)))
+    if not posiciones:
+        return None
+    momento = posiciones[0].fecha_extraccion
+    if has_usd_positions(posiciones):
+        cuentas = keep_latest_extraction(list(ResumenCuentaSnapshot.objects.filter(fecha_extraccion__date=dia)))
+        cotizacion = get_usd_ars_rate(cuentas, as_of=dia)
+        if not cotizacion:
+            return None
+        convert_usd_positions_to_ars(posiciones, cotizacion)
+    agrupadas = {}
+    for activo in posiciones:
+        if activo.tipo == "CAUCIONESPESOS":
+            continue
+        fila = agrupadas.setdefault(activo.simbolo, {"nombre": activo.descripcion, "cantidad": 0.0, "valor": 0.0})
+        fila["cantidad"] += float(activo.cantidad or 0)
+        fila["valor"] += float(activo.valorizado or 0)
+    return {"momento": momento, "posiciones": agrupadas}
+
+
+def _operaciones():
+    """`fecha` es la de ejecucion o, si IOL no la informo, la de la orden."""
+    return OperacionIOL.objects.annotate(fecha=Coalesce("fecha_operada", "fecha_orden"))
+
+
+def _get_movimientos(desde: datetime, hasta: datetime) -> List[Movimiento]:
+    return _leer_operaciones(_operaciones().filter(fecha__gt=desde, fecha__lte=hasta))
+
+
+def _leer_operaciones(consulta) -> List[Movimiento]:
+    """Operaciones terminadas con el simbolo de la posicion y el monto en pesos, de la mas vieja a la mas nueva."""
+    operaciones = [
+        operacion
+        for operacion in consulta.filter(estado__iexact="terminada").order_by("fecha")
+        if _clase(operacion.tipo) and operacion.monto_operado is not None
+    ]
+    if not operaciones:
+        return []
+    fondos_en_dolares = {
+        simbolo
+        for simbolo, moneda in ActivoPortafolioSnapshot.objects.order_by().values_list("simbolo", "moneda").distinct()
+        if normalize_currency(moneda) == "USD"
+    }
+    dolar = get_dolar(dia_local(operaciones[0].fecha), dia_local(operaciones[-1].fecha))["serie"]
+    movimientos = []
+    for operacion in operaciones:
+        en_dolares = _es_en_dolares(operacion, fondos_en_dolares)
+        monto = float(operacion.monto_operado)
+        if en_dolares:
+            cotizacion = _dolar_del_dia(dolar, dia_local(operacion.fecha))
+            monto = monto * cotizacion if cotizacion else None
+        movimientos.append(
+            Movimiento(
+                momento=operacion.fecha,
+                simbolo=_simbolo_base(operacion.simbolo, en_dolares),
+                clase=_clase(operacion.tipo),
+                monto=monto,
+                cantidad=float(operacion.cantidad_operada or 0),
+                en_dolares=en_dolares,
+                en_eeuu=_es_de_eeuu(operacion),
+                es_amortizacion="amortiza" in operacion.tipo.lower(),
+            )
+        )
+    return movimientos
+
+
+def _clase(tipo: str) -> str | None:
+    texto = tipo.lower()
+    for prefijo, clase in (
+        ("compra", "compra"), ("suscrip", "compra"), ("venta", "venta"), ("rescate", "venta"), ("pago", "cobro")
+    ):  # fmt: skip
+        if texto.startswith(prefijo):
+            return clase
+    return None
+
+
+def _es_de_eeuu(operacion: OperacionIOL) -> bool:
+    return operacion.mercado.upper() in MERCADOS_EEUU or "estados_unidos" in operacion.pais_consulta.lower()
+
+
+def _es_en_dolares(operacion: OperacionIOL, fondos_en_dolares: set) -> bool:
+    """La API de IOL no siempre informa la moneda: entonces se deduce del simbolo o del mercado."""
+    moneda = normalize_currency(operacion.moneda)
+    if moneda in {"ARS", "USD"}:
+        return moneda == "USD"
+    return (
+        operacion.simbolo.endswith(_SUFIJO_COBRO_DOLAR)
+        or _es_de_eeuu(operacion)
+        or operacion.simbolo in fondos_en_dolares
+        or bool(_BONO_EN_DOLARES.match(operacion.simbolo))
+    )
+
+
+def _simbolo_base(simbolo: str, en_dolares: bool) -> str:
+    simbolo = simbolo.removesuffix(_SUFIJO_COBRO_DOLAR)
+    bono = _BONO_EN_DOLARES.match(simbolo) if en_dolares else None
+    return bono["base"] if bono else simbolo
+
+
+def _dolar_del_dia(serie: pd.Series, dia: date) -> float | None:
+    cercanas = serie.loc[pd.Timestamp(dia - timedelta(days=MARGEN_DIAS)) : pd.Timestamp(dia)]
+    return float(cercanas.iloc[-1]) if len(cercanas) else None

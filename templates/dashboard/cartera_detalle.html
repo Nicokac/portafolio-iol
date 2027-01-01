@@ -75,6 +75,8 @@
                             <div><dt>Precio</dt><dd>{{ fila.signo_moneda }} {{ fila.precio|floatformat:"2g" }}</dd></div>
                             <div><dt>Costo promedio</dt><dd>{{ fila.signo_moneda }} {{ fila.costo|floatformat:"2g" }}</dd></div>
                             {% endif %}
+                            {% if fila.ganancia_pct_usd is not None %}<div><dt>Ganancia en dólares</dt><dd>{{ fila.ganancia_pct_usd|pct:1 }}</dd></div>{% endif %}
+                            {% if fila.cobrado_desde %}<div><dt>Cobraste desde el {{ fila.cobrado_desde|date:"d/m/y" }}</dt><dd>{{ fila.cobrado|currency:0 }}</dd></div>{% endif %}
                             {% if fila.disponible is not None %}<div><dt>Disponible para operar</dt><dd>{{ fila.disponible|floatformat:"-2g" }}</dd></div>{% endif %}
                             <div><dt>Sector</dt><dd>{{ fila.sector }}</dd></div>
                             <div><dt>País</dt><dd>{{ fila.pais }}</dd></div>
@@ -88,6 +90,7 @@
             </tbody>
             {% endfor %}
         </table>
+        <p class="small text-muted mt-3 mb-0">La ganancia es desde que compraste cada activo, en pesos y sin descontar la inflación. No incluye los dividendos, rentas y amortizaciones que cobraste: están en el detalle de cada activo. Para ver cuánto ganó cada uno en un período, andá a <a href="{% url 'dashboard:analisis' %}#evolucion-activos">Evolución</a>.</p>
         <p class="text-muted mt-3 mb-0" id="cartera-vacia" hidden>Ningún activo coincide con la búsqueda.</p>
         {% else %}
         <p class="text-muted mb-0">Todavía no hay datos de cartera: actualizá IOL.</p>

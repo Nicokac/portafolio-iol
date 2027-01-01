@@ -793,3 +793,28 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - IOL no incluye el ultimo dia pedido: sus precios llegan hasta la rueda anterior
 - un cambio de ratio chico (menos de 1,5 a 1) cuenta como variacion
 - el optimizador de la API sigue usando el monto valorizado
+
+---
+
+## D-026 - Ganancia por activo sin contar compras ni ventas
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- ganancia = valor final - valor inicial - compras + ventas + cobros (dividendos, rentas y amortizaciones), en pesos; lo operado en dolares usa el MEP del dia
+- se mide entre dos dias con posiciones guardadas y solo si hay movimientos importados. Incluye lo vendido y lo vencido
+- Evolucion la muestra por periodo. "Caucion, dolares y otros" es la diferencia con la ganancia total de la pagina, no un calculo propio
+- comprar un bono en pesos y venderlo el mismo dia en dolares (o al reves) es comprar dolares: esa parte no cuenta en el bono
+- AL30C y AL30D son AL30; los cobros "SIMBOLO US$" son del activo. Si la API no informa la moneda, se deduce del simbolo o del mercado
+- si las operaciones no explican el cambio de cantidad, la pagina avisa. Un split no hace falta registrarlo
+- Cartera sigue mostrando la ganancia de IOL desde la compra. En los fondos en dolares se mide en pesos con el costo de cada compra; si faltan operaciones, queda la de IOL
+- `AttributionService` (solo API) usa el mismo calculo; antes una compra contaba como ganancia y un vencimiento como perdida
+
+### Riesgo aceptado
+
+- la cuenta de EE.UU. va en una sola linea: no se guarda el detalle por titulo
+- el valor de las posiciones en dolares usa el tipo de cambio que aplica IOL, mas bajo que el MEP, para sumar igual que el patrimonio
+- el porcentaje es sobre lo que habia mas lo comprado, sin ponderar por dias
+- comprar y vender el mismo bono el mismo dia en monedas distintas siempre se toma como compra de dolares

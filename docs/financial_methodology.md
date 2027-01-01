@@ -49,7 +49,8 @@ Este documento define como se calculan las metricas del sistema Portafolio IOL.
 - Formula: `IR = mean(r_port - r_bench) / TE`.
 
 ## 10) Attribution de Performance
-- Por activo: `contribution_i = weight_i * return_i`.
+- Por activo, en pesos: `ganancia_i = valor_final - valor_inicial - compras + ventas + cobros`.
+- `contribution_i = ganancia_i / valor inicial de todos los activos`.
 - Por bucket (sector/pais/tipo): suma de contribuciones de activos del bucket.
 - Por flujos: descomposicion `total_return = market_return + flow_effect`.
 

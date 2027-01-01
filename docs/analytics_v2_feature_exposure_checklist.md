@@ -70,7 +70,7 @@ La meta no es listar archivos sin contexto, sino responder qué capacidades real
 | Evolución | Alias legacy `metricas` | UI completa | `/analisis/metricas/` | `MetricasView` redirect | Alias de compatibilidad hacia `#evolucion-metricas`. |
 | Métricas | VaR | API-only | `/api/metrics/var/` | `VaRService` | Hay endpoint, pero no hoja específica dedicada en UI actual. |
 | Métricas | CVaR | API-only | `/api/metrics/cvar/` | `CVaRService` | Igual que VaR: endpoint sí, superficie UI dedicada no. |
-| Métricas | Attribution | API-only | `/api/metrics/attribution/` | `AttributionService` | No aparece como bloque visible propio en UI actual. |
+| Métricas | Ganancia por activo | UI y API | `/analisis/`, `/api/metrics/attribution/` | `ganancias_activos`, `AttributionService` | Evolución muestra qué activos ganaron y perdieron. |
 | Métricas | Liquidity metrics | API-only | `/api/metrics/liquidity/` | `LiquidityService` | Endpoint funcional, no hoja dedicada visible. |
 | Planeación | Hoja Planeación | UI completa | `/planeacion/` | `PlaneacionView` + APIs | Superficie operativa para recomendaciones y simulación. |
 | Planeación | Recomendaciones combinadas | UI completa | `Planeación` + `/api/recommendations/all/` | `RecommendationEngine` | Integra legacy + Analytics v2. |

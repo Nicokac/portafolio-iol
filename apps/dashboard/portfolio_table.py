@@ -1,4 +1,5 @@
 """Filas de Cartera detallada: todo el patrimonio en una sola tabla."""
+from datetime import date
 from typing import Dict, List
 
 from apps.dashboard.strategy_summary import COUNTRY_LABELS
@@ -6,8 +7,13 @@ from apps.dashboard.strategy_summary import COUNTRY_LABELS
 UNCLASSIFIED_LABEL = "Sin clasificar"
 
 
-def build_cartera_rows(*, portafolio: Dict, kpis: Dict) -> List[Dict]:
-    """Posiciones, cash y cuenta de EE.UU., de mayor a menor y con el peso sobre todo el patrimonio."""
+def build_cartera_rows(
+    *, portafolio: Dict, kpis: Dict, cobros: Dict[str, float] | None = None, cobros_desde: date | None = None
+) -> List[Dict]:
+    """Posiciones, cash y cuenta de EE.UU., de mayor a menor y con el peso sobre todo el patrimonio.
+
+    `cobros` son los dividendos, rentas y amortizaciones por activo; None si no hay movimientos importados.
+    """
     total = float(kpis.get("total_patrimonio_modelado") or 0)
     rows = [
         _build_position_row(item)
@@ -22,6 +28,9 @@ def build_cartera_rows(*, portafolio: Dict, kpis: Dict) -> List[Dict]:
         rows.append(_build_balance_row("EE.UU.", "Cuenta de EE.UU. (sin detalle)", "Cuenta EE.UU.", titulos_eeuu))
 
     for row in rows:
+        if cobros is not None and row.get("cantidad") is not None:
+            row["cobrado"] = cobros.get(row["simbolo"], 0)
+            row["cobrado_desde"] = cobros_desde
         row["peso"] = row["valor"] / total * 100 if total > 0 else None
     return sorted(rows, key=lambda row: -row["valor"])
 
@@ -41,6 +50,8 @@ def _build_position_row(item: Dict) -> Dict:
         "tasa": abs(float(activo.variacion_diaria or 0)) if es_caucion else None,
         "ganancia": float(activo.ganancia_dinero or 0),
         "ganancia_pct": float(activo.ganancia_porcentaje or 0),
+        # Solo en las posiciones en dolares cuya ganancia se pudo medir en pesos.
+        "ganancia_pct_usd": getattr(activo, "ganancia_porcentaje_usd", None),
         "tiene_detalle": True,
         "cantidad": None if es_caucion else cantidad,
         "precio": None if es_caucion else float(activo.ultimo_precio or 0),

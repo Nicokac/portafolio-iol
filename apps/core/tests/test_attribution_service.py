@@ -138,6 +138,11 @@ def test_attribution_service_flow_split():
     result = AttributionService().calculate_attribution(days=30)
     flows = result["flows"]
 
+    # Se compraron 100 y el valor subio 100: no gano nada.
+    (asset,) = result["by_asset"]
+    assert (asset["purchases"], asset["gain"], asset["contribution_pct"]) == (100, 0, 0)
+    assert result["movements_covered"] is False
+    assert flows["market_return_pct"] is None
     assert "total_period_return_pct" in flows
     assert "market_return_pct" in flows
     assert "flow_effect_pct" in flows

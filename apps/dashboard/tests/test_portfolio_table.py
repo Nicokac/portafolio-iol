@@ -1,3 +1,4 @@
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -58,6 +59,17 @@ def test_available_amount_only_when_it_differs_and_unclassified_is_explicit():
     assert rows["A"]["disponible"] == 4
     assert rows["A"]["sector"] == "Sin clasificar"
     assert rows["B"]["disponible"] is None
+
+
+def test_collected_payments_are_shown_apart_from_the_gain():
+    portafolio = {"inversion": [make_item("GD30", 300), make_item("AAPL", 200)]}
+    kpis = {"total_patrimonio_modelado": 1000, "cash_disponible_broker": 50}
+    rows = build_cartera_rows(portafolio=portafolio, kpis=kpis, cobros={"GD30": 40.0}, cobros_desde=date(2025, 12, 1))
+    por_simbolo = {row["simbolo"]: row for row in rows}
+
+    assert (por_simbolo["GD30"]["cobrado"], por_simbolo["GD30"]["ganancia"]) == (40, 100)
+    assert por_simbolo["AAPL"]["cobrado"] == 0
+    assert "cobrado_desde" not in por_simbolo["Cash"]
 
 
 def test_empty_portfolio_has_no_rows():

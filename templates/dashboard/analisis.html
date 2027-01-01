@@ -78,6 +78,73 @@
 </section>
 {% endif %}
 
+{% if evolucion.ganancias %}
+<section id="evolucion-activos" class="mb-4">
+    <div class="card"><div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+            <h2 class="h5 mb-0">Qué activos ganaron y perdieron</h2>
+            {% if evolucion.ganancias|length > 1 %}
+            <div>
+                <label class="form-label small mb-1" for="ganancias-periodo">Período</label>
+                <select class="form-select form-select-sm" id="ganancias-periodo">
+                    {% for bloque in evolucion.ganancias %}<option value="ganancias-{{ forloop.counter }}">Desde el {{ bloque.desde|date:"d/m/y" }}</option>{% endfor %}
+                </select>
+            </div>
+            {% endif %}
+        </div>
+        {% for bloque in evolucion.ganancias %}
+        <div id="ganancias-{{ forloop.counter }}" data-ganancias{% if not forloop.first %} hidden{% endif %}>
+            <p class="small text-muted">Del {{ bloque.desde|date:"d/m/y" }} al {{ bloque.hasta|date:"d/m/y" }}, en pesos. Cuenta la suba o baja del precio y lo que cobraste; no cuenta como ganancia lo que compraste.</p>
+            {% if bloque.sin_explicar %}<div class="alert alert-warning" role="status">No encontré todas las operaciones de {{ bloque.sin_explicar|join:", " }}: su ganancia puede estar mal.</div>{% endif %}
+            {% if bloque.sin_valuar %}<div class="alert alert-warning" role="status">No pude pasar a pesos algún movimiento de {{ bloque.sin_valuar|join:", " }}: su ganancia puede estar mal.</div>{% endif %}
+            <div class="row g-4">
+                <div class="col-md-6">
+                    <h3 class="h6">Más ganaron</h3>
+                    <dl class="planeacion-impacto mb-0">
+                        {% for fila in bloque.ganaron %}<dt>{{ fila.simbolo }}{% if fila.estado %} <span class="small text-muted">{{ fila.estado|lower }}</span>{% endif %}</dt><dd class="text-success">{{ fila.ganancia|currency:0 }}</dd>{% empty %}<dt class="text-muted">Ninguno</dt><dd></dd>{% endfor %}
+                    </dl>
+                </div>
+                <div class="col-md-6">
+                    <h3 class="h6">Más perdieron</h3>
+                    <dl class="planeacion-impacto mb-0">
+                        {% for fila in bloque.perdieron %}<dt>{{ fila.simbolo }}{% if fila.estado %} <span class="small text-muted">{{ fila.estado|lower }}</span>{% endif %}</dt><dd class="text-danger">{{ fila.ganancia|currency:0 }}</dd>{% empty %}<dt class="text-muted">Ninguno</dt><dd></dd>{% endfor %}
+                    </dl>
+                </div>
+            </div>
+            <h3 class="h6 mt-4">Cómo se llega al total</h3>
+            <dl class="planeacion-impacto mb-0">
+                <dt>Activos de la cuenta argentina</dt><dd>{{ bloque.de_activos|currency:0 }}</dd>
+                {% if bloque.de_eeuu is not None %}<dt>Títulos de la cuenta de EE.UU.</dt><dd>{{ bloque.de_eeuu|currency:0 }}</dd>{% endif %}
+                <dt data-bs-toggle="tooltip" title="Intereses de la caución, cambios en el valor de los dólares en cuenta y comisiones. Es lo que falta para llegar al total.">Caución, dólares y otros</dt><dd>{{ bloque.otros|currency:0 }}</dd>
+                <dt><strong>{% if bloque.total < 0 %}Perdieron tus inversiones{% else %}Ganaron tus inversiones{% endif %}</strong></dt><dd>{{ bloque.total|currency:0 }}</dd>
+            </dl>
+            <details class="mt-4">
+                <summary>Ver los {{ bloque.activos|length }} activos</summary>
+                <table class="table table-sm align-middle planeacion-tabla mt-3 mb-0">
+                    <thead><tr><th>Activo</th><th class="text-end">Tenías</th><th class="text-end">Compraste</th><th class="text-end">Vendiste</th><th class="text-end">Cobraste</th><th class="text-end">Tenés</th><th class="text-end">Ganancia</th><th class="text-end" data-bs-toggle="tooltip" title="Sobre lo que tenías más lo que compraste.">%</th></tr></thead>
+                    <tbody>
+                        {% for fila in bloque.activos %}
+                        <tr>
+                            <td><strong>{{ fila.simbolo }}</strong>{% if fila.estado %} <span class="small text-muted">{{ fila.estado }}</span>{% endif %}</td>
+                            <td class="text-end{% if not fila.inicial %} d-none d-md-table-cell{% endif %}" data-label="Tenías">{% if fila.inicial %}{{ fila.inicial|currency:0 }}{% else %}-{% endif %}</td>
+                            <td class="text-end{% if not fila.compras %} d-none d-md-table-cell{% endif %}" data-label="Compraste">{% if fila.compras %}{{ fila.compras|currency:0 }}{% else %}-{% endif %}</td>
+                            <td class="text-end{% if not fila.ventas %} d-none d-md-table-cell{% endif %}" data-label="Vendiste">{% if fila.ventas %}{{ fila.ventas|currency:0 }}{% else %}-{% endif %}</td>
+                            <td class="text-end{% if not fila.cobros %} d-none d-md-table-cell{% endif %}" data-label="Cobraste">{% if fila.cobros %}{{ fila.cobros|currency:0 }}{% else %}-{% endif %}</td>
+                            <td class="text-end{% if not fila.final %} d-none d-md-table-cell{% endif %}" data-label="Tenés">{% if fila.final %}{{ fila.final|currency:0 }}{% else %}-{% endif %}</td>
+                            <td class="text-end {% if fila.ganancia > 0 %}text-success{% elif fila.ganancia < 0 %}text-danger{% endif %}" data-label="Ganancia">{{ fila.ganancia|currency:0 }}</td>
+                            <td class="text-end" data-label="%">{{ fila.pct|pct:1 }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </details>
+            {% if bloque.compras_de_dolares %}<p class="small text-muted mt-3 mb-0">Lo que compraste en pesos y vendiste el mismo día en dólares ({{ bloque.compras_de_dolares|join:", " }}) cuenta como compra de dólares, no como inversión en el bono.</p>{% endif %}
+        </div>
+        {% endfor %}
+    </div></div>
+</section>
+{% endif %}
+
 <section id="evolucion-grafico" class="mb-4">
     <div class="card"><div class="card-body">
         <h2 class="h5 mb-1">Tu patrimonio, la inflación y el dólar</h2>
@@ -143,6 +210,13 @@
 {% if evolucion.tiene_datos %}{{ evolucion.grafico|json_script:"evolucion-datos" }}{% endif %}
 <script>
 document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
+
+const periodoGanancias = document.getElementById('ganancias-periodo');
+if (periodoGanancias) {
+    periodoGanancias.addEventListener('change', () => document.querySelectorAll('[data-ganancias]').forEach(bloque => {
+        bloque.hidden = bloque.id !== periodoGanancias.value;
+    }));
+}
 
 const datosEvolucion = document.getElementById('evolucion-datos');
 if (datosEvolucion) {

@@ -25,6 +25,7 @@ from apps.core.services.benchmark_series_service import BenchmarkSeriesService
 from apps.core.services.data_quality.snapshot_integrity import SnapshotIntegrityService
 from apps.core.services.dolar_history import get_dolar
 from apps.core.services.flujos_externos import get_cobertura, get_flujos
+from apps.core.services.ganancias_activos import get_cobros, get_ganancias, medir_ganancia_en_pesos
 from apps.core.services.patrimonio_history import build_patrimonio_series, daily_returns
 from apps.core.services.iol_mep_service import IOLMEPService
 from apps.core.services.finviz import (
@@ -214,6 +215,7 @@ from apps.dashboard.portfolio_enrichment import (
 )
 from apps.dashboard.portfolio_table import build_cartera_rows
 from apps.dashboard.evolucion_page import build_evolucion_page
+from apps.dashboard.ganancias_page import build_ganancias_periodos
 from apps.dashboard.risk_page import build_riesgo_page
 from apps.dashboard.strategy_summary import (
     build_composicion,
@@ -246,7 +248,9 @@ def get_latest_portafolio_data() -> List[ActivoPortafolioSnapshot]:
     portafolio = fetch_latest_portafolio_data()
     if not has_usd_positions(portafolio):
         return portafolio
-    return convert_usd_positions_to_ars(portafolio, get_usd_ars_rate(get_latest_resumen_data()))
+    cotizacion = get_usd_ars_rate(get_latest_resumen_data())
+    convert_usd_positions_to_ars(portafolio, cotizacion)
+    return medir_ganancia_en_pesos(portafolio) if cotizacion else portafolio
 
 
 def get_latest_resumen_data() -> List:
@@ -894,7 +898,7 @@ def get_evolucion_page(days: int = 365) -> Dict:
             patrimonio.index[0].date() if tiene_datos else desde,
             patrimonio.index[-1].date() if tiene_datos else timezone.localdate(),
         )
-        return build_evolucion_page(
+        page = build_evolucion_page(
             patrimonio=patrimonio,
             flujos=get_flujos(patrimonio.index[0].date(), patrimonio.index[-1].date()) if tiene_datos else [],
             cobertura=get_cobertura(),
@@ -906,6 +910,8 @@ def get_evolucion_page(days: int = 365) -> Dict:
             mercado_hasta=ultimo_precio["hasta"],
             dias_requeridos=VolatilityService.MIN_OBSERVATIONS,
         )
+        page["ganancias"] = build_ganancias_periodos(page, get_ganancias)
+        return page
 
     return _get_cached_selector_result(f"evolucion_page:{days}", build)
 
@@ -939,7 +945,13 @@ def simular_operacion_actual(*, operacion: str, simbolo: str, importe: float) ->
 
 def get_cartera_rows() -> List[Dict]:
     """Todo el patrimonio en filas, para Cartera detallada."""
-    return build_cartera_rows(portafolio=get_portafolio_enriquecido_actual(), kpis=get_dashboard_kpis())
+    cobertura = get_cobertura()
+    return build_cartera_rows(
+        portafolio=get_portafolio_enriquecido_actual(),
+        kpis=get_dashboard_kpis(),
+        cobros=get_cobros(*cobertura) if cobertura else None,
+        cobros_desde=cobertura[0] if cobertura else None,
+    )
 
 
 def get_analytics_v2_dashboard_summary() -> Dict:

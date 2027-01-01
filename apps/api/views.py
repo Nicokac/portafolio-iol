@@ -797,12 +797,12 @@ def metrics_attribution(request):
     try:
         attribution = AttributionService().calculate_attribution(days=days)
         attribution['metadata'] = build_metric_metadata(
-            methodology='Asset contribution based on weight * return and flow split',
-            data_basis='Current portfolio + historical performance snapshots',
-            limitations='Flow decomposition is an approximation when complete cashflow granularity is unavailable',
+            methodology='Gain per asset: final value - initial value - purchases + sales + income, in ARS',
+            data_basis='Position snapshots + executed operations, USD amounts at that day MEP',
+            limitations='Needs every movement of the period: check movements_covered and unexplained_symbols',
             extra={
                 'details': {
-                    'asset_contribution': 'weight * return',
+                    'asset_contribution': 'gain / initial value of all assets',
                     'flow_split': 'total_return = market_return + flow_effect',
                 },
                 'bases': METRIC_BASES,

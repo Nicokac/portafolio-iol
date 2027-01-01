@@ -34,7 +34,15 @@ def get_flujos(desde: date, hasta: date) -> List[Dict]:
             monto = _a_pesos(monto, flujo.fecha)
         if monto is not None and flujo.tipo in _SALIDAS:
             monto = -monto
-        flujos.append({"fecha": flujo.fecha, "tipo": flujo.tipo, "simbolo": flujo.simbolo, "monto": monto})
+        flujos.append(
+            {
+                "fecha": flujo.fecha,
+                "tipo": flujo.tipo,
+                "simbolo": flujo.simbolo,
+                "monto": monto,
+                "cantidad": float(flujo.cantidad or 0),
+            }
+        )
     return flujos
 
 
