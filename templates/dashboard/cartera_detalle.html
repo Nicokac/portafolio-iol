@@ -1,59 +1,163 @@
 {% extends 'base.html' %}
-{% block title %}Cartera detallada - Portafolio IOL{% endblock %}
+{% load l10n planeacion_textos %}
+{% block title %}Cartera - Portafolio IOL{% endblock %}
 
 {% block content %}
-<h1>Cartera detallada</h1>
-
-<div class="card border-0 bg-light mb-4">
-    <div class="card-body py-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
-            <div>
-                <h2 class="h5 mb-1">Inventario completo y operabilidad</h2>
-                <p class="text-muted mb-0">Vista para auditar posiciones, revisar disponibilidad y validar la capa operativa. La hoja de Estrategia queda reservada para lectura ejecutiva.</p>
-            </div>
-            <div class="d-flex flex-wrap gap-2">
-                <a class="btn btn-outline-primary" href="{% url 'dashboard:estrategia' %}">Volver a Estrategia</a>
-                <a class="btn btn-outline-secondary" href="{% url 'dashboard:planeacion' %}">Ir a Planeacion</a>
-            </div>
+<section class="dashboard-hero mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h1 class="h2 mb-1">Cartera</h1>
+            <p class="small text-muted mb-0">Todo lo que tenés: {{ kpis.total_patrimonio_modelado|currency:0 }}.</p>
+        </div>
+        <div class="resumen-actions">
+            <a class="btn btn-outline-secondary" href="{% url 'dashboard:estrategia' %}">Volver a Estrategia</a>
         </div>
     </div>
-</div>
-
-<div class="card border-0 bg-light mb-4">
-    <div class="card-body py-2">
-        <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-sm btn-outline-info" href="#capa-operativa">Capa operativa</a>
-            <a class="btn btn-sm btn-outline-success" href="#posiciones-liquidez">Liquidez</a>
-            <a class="btn btn-sm btn-outline-info" href="#posiciones-fci">FCI y cash</a>
-            <a class="btn btn-sm btn-outline-primary" href="#posiciones-top">Top 5</a>
-            <a class="btn btn-sm btn-outline-dark" href="#posiciones-inversion">Portafolio invertido</a>
-        </div>
-    </div>
-</div>
-
-<section id="capa-operativa" class="mb-4">
-    {% include 'dashboard/market_snapshot_panel.html' with title='Capa operativa puntual' subtitle='CotizacionDetalle como lectura tactica de operabilidad, spread y actividad sobre las principales posiciones invertidas.' row_limit=':6' panel_mode='detailed' %}
 </section>
 
-<div id="posiciones-liquidez"></div>
-<h3 class="mt-4">Liquidez Operativa</h3>
-<div class="table-responsive mb-5"><table class="table table-striped"><thead><tr><th>Simbolo</th><th>Descripcion</th><th class="text-end">Valorizado</th><th class="text-end"><span data-bs-toggle="tooltip" title="Para caucion se muestra la tasa informada por IOL. No es comparable con la variacion diaria de una accion o ETF.">Tasa / Referencia</span></th><th class="text-end">Ganancia $</th><th class="text-end"><span data-bs-toggle="tooltip" title="Peso de la posicion sobre el total IOL o el bloque correspondiente segun la vista.">Peso %</span></th><th>Moneda</th><th class="text-end"><span data-bs-toggle="tooltip" title="Cantidad o saldo que puede usarse de inmediato para operar o rescatar.">Disponible Inmediato</span></th><th>Tipo</th><th>Sector</th><th><span data-bs-toggle="tooltip" title="Clasificacion estrategica interna usada para agrupar posiciones por funcion en cartera.">Bloque Estrategico</span></th><th><span data-bs-toggle="tooltip" title="Pais o region economica donde realmente esta expuesto el activo.">Pais Exposicion</span></th><th><span data-bs-toggle="tooltip" title="Categoria patrimonial interna: cash, equity, bond, ETF o FCI.">Tipo Patrimonial</span></th></tr></thead><tbody>{% for item in portafolio.liquidez %}{% if item.tipo_traducido == 'Caucion' %}<tr class="table-warning"><td><strong>{{ item.activo.simbolo }}</strong></td><td><strong>{{ item.activo.descripcion }}</strong><div class="small text-muted">Liquidez productiva</div></td><td class="text-end"><strong>{{ item.activo.valorizado|currency:2 }}</strong></td><td class="text-end text-body-secondary"><strong>Tasa {{ item.activo.variacion_diaria|abs_value|floatformat:2 }}%</strong><div class="small text-muted">Referencia IOL</div></td><td class="text-end"><strong>{{ item.activo.ganancia_dinero|currency:2 }}</strong></td><td class="text-end"><strong>{{ item.peso_porcentual|floatformat:1 }}%</strong></td><td><span class="badge bg-warning">{{ item.moneda_traducida }}</span></td><td class="text-end"><strong>N/A</strong></td><td><span class="badge bg-warning">{{ item.tipo_traducido }}</span></td><td>{{ item.sector }}</td><td>{{ item.bloque_estrategico }}</td><td>{{ item.pais_exposicion }}</td><td>{{ item.tipo_patrimonial }}</td></tr>{% else %}<tr><td>{{ item.activo.simbolo }}</td><td title="{{ item.activo.descripcion }}">{{ item.activo.descripcion|truncatechars:30 }}</td><td class="text-end">{{ item.activo.valorizado|currency:2 }}</td><td class="text-end {% if item.activo.variacion_diaria >= 0 %}text-success{% else %}text-danger{% endif %}">{{ item.activo.variacion_diaria|floatformat:2 }}%</td><td class="text-end {% if item.activo.ganancia_dinero >= 0 %}text-success{% else %}text-danger{% endif %}">{{ item.activo.ganancia_dinero|currency:2 }}</td><td class="text-end">{{ item.peso_porcentual|floatformat:1 }}%</td><td><span class="badge bg-secondary">{{ item.moneda_traducida }}</span></td><td class="text-end">{{ item.activo.disponible_inmediato|floatformat:2 }}</td><td><span class="badge bg-info">{{ item.tipo_traducido }}</span></td><td>{{ item.sector }}</td><td>{{ item.bloque_estrategico }}</td><td>{{ item.pais_exposicion }}</td><td>{{ item.tipo_patrimonial }}</td></tr>{% endif %}{% endfor %}</tbody></table></div>
+<section class="card mb-4" id="cartera">
+    <div class="card-body">
+        {% if cartera %}
+        <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
+            <div class="cartera-filtro">
+                <label class="form-label small mb-1" for="cartera-buscar">Buscar por nombre, tipo, sector o país</label>
+                <input class="form-control" id="cartera-buscar" type="search" autocomplete="off">
+            </div>
+            <div class="d-md-none">
+                <label class="form-label small mb-1" for="cartera-orden">Ordenar por</label>
+                <select class="form-select" id="cartera-orden">
+                    <option value="valor">Valor</option>
+                    <option value="variacion">Hoy</option>
+                    <option value="ganancia">Ganancia $</option>
+                    <option value="ganancia_pct">Ganancia %</option>
+                    <option value="simbolo">Nombre</option>
+                </select>
+            </div>
+            <div class="small text-muted ms-md-auto" id="cartera-cantidad" role="status">{{ cartera|length }} filas</div>
+        </div>
+        <table class="table table-sm align-middle mb-0 cartera-tabla" id="cartera-tabla">
+            <thead>
+                <tr>
+                    <th scope="col"><button type="button" data-orden="simbolo">Activo</button></th>
+                    <th scope="col" class="d-none d-md-table-cell"><button type="button" data-orden="tipo">Tipo</button></th>
+                    <th scope="col" class="text-end" aria-sort="descending"><button type="button" data-orden="valor">Valor</button></th>
+                    <th scope="col" class="text-end d-none d-md-table-cell"><button type="button" data-orden="peso">Peso</button></th>
+                    <th scope="col" class="text-end d-none d-md-table-cell"><button type="button" data-orden="variacion">Hoy</button></th>
+                    <th scope="col" class="text-end d-none d-md-table-cell"><button type="button" data-orden="ganancia">Ganancia $</button></th>
+                    <th scope="col" class="text-end"><button type="button" data-orden="ganancia_pct">Ganancia %</button></th>
+                </tr>
+            </thead>
+            {% for fila in cartera %}
+            <tbody data-simbolo="{{ fila.simbolo }}" data-tipo="{{ fila.tipo }}" data-valor="{{ fila.valor|unlocalize }}" data-peso="{{ fila.peso|default_if_none:''|unlocalize }}" data-variacion="{{ fila.variacion|default_if_none:''|unlocalize }}" data-ganancia="{{ fila.ganancia|default_if_none:''|unlocalize }}" data-ganancia_pct="{{ fila.ganancia_pct|default_if_none:''|unlocalize }}" data-texto="{{ fila.simbolo }} {{ fila.nombre }} {{ fila.tipo }} {{ fila.sector }} {{ fila.pais }}">
+                <tr>
+                    <td>
+                        {% if fila.tiene_detalle %}
+                        <button type="button" class="cartera-abrir" aria-expanded="false" aria-controls="cartera-detalle-{{ forloop.counter }}"><strong>{{ fila.simbolo }}</strong><span class="small text-muted">{{ fila.nombre }}</span></button>
+                        {% else %}
+                        <strong>{{ fila.simbolo }}</strong><div class="small text-muted">{{ fila.nombre }}</div>
+                        {% endif %}
+                    </td>
+                    <td class="d-none d-md-table-cell">{{ fila.tipo }}</td>
+                    <td class="text-end">{{ fila.valor|currency:0 }}<div class="small text-muted d-md-none">{{ fila.peso|pct:1 }}</div></td>
+                    <td class="text-end d-none d-md-table-cell">{{ fila.peso|pct:1 }}</td>
+                    <td class="text-end d-none d-md-table-cell {% if fila.variacion > 0 %}text-success{% elif fila.variacion < 0 %}text-danger{% endif %}">{% if fila.tasa is not None %}<span class="text-muted">Tasa {{ fila.tasa|pct:1 }}</span>{% elif fila.variacion is not None %}{{ fila.variacion|variacion }}%{% else %}-{% endif %}</td>
+                    <td class="text-end d-none d-md-table-cell {% if fila.ganancia > 0 %}text-success{% elif fila.ganancia < 0 %}text-danger{% endif %}">{% if fila.ganancia is not None %}{{ fila.ganancia|currency:0 }}{% else %}-{% endif %}</td>
+                    <td class="text-end {% if fila.ganancia_pct > 0 %}text-success{% elif fila.ganancia_pct < 0 %}text-danger{% endif %}">{% if fila.ganancia_pct is not None %}{{ fila.ganancia_pct|pct:1 }}<div class="small d-md-none">{{ fila.ganancia|currency:0 }}</div>{% else %}-{% endif %}</td>
+                </tr>
+                {% if fila.tiene_detalle %}
+                <tr id="cartera-detalle-{{ forloop.counter }}" hidden>
+                    <td colspan="7">
+                        <dl class="cartera-detalle mb-0">
+                            <div class="d-md-none"><dt>Hoy</dt><dd>{% if fila.tasa is not None %}Tasa {{ fila.tasa|pct:1 }}{% else %}{{ fila.variacion|variacion }}%{% endif %}</dd></div>
+                            <div class="d-md-none"><dt>Tipo</dt><dd>{{ fila.tipo }}</dd></div>
+                            {% if fila.cantidad is not None %}
+                            <div><dt>Cantidad</dt><dd>{{ fila.cantidad|floatformat:"-2g" }}</dd></div>
+                            <div><dt>Precio</dt><dd>{{ fila.signo_moneda }} {{ fila.precio|floatformat:"2g" }}</dd></div>
+                            <div><dt>Costo promedio</dt><dd>{{ fila.signo_moneda }} {{ fila.costo|floatformat:"2g" }}</dd></div>
+                            {% endif %}
+                            {% if fila.disponible is not None %}<div><dt>Disponible para operar</dt><dd>{{ fila.disponible|floatformat:"-2g" }}</dd></div>{% endif %}
+                            <div><dt>Sector</dt><dd>{{ fila.sector }}</dd></div>
+                            <div><dt>País</dt><dd>{{ fila.pais }}</dd></div>
+                            <div><dt>Bloque</dt><dd>{{ fila.bloque }}</dd></div>
+                        </dl>
+                        {% include 'dashboard/fci_profile_summary.html' with item=fila %}
+                        {% include 'dashboard/cedear_mep_summary.html' with item=fila %}
+                    </td>
+                </tr>
+                {% endif %}
+            </tbody>
+            {% endfor %}
+        </table>
+        <p class="text-muted mt-3 mb-0" id="cartera-vacia" hidden>Ningún activo coincide con la búsqueda.</p>
+        {% else %}
+        <p class="text-muted mb-0">Todavía no hay datos de cartera: actualizá IOL.</p>
+        {% endif %}
+    </div>
+</section>
 
-<div id="posiciones-fci"></div>
-<h3 class="mt-5">FCI y Cash Management</h3>
-<div class="table-responsive mb-5"><table class="table table-striped"><thead><tr><th>Simbolo</th><th>Descripcion</th><th class="text-end">Cantidad</th><th class="text-end">Ultimo Precio</th><th class="text-end">Valorizado</th><th class="text-end"><span data-bs-toggle="tooltip" title="Variacion porcentual del dia sobre la cotizacion actual.">Variacion Diaria</span></th><th class="text-end"><span data-bs-toggle="tooltip" title="Precio promedio de compra o costo promedio ponderado de la posicion.">PPC</span></th><th class="text-end">Ganancia $</th><th class="text-end"><span data-bs-toggle="tooltip" title="Peso de la posicion sobre el total de la cartera.">Peso %</span></th><th>Moneda</th><th class="text-end"><span data-bs-toggle="tooltip" title="Saldo o cantidad disponible para operar sin esperar liquidaciones adicionales.">Disponible Inmediato</span></th><th>Sector</th><th><span data-bs-toggle="tooltip" title="Clasificacion estrategica interna usada para agrupar posiciones por funcion en cartera.">Bloque Estrategico</span></th><th><span data-bs-toggle="tooltip" title="Pais o region economica donde realmente esta expuesto el activo.">Pais Exposicion</span></th><th><span data-bs-toggle="tooltip" title="Categoria patrimonial interna: cash, equity, bond, ETF o FCI.">Tipo Patrimonial</span></th></tr></thead><tbody>{% for item in portafolio.fci_cash_management %}<tr><td>{{ item.activo.simbolo }}</td><td title="{{ item.activo.descripcion }}">{{ item.activo.descripcion|truncatechars:30 }}{% include 'dashboard/fci_profile_summary.html' with item=item %}</td><td class="text-end">{{ item.activo.cantidad|floatformat:2 }}</td><td class="text-end">{{ item.activo.ultimo_precio|currency:2 }}</td><td class="text-end">{{ item.activo.valorizado|currency:2 }}</td><td class="text-end {% if item.activo.variacion_diaria >= 0 %}text-success{% else %}text-danger{% endif %}">{{ item.activo.variacion_diaria|floatformat:2 }}%</td><td class="text-end">{{ item.activo.ppc|currency:2 }}</td><td class="text-end {% if item.activo.ganancia_dinero >= 0 %}text-success{% else %}text-danger{% endif %}">{{ item.activo.ganancia_dinero|currency:2 }}</td><td class="text-end">{{ item.peso_porcentual|floatformat:1 }}%</td><td><span class="badge bg-secondary">{{ item.moneda_traducida }}</span></td><td class="text-end">{{ item.activo.disponible_inmediato|floatformat:2 }}</td><td>{{ item.sector }}</td><td>{{ item.bloque_estrategico }}</td><td>{{ item.pais_exposicion }}</td><td>{{ item.tipo_patrimonial }}</td></tr>{% endfor %}</tbody></table></div>
-
-<div id="posiciones-top"></div>
-<h3 class="mt-4">Top 5 Posiciones</h3>
-<div class="table-responsive mb-5"><table class="table table-striped"><thead><tr><th>#</th><th>Simbolo</th><th>Descripcion</th><th class="text-end">Valorizado</th><th class="text-end"><span data-bs-toggle="tooltip" title="Variacion porcentual del dia sobre la cotizacion actual.">Variacion Diaria</span></th><th class="text-end">Ganancia $</th><th class="text-end"><span data-bs-toggle="tooltip" title="Peso de la posicion sobre el total de la cartera.">Peso %</span></th><th>Sector</th><th><span data-bs-toggle="tooltip" title="Categoria patrimonial interna de la posicion.">Tipo Patrimonial</span></th></tr></thead><tbody>{% for item in portafolio.inversion|slice:":5" %}<tr><td><strong>{{ forloop.counter }}</strong></td><td><strong>{{ item.activo.simbolo }}</strong></td><td title="{{ item.activo.descripcion }}"><strong>{{ item.activo.descripcion|truncatechars:40 }}</strong></td><td class="text-end"><strong>{{ item.activo.valorizado|currency:0 }}</strong></td><td class="text-end {% if item.activo.variacion_diaria >= 0 %}text-success{% else %}text-danger{% endif %}"><strong>{{ item.activo.variacion_diaria|floatformat:2 }}%</strong></td><td class="text-end {% if item.activo.ganancia_dinero >= 0 %}text-success{% else %}text-danger{% endif %}"><strong>{{ item.activo.ganancia_dinero|currency:0 }}</strong></td><td class="text-end"><strong>{{ item.peso_porcentual|floatformat:1 }}%</strong></td><td><span class="badge bg-primary">{{ item.sector }}</span></td><td><span class="badge bg-info">{{ item.tipo_patrimonial }}</span></td></tr>{% endfor %}</tbody></table></div>
-
-<div id="posiciones-inversion"></div>
-<h3 class="mt-5">Portafolio Invertido Completo</h3>
-<div class="table-responsive mb-5"><table class="table table-striped"><thead><tr><th>Simbolo</th><th>Descripcion</th><th class="text-end">Cantidad</th><th class="text-end">Ultimo Precio</th><th class="text-end">Valorizado</th><th class="text-end"><span data-bs-toggle="tooltip" title="Variacion porcentual del dia sobre la cotizacion actual.">Variacion Diaria</span></th><th class="text-end"><span data-bs-toggle="tooltip" title="Precio promedio de compra o costo promedio ponderado de la posicion.">PPC</span></th><th class="text-end">Ganancia $</th><th class="text-end"><span data-bs-toggle="tooltip" title="Peso de la posicion sobre el total de la cartera.">Peso %</span></th><th>Moneda</th><th class="text-end"><span data-bs-toggle="tooltip" title="Saldo o cantidad disponible para operar sin esperar liquidaciones adicionales.">Disponible Inmediato</span></th><th>Tipo</th><th>Sector</th><th><span data-bs-toggle="tooltip" title="Clasificacion estrategica interna usada para agrupar posiciones por funcion en cartera.">Bloque Estrategico</span></th><th><span data-bs-toggle="tooltip" title="Pais o region economica donde realmente esta expuesto el activo.">Pais Exposicion</span></th><th><span data-bs-toggle="tooltip" title="Categoria patrimonial interna: cash, equity, bond, ETF o FCI.">Tipo Patrimonial</span></th></tr></thead><tbody>{% for item in portafolio.inversion %}<tr><td>{{ item.activo.simbolo }}</td><td title="{{ item.activo.descripcion }}">{{ item.activo.descripcion|truncatechars:30 }}{% include 'dashboard/fci_profile_summary.html' with item=item %}{% include 'dashboard/cedear_mep_summary.html' with item=item %}</td><td class="text-end">{{ item.activo.cantidad|floatformat:2 }}</td><td class="text-end">{{ item.activo.ultimo_precio|currency:2 }}</td><td class="text-end">{{ item.activo.valorizado|currency:2 }}</td><td class="text-end {% if item.activo.variacion_diaria >= 0 %}text-success{% else %}text-danger{% endif %}">{{ item.activo.variacion_diaria|floatformat:2 }}%</td><td class="text-end">{{ item.activo.ppc|currency:2 }}</td><td class="text-end {% if item.activo.ganancia_dinero >= 0 %}text-success{% else %}text-danger{% endif %}">{{ item.activo.ganancia_dinero|currency:2 }}</td><td class="text-end">{{ item.peso_porcentual|floatformat:1 }}%</td><td><span class="badge bg-secondary">{{ item.moneda_traducida }}</span></td><td class="text-end">{{ item.activo.disponible_inmediato|floatformat:2 }}</td><td><span class="badge bg-info">{{ item.tipo_traducido }}</span></td><td>{{ item.sector }}</td><td>{{ item.bloque_estrategico }}</td><td>{{ item.pais_exposicion }}</td><td>{{ item.tipo_patrimonial }}</td></tr>{% endfor %}</tbody></table></div>
+{% if market_snapshot_feature.has_cached_snapshot %}
+<section id="cartera-cotizaciones" class="mb-4">
+    {% include 'dashboard/market_snapshot_panel.html' with title='Cotizaciones del día' subtitle='Precio, diferencia entre compra y venta, y operaciones de tus posiciones más grandes.' row_limit=':6' panel_mode='detailed' %}
+</section>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
 <script>
 document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
+
+(function () {
+    const tabla = document.getElementById('cartera-tabla');
+    if (!tabla) return;
+    const filas = Array.from(tabla.tBodies);
+    const normalizar = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const textos = new Map(filas.map(fila => [fila, normalizar(fila.dataset.texto)]));
+    const esTexto = clave => clave === 'simbolo' || clave === 'tipo';
+    let orden = { clave: 'valor', signo: -1 };
+
+    function ordenar(clave, signo) {
+        orden = { clave, signo };
+        const comparar = (a, b) => {
+            const x = a.dataset[clave];
+            const y = b.dataset[clave];
+            if (esTexto(clave)) return signo * x.localeCompare(y, 'es');
+            // Las filas sin dato van siempre al final.
+            if (x === '' || y === '') return (x === '') - (y === '');
+            return signo * (Number(x) - Number(y));
+        };
+        filas.slice().sort(comparar).forEach(fila => tabla.appendChild(fila));
+        tabla.querySelectorAll('thead button').forEach(boton => {
+            const th = boton.closest('th');
+            if (boton.dataset.orden === clave) th.setAttribute('aria-sort', signo > 0 ? 'ascending' : 'descending');
+            else th.removeAttribute('aria-sort');
+        });
+    }
+
+    tabla.querySelectorAll('thead button').forEach(boton => boton.addEventListener('click', () => {
+        const clave = boton.dataset.orden;
+        const inicial = esTexto(clave) ? 1 : -1;
+        ordenar(clave, orden.clave === clave ? -orden.signo : inicial);
+    }));
+    document.getElementById('cartera-orden').addEventListener('change', event => {
+        ordenar(event.target.value, esTexto(event.target.value) ? 1 : -1);
+    });
+
+    document.getElementById('cartera-buscar').addEventListener('input', event => {
+        const palabras = normalizar(event.target.value).split(/\s+/).filter(Boolean);
+        let visibles = 0;
+        filas.forEach(fila => {
+            fila.hidden = !palabras.every(palabra => textos.get(fila).includes(palabra));
+            if (!fila.hidden) visibles += 1;
+        });
+        document.getElementById('cartera-cantidad').textContent = visibles === filas.length ? `${visibles} filas` : `${visibles} de ${filas.length} filas`;
+        document.getElementById('cartera-vacia').hidden = visibles > 0;
+    });
+
+    tabla.querySelectorAll('.cartera-abrir').forEach(boton => boton.addEventListener('click', () => {
+        const detalle = document.getElementById(boton.getAttribute('aria-controls'));
+        detalle.hidden = !detalle.hidden;
+        boton.setAttribute('aria-expanded', String(!detalle.hidden));
+    }));
+}());
 </script>
 {% endblock %}

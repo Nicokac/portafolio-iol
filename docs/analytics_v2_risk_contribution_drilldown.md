@@ -43,7 +43,7 @@ Exponer una superficie de lectura detallada del calculo de `Risk Contribution` s
 
 Nueva superficie:
 
-- `/estrategia/risk-contribution/`
+- `/estrategia/riesgo-avanzado/#riesgo-activos` (la ruta anterior redirige)
 
 La hoja muestra:
 

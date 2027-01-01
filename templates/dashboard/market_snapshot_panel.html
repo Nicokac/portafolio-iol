@@ -47,25 +47,19 @@
         </div>
         {% else %}
         <div class="row g-3 mb-3">
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Snapshots disponibles</div>
+                    <div class="small text-muted">Con cotización</div>
                     <div class="h5 mb-0">{{ market_snapshot_feature.summary.available_count }}/{{ market_snapshot_feature.summary.total_symbols }}</div>
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="border rounded p-3 h-100">
                     <div class="small text-muted">Con puntas visibles</div>
                     <div class="h5 mb-0">{{ market_snapshot_feature.summary.order_book_count }}</div>
                 </div>
             </div>
-            <div class="col-md-3">
-                <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Fallbacks</div>
-                    <div class="h5 mb-0">{{ market_snapshot_feature.summary.fallback_count }}</div>
-                </div>
-            </div>
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="border rounded p-3 h-100">
                     <div class="small text-muted">Principales sin cotización</div>
                     <div class="h5 mb-0">{{ market_snapshot_feature.top_missing_count }}</div>
@@ -76,19 +70,19 @@
         <div class="row g-3 mb-3">
             <div class="col-md-3">
                 <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Con t0 y t1</div>
+                    <div class="small text-muted">En contado inmediato y 24 h</div>
                     <div class="h5 mb-0">{{ market_snapshot_feature.plazo_comparison.summary.both_available_count }}</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Conviene t0</div>
+                    <div class="small text-muted">Conviene contado inmediato</div>
                     <div class="h5 mb-0">{{ market_snapshot_feature.plazo_comparison.summary.t0_preferred_count }}</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Conviene t1</div>
+                    <div class="small text-muted">Conviene 24 h</div>
                     <div class="h5 mb-0">{{ market_snapshot_feature.plazo_comparison.summary.t1_preferred_count }}</div>
                 </div>
             </div>

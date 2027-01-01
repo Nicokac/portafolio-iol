@@ -275,207 +275,23 @@ class TestDashboardView:
         assert 'Fallbacks' in body
         assert '<th class="text-end">Spread</th>' in body
 
-    def test_risk_contribution_detail_route_accessible_authenticated(self, auth_client):
-        response = auth_client.get(reverse('dashboard:risk_contribution_detail'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert 'Risk Contribution' in body
-        assert 'Detalle por activo' in body
-        assert 'Modelo activo' in body
-        assert 'Volatilidad proxy' in body
-        assert 'Contribucion' in body
-        assert 'Delta agregado por sector' in body
-        assert 'Delta agregado por pais' in body
+    @pytest.mark.parametrize(
+        ('route_name', 'anchor'),
+        [
+            ('risk_contribution_detail', 'riesgo-activos'),
+            ('scenario_analysis_detail', 'riesgo-escenarios'),
+            ('factor_exposure_detail', 'riesgo-estilos'),
+            ('stress_fragility_detail', 'riesgo-crisis'),
+            ('expected_return_detail', 'riesgo-retorno'),
+        ],
+    )
+    def test_old_risk_pages_redirect_to_their_section(self, auth_client, route_name, anchor):
+        response = auth_client.get(reverse(f'dashboard:{route_name}'))
+        assert response.status_code == 302
+        assert response['Location'] == f"{reverse('dashboard:riesgo_avanzado')}#{anchor}"
+        assert f'id="{anchor}"' in auth_client.get(response['Location']).content.decode()
 
-    def test_risk_contribution_detail_uses_unlocalized_width_for_progress_bar(self, auth_client, monkeypatch):
-        monkeypatch.setattr(
-            'apps.dashboard.views.get_risk_contribution_detail',
-            lambda: {
-                'items': [
-                    {
-                        'rank': 1,
-                        'symbol': 'SPY',
-                        'sector': 'Indice',
-                        'weight_pct': 9.17,
-                        'volatility_proxy': 84.74,
-                        'risk_score': 0.07773,
-                        'contribution_pct': 22.33,
-                        'risk_vs_weight_delta': 13.16,
-                        'used_volatility_fallback': False,
-                    }
-                ],
-                'by_sector': [],
-                'by_country': [],
-                'top_asset': {'symbol': 'SPY'},
-                'top_sector': {'key': 'Indice'},
-                'model_variant': 'mvp_proxy',
-                'covariance_observations': 6,
-                'coverage_pct': 100.0,
-                'portfolio_volatility_proxy': None,
-                'confidence': 'high',
-                'warnings': [],
-                'methodology': 'mvp',
-                'limitations': 'mvp',
-                'covered_symbols': ['SPY'],
-                'excluded_symbols': [],
-            },
-        )
-        response = auth_client.get(reverse('dashboard:risk_contribution_detail'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert 'style="width: 22.33%"' in body
-
-    def test_scenario_analysis_detail_route_accessible_authenticated(self, auth_client):
-        response = auth_client.get(reverse('dashboard:scenario_analysis_detail'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert 'Scenario Analysis' in body
-        assert 'Escenarios evaluados' in body
-        assert 'Peor escenario' in body
-        assert 'Shock aplicado' in body
-        assert 'Agregado por sector del peor escenario' in body
-        assert 'Activos del peor escenario' in body
-
-    def test_scenario_analysis_detail_handles_empty_payload(self, auth_client, monkeypatch):
-        monkeypatch.setattr(
-            'apps.dashboard.views.get_scenario_analysis_detail',
-            lambda: {
-                'scenarios': [],
-                'worst_scenario': None,
-                'worst_assets': [],
-                'worst_sectors': [],
-                'worst_countries': [],
-                'confidence': 'low',
-                'warnings': ['missing_shock'],
-                'methodology': None,
-                'limitations': None,
-            },
-        )
-        response = auth_client.get(reverse('dashboard:scenario_analysis_detail'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert 'Sin escenarios disponibles.' in body
-        assert 'Sin agregados por sector.' in body
-        assert 'Sin detalle por activo disponible.' in body
-
-    def test_estrategia_contains_riesgo_avanzado_link_for_scenario_analysis(self, auth_client):
-        response = auth_client.get(reverse('dashboard:estrategia'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert reverse('dashboard:riesgo_avanzado') in body
-
-    def test_factor_exposure_detail_route_accessible_authenticated(self, auth_client):
-        response = auth_client.get(reverse('dashboard:factor_exposure_detail'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert 'Factor Exposure' in body
-        assert 'Exposición agregada por factor' in body
-        assert 'Factor dominante' in body
-        assert 'Activos sin clasificación factorial' in body
-
-    def test_factor_exposure_detail_handles_empty_payload(self, auth_client, monkeypatch):
-        monkeypatch.setattr(
-            'apps.dashboard.views.get_factor_exposure_detail',
-            lambda: {
-                'factors': [],
-                'dominant_factor': None,
-                'dominant_factor_key': None,
-                'underrepresented_factors': [],
-                'unknown_assets': [],
-                'unknown_assets_count': 0,
-                'confidence': 'low',
-                'warnings': ['empty_portfolio'],
-                'methodology': None,
-                'limitations': None,
-                'interpretation': '',
-            },
-        )
-        response = auth_client.get(reverse('dashboard:factor_exposure_detail'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert 'Sin factores disponibles.' in body
-        assert 'Sin activos sin clasificación.' in body
-
-    def test_estrategia_contains_riesgo_avanzado_link_for_factor_exposure(self, auth_client):
-        response = auth_client.get(reverse('dashboard:estrategia'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert reverse('dashboard:riesgo_avanzado') in body
-
-    def test_stress_fragility_detail_route_accessible_authenticated(self, auth_client):
-        response = auth_client.get(reverse('dashboard:stress_fragility_detail'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert 'Stress Fragility' in body
-        assert 'Stresses evaluados' in body
-        assert 'Stress score' in body
-        assert 'Breakdown por sector' in body
-        assert 'Breakdown por activo' in body
-
-    def test_stress_fragility_detail_handles_empty_payload(self, auth_client, monkeypatch):
-        monkeypatch.setattr(
-            'apps.dashboard.views.get_stress_fragility_detail',
-            lambda: {
-                'stresses': [],
-                'worst_stress': None,
-                'worst_assets': [],
-                'worst_sectors': [],
-                'worst_countries': [],
-                'confidence': 'low',
-                'warnings': ['empty_portfolio'],
-                'methodology': None,
-                'limitations': None,
-                'interpretation': '',
-            },
-        )
-        response = auth_client.get(reverse('dashboard:stress_fragility_detail'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert 'Sin stress disponible.' in body
-        assert 'Sin breakdown por sector.' in body
-        assert 'Sin breakdown por activo.' in body
-
-    def test_estrategia_contains_riesgo_avanzado_link_for_stress_fragility(self, auth_client):
-        response = auth_client.get(reverse('dashboard:estrategia'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert reverse('dashboard:riesgo_avanzado') in body
-
-    def test_expected_return_detail_route_accessible_authenticated(self, auth_client):
-        response = auth_client.get(reverse('dashboard:expected_return_detail'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert 'Expected Return' in body
-        assert 'Retorno esperado nominal' in body
-        assert 'Breakdown por bucket' in body
-        assert 'Supuestos y limitaciones' in body
-
-    def test_expected_return_detail_handles_empty_payload(self, auth_client, monkeypatch):
-        monkeypatch.setattr(
-            'apps.dashboard.views.get_expected_return_detail',
-            lambda: {
-                'expected_return_pct': None,
-                'real_expected_return_pct': None,
-                'basis_reference': 'weighted_bucket_baseline_current_positions',
-                'dominant_bucket': None,
-                'bucket_rows': [],
-                'asset_rows': [],
-                'confidence': 'low',
-                'warnings': [],
-                'main_warning': None,
-                'methodology': None,
-                'limitations': None,
-                'assumptions': [],
-                'interpretation': '',
-            },
-        )
-        response = auth_client.get(reverse('dashboard:expected_return_detail'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert 'Sin breakdown por bucket disponible.' in body
-        assert 'El servicio actual no expone detalle por activo para Expected Return.' in body
-
-    def test_estrategia_contains_riesgo_avanzado_link_for_expected_return(self, auth_client):
+    def test_estrategia_links_to_riesgo_avanzado(self, auth_client):
         response = auth_client.get(reverse('dashboard:estrategia'))
         body = response.content.decode()
         assert response.status_code == 200

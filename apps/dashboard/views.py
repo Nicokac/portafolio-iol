@@ -48,7 +48,7 @@ from apps.dashboard.selectors import (
     get_finviz_candidate_shortlist,
     get_finviz_opportunity_watchlist,
     get_finviz_portfolio_overlay,
-    get_expected_return_detail,
+    get_cartera_rows,
     get_estrategia_summary,
     get_exposicion_resto,
     get_incremental_proposal_history,
@@ -57,10 +57,7 @@ from apps.dashboard.selectors import (
     get_market_snapshot_history_feature_context,
     get_portfolio_parking_feature_context,
     get_portafolio_enriquecido_actual,
-    get_factor_exposure_detail,
-    get_risk_contribution_detail,
-    get_scenario_analysis_detail,
-    get_stress_fragility_detail,
+    get_riesgo_page,
     get_riesgo_portafolio,
     get_riesgo_portafolio_detallado,
     get_snapshot_coverage_summary,
@@ -254,74 +251,24 @@ class DashboardView(
         return context
 
 
-class CarteraDetalleView(
-    LoginRequiredMixin,
-    DashboardPortfolioContextMixin,
-    DashboardMarketSupportContextMixin,
-    TemplateView,
-):
+class CarteraDetalleView(LoginRequiredMixin, DashboardPortfolioContextMixin, TemplateView):
     template_name = 'dashboard/cartera_detalle.html'
     active_section = 'estrategia'
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['cartera'] = get_cartera_rows()
+        context['market_snapshot_feature'] = get_market_snapshot_feature_context()
+        return context
 
-class RiesgoAvanzadoView(
-    LoginRequiredMixin,
-    DashboardKpiContextMixin,
-    DashboardRiskSignalsContextMixin,
-    DashboardAnalyticsContextMixin,
-    TemplateView,
-):
+
+class RiesgoAvanzadoView(LoginRequiredMixin, DashboardBaseContextMixin, TemplateView):
     template_name = 'dashboard/riesgo_avanzado.html'
     active_section = 'estrategia'
 
-
-class RiskContributionDetailView(LoginRequiredMixin, DashboardBaseContextMixin, TemplateView):
-    template_name = 'dashboard/risk_contribution_detail.html'
-    active_section = 'estrategia'
-
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['risk_contribution_detail'] = get_risk_contribution_detail()
-        return context
-
-
-class ScenarioAnalysisDetailView(LoginRequiredMixin, DashboardBaseContextMixin, TemplateView):
-    template_name = 'dashboard/scenario_analysis_detail.html'
-    active_section = 'estrategia'
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['scenario_analysis_detail'] = get_scenario_analysis_detail()
-        return context
-
-
-class FactorExposureDetailView(LoginRequiredMixin, DashboardBaseContextMixin, TemplateView):
-    template_name = 'dashboard/factor_exposure_detail.html'
-    active_section = 'estrategia'
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['factor_exposure_detail'] = get_factor_exposure_detail()
-        return context
-
-
-class StressFragilityDetailView(LoginRequiredMixin, DashboardBaseContextMixin, TemplateView):
-    template_name = 'dashboard/stress_fragility_detail.html'
-    active_section = 'estrategia'
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['stress_fragility_detail'] = get_stress_fragility_detail()
-        return context
-
-
-class ExpectedReturnDetailView(LoginRequiredMixin, DashboardBaseContextMixin, TemplateView):
-    template_name = 'dashboard/expected_return_detail.html'
-    active_section = 'estrategia'
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['expected_return_detail'] = get_expected_return_detail()
+        context['riesgo'] = get_riesgo_page()
         return context
 
 
@@ -391,11 +338,12 @@ class AnalisisView(
 
 
 class AnalysisSectionRedirectView(LoginRequiredMixin, View):
+    target_route = 'dashboard:analisis'
     section_anchor = ''
     active_section = 'analisis'
 
     def get(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
-        target = reverse('dashboard:analisis')
+        target = reverse(self.target_route)
         if self.section_anchor:
             target = f"{target}#{self.section_anchor}"
         return redirect(target)
@@ -407,6 +355,13 @@ class PerformanceView(AnalysisSectionRedirectView):
 
 class MetricasView(AnalysisSectionRedirectView):
     section_anchor = 'analisis-metricas'
+
+
+class RiesgoSectionRedirectView(AnalysisSectionRedirectView):
+    """Rutas de las paginas de riesgo que ahora son secciones de Riesgo avanzado."""
+
+    target_route = 'dashboard:riesgo_avanzado'
+    active_section = 'estrategia'
 
 
 class OpsView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):

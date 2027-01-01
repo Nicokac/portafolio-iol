@@ -25,7 +25,7 @@ STRESS_CATALOG: tuple[StressCatalogEntry, ...] = (
         definition=StressDefinition(
             stress_key="usa_crash_severe",
             label="Caída fuerte de la bolsa de EE.UU.",
-            description="Shock severo sobre equity USA con sesgo de mercado amplio y caida superior al escenario moderado.",
+            description="La bolsa de EE.UU. baja 20%.",
         ),
         category="global_equity_extreme",
         scenario_keys=("spy_down_20",),
@@ -35,7 +35,7 @@ STRESS_CATALOG: tuple[StressCatalogEntry, ...] = (
         definition=StressDefinition(
             stress_key="local_crisis_severe",
             label="Crisis argentina con devaluación",
-            description="Stress extremo sobre instrumentos argentinos, incluyendo deuda y equity local.",
+            description="Bajan los activos argentinos y a la vez sube el dólar.",
         ),
         category="local_country_extreme",
         scenario_keys=("argentina_stress", "ars_devaluation"),
@@ -45,7 +45,7 @@ STRESS_CATALOG: tuple[StressCatalogEntry, ...] = (
         definition=StressDefinition(
             stress_key="rates_equity_double_shock",
             label="Suba de tasas y caída de la bolsa de EE.UU.",
-            description="Combinacion de suba severa de tasas USA con deterioro simultaneo de equity sensible.",
+            description="Las tasas suben 2 puntos y la bolsa de EE.UU. baja 10%.",
         ),
         category="rates_and_equity_extreme",
         scenario_keys=("usa_rates_up_200bps", "spy_down_10"),
@@ -55,7 +55,7 @@ STRESS_CATALOG: tuple[StressCatalogEntry, ...] = (
         definition=StressDefinition(
             stress_key="em_deterioration",
             label="Caída de los mercados emergentes",
-            description="Stress severo sobre mercados emergentes y activos ligados a deuda o equity EM.",
+            description="Bajan los mercados emergentes y su deuda, incluida la argentina.",
         ),
         category="emerging_markets_extreme",
         scenario_keys=("em_stress",),

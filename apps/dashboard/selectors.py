@@ -203,6 +203,8 @@ from apps.dashboard.portfolio_enrichment import (
     build_liquidity_contract_summary,
     build_portfolio_scope_summary,
 )
+from apps.dashboard.portfolio_table import build_cartera_rows
+from apps.dashboard.risk_page import build_riesgo_page
 from apps.dashboard.strategy_summary import (
     build_composicion,
     build_desvios_sector,
@@ -761,6 +763,22 @@ def get_expected_return_detail() -> Dict:
         )
 
     return _get_cached_selector_result("analytics_v2_expected_return_detail", build)
+
+
+def get_riesgo_page() -> Dict:
+    """Reune los detalles de riesgo en los datos de una sola pagina."""
+    return build_riesgo_page(
+        escenarios=get_scenario_analysis_detail(),
+        crisis=get_stress_fragility_detail(),
+        riesgo=get_risk_contribution_detail(),
+        estilos=get_factor_exposure_detail(),
+        retorno=get_expected_return_detail(),
+    )
+
+
+def get_cartera_rows() -> List[Dict]:
+    """Todo el patrimonio en filas, para Cartera detallada."""
+    return build_cartera_rows(portafolio=get_portafolio_enriquecido_actual(), kpis=get_dashboard_kpis())
 
 
 def get_analytics_v2_dashboard_summary() -> Dict:

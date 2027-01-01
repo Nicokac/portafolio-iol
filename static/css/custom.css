@@ -284,6 +284,45 @@ body {
 
 .estrategia-grafico { position: relative; height: 300px; }
 
+/* Cartera */
+.cartera-filtro { flex: 1 1 260px; max-width: 420px; }
+
+.cartera-tabla thead button,
+.cartera-abrir {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.cartera-tabla thead button { font-weight: 600; }
+.cartera-tabla thead button:hover { color: var(--brand-primary); }
+.cartera-tabla th[aria-sort="descending"] button::after { content: " \2193"; }
+.cartera-tabla th[aria-sort="ascending"] button::after { content: " \2191"; }
+
+/* Cada activo es un tbody: se evita la línea gruesa que Bootstrap pone entre grupos. */
+.cartera-tabla > tbody { border-top: 0; }
+
+.cartera-abrir { text-align: left; }
+.cartera-abrir > span { display: block; }
+.cartera-abrir > strong::before {
+  content: "\25B8";
+  display: inline-block;
+  width: 1em;
+  color: var(--brand-neutral-500);
+}
+.cartera-abrir[aria-expanded="true"] > strong::before { content: "\25BE"; }
+
+.cartera-detalle {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+
+.cartera-detalle dt { font-size: var(--font-size-sm); font-weight: 400; color: var(--brand-neutral-500); }
+.cartera-detalle dd { margin: 0; }
+
 /* Avatar de usuario */
 .user-avatar {
   width: 32px;

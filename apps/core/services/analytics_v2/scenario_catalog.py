@@ -23,7 +23,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
         definition=ScenarioDefinition(
             scenario_key="spy_down_10",
             label="Caída del 10% en la bolsa de EE.UU.",
-            description="Shock moderado sobre equity USA de referencia.",
+            description="Las acciones y fondos de EE.UU. bajan de forma moderada.",
         ),
         category="global_equity",
         legacy_mapping_key="equity_drop_15",
@@ -32,7 +32,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
         definition=ScenarioDefinition(
             scenario_key="spy_down_20",
             label="Caída del 20% en la bolsa de EE.UU.",
-            description="Shock severo sobre equity USA de referencia.",
+            description="Las acciones y fondos de EE.UU. bajan con fuerza.",
         ),
         category="global_equity",
         legacy_mapping_key="equity_drop_15",
@@ -41,7 +41,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
         definition=ScenarioDefinition(
             scenario_key="tech_shock",
             label="Caída de las tecnológicas",
-            description="Caida sectorial concentrada en tecnologia y growth.",
+            description="Bajan las tecnológicas y las acciones de crecimiento.",
         ),
         category="sector",
         legacy_mapping_key=None,
@@ -50,7 +50,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
         definition=ScenarioDefinition(
             scenario_key="argentina_stress",
             label="Crisis argentina",
-            description="Stress local sobre instrumentos con exposicion argentina.",
+            description="Bajan los bonos, las acciones y los fondos argentinos.",
         ),
         category="country",
         legacy_mapping_key="argentina_crisis",
@@ -59,7 +59,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
         definition=ScenarioDefinition(
             scenario_key="ars_devaluation",
             label="Devaluación del peso",
-            description="Shock cambiario sobre exposicion dolarizada y activos locales en ARS.",
+            description="Sube el dólar: los activos en dólares valen más pesos y los locales bajan.",
         ),
         category="fx",
         legacy_mapping_key="usd_plus_20",
@@ -68,7 +68,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
         definition=ScenarioDefinition(
             scenario_key="em_stress",
             label="Caída de los mercados emergentes",
-            description="Compresion negativa sobre mercados emergentes y deuda relacionada.",
+            description="Bajan los mercados emergentes y su deuda, incluida la argentina.",
         ),
         category="emerging_markets",
         legacy_mapping_key=None,
@@ -77,7 +77,7 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
         definition=ScenarioDefinition(
             scenario_key="usa_rates_up_200bps",
             label="Suba de 2 puntos en las tasas de EE.UU.",
-            description="Suba abrupta de tasas en Estados Unidos con impacto en bonos y equity sensible.",
+            description="Suben las tasas en EE.UU. y bajan los bonos y las acciones.",
         ),
         category="rates",
         legacy_mapping_key="usa_rates_up_200bps",

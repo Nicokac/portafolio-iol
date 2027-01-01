@@ -650,3 +650,23 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - los escenarios no incluyen la cuenta de Estados Unidos ni el cash en cuenta
 - `attribution_service` y `covariance_service` todavia usan posiciones en dolares sin convertir
 - el ranking de activos y el reparto mensual de Planeacion siguen usando la crisis local como prueba de fragilidad
+
+---
+
+## D-020 - Cartera en una tabla y riesgo en una pagina
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- Cartera muestra todo el patrimonio en una tabla, con cash y cuenta de Estados Unidos; los pesos coinciden con Estrategia
+- la tasa de la caucion se muestra como tasa: IOL la informa en el campo de variacion diaria
+- los precios y costos se muestran en la moneda de la posicion; el valor y la ganancia, en pesos
+- las cinco paginas de detalle de riesgo son secciones de Riesgo avanzado y sus rutas redirigen a cada una
+- los codigos internos de advertencia no se muestran; la falta de precios historicos se explica con una frase
+- los nombres y descripciones de escenarios se corrigen en los catalogos
+
+### Riesgo aceptado
+
+- sin precios historicos, el riesgo por activo usa una volatilidad fija por tipo

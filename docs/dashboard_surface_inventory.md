@@ -41,16 +41,11 @@ Se uso para cerrar el modulo `E2 - Auditoria de funciones y vistas realmente usa
 |---|---|---|---|
 | `dashboard:performance` | `PerformanceView` | mantener como alias tecnico | redirige a `dashboard:analisis#analisis-performance` |
 | `dashboard:metricas` | `MetricasView` | mantener como alias tecnico | redirige a `dashboard:analisis#analisis-metricas` |
-
-### Expertas visibles desde hojas avanzadas
-
-| Ruta | Vista | Estado | Evidencia |
-|---|---|---|---|
-| `dashboard:risk_contribution_detail` | `RiskContributionDetailView` | mantener como experta | link en [templates/dashboard/riesgo_avanzado.html](/c:/Users/kachu/Documents/portafolio_iol_notebook/portafolio-iol/templates/dashboard/riesgo_avanzado.html) |
-| `dashboard:scenario_analysis_detail` | `ScenarioAnalysisDetailView` | mantener como experta | link en `riesgo_avanzado.html` |
-| `dashboard:factor_exposure_detail` | `FactorExposureDetailView` | mantener como experta | link en `riesgo_avanzado.html` |
-| `dashboard:stress_fragility_detail` | `StressFragilityDetailView` | mantener como experta | link en `riesgo_avanzado.html` |
-| `dashboard:expected_return_detail` | `ExpectedReturnDetailView` | mantener como experta | link en `riesgo_avanzado.html` |
+| `dashboard:risk_contribution_detail` | `RiesgoSectionRedirectView` | mantener como alias tecnico | redirige a `dashboard:riesgo_avanzado#riesgo-activos` |
+| `dashboard:scenario_analysis_detail` | `RiesgoSectionRedirectView` | mantener como alias tecnico | redirige a `dashboard:riesgo_avanzado#riesgo-escenarios` |
+| `dashboard:factor_exposure_detail` | `RiesgoSectionRedirectView` | mantener como alias tecnico | redirige a `dashboard:riesgo_avanzado#riesgo-estilos` |
+| `dashboard:stress_fragility_detail` | `RiesgoSectionRedirectView` | mantener como alias tecnico | redirige a `dashboard:riesgo_avanzado#riesgo-crisis` |
+| `dashboard:expected_return_detail` | `RiesgoSectionRedirectView` | mantener como alias tecnico | redirige a `dashboard:riesgo_avanzado#riesgo-retorno` |
 
 ### Staff visibles
 

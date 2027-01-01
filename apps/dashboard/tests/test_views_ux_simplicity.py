@@ -60,32 +60,12 @@ class TestDashboardUxSimplicityViews:
         response = auth_client.get(reverse('dashboard:cartera_detalle'))
         body = response.content.decode()
 
-        assert 'Capa operativa puntual' in body
-        assert 'CotizacionDetalle como lectura tactica' in body
+        assert 'Cotizaciones del día' in body
         assert 'GGAL' in body
-        assert 'Fallbacks' in body
+        assert 'Fallbacks' not in body
         assert '<th class="text-end">Spread</th>' in body
 
-    def test_cartera_detalle_contains_inventory_sections(self, auth_client):
+    def test_cartera_detalle_hides_market_panel_without_quotes(self, auth_client):
         response = auth_client.get(reverse('dashboard:cartera_detalle'))
-        body = response.content.decode()
 
-        assert 'Liquidez Operativa' in body
-        assert 'FCI y Cash Management' in body
-        assert 'Top 5 Posiciones' in body
-        assert 'Portafolio Invertido Completo' in body
-        assert 'Ultimo Precio' in body
-
-    def test_riesgo_avanzado_groups_advanced_analytics(self, auth_client):
-        response = auth_client.get(reverse('dashboard:riesgo_avanzado'))
-        body = response.content.decode()
-
-        assert response.status_code == 200
-        assert 'Riesgo avanzado' in body
-        assert 'Analitica avanzada en un solo lugar' in body
-        assert 'Activo que mas explica el riesgo' in body
-        assert 'Escenario mas adverso' in body
-        assert 'Factor dominante' in body
-        assert 'Fragilidad ante stress' in body
-        assert 'Retorno estructural' in body
-        assert 'Abrir modulo' in body
+        assert 'id="cartera-cotizaciones"' not in response.content.decode()
