@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import pandas as pd
+from django.utils import timezone
 
 from apps.core.config.parametros_benchmark import ParametrosBenchmark
 from apps.core.services.analytics_v2.helpers import safe_percentage
@@ -23,16 +24,23 @@ class _BucketConfig:
     label: str
     benchmark_key: str | None
     static_fallback_pct: float
+    currency: str = "USD"
     uses_badlar_macro: bool = False
 
 
 class ExpectedReturnService:
-    """Modelo simple de retorno esperado estructural por buckets."""
+    """Retorno anual esperado en pesos, por buckets.
+
+    SPY y EMB rinden en dolares: se pasan a pesos suponiendo que el dolar acompania
+    a la inflacion local, neta de la de Estados Unidos.
+    """
 
     DAILY_LOOKBACK_PERIODS = 252
     WEEKLY_LOOKBACK_PERIODS = 52
-    MIN_DAILY_OBSERVATIONS = 30
-    MIN_WEEKLY_OBSERVATIONS = 8
+    # Anualizar pocas semanas exagera cualquier movimiento: se pide casi un anio completo.
+    MIN_DAILY_OBSERVATIONS = 200
+    MIN_WEEKLY_OBSERVATIONS = 40
+    MAX_MACRO_AGE_DAYS = {"uva": 15, "badlar_privada": 15, "ipc_nacional": 80}
     LOW_REAL_EXPECTED_RETURN_THRESHOLD = 0.0
     LOW_NOMINAL_EXPECTED_RETURN_THRESHOLD = 12.0
     HIGH_LIQUIDITY_WEIGHT_THRESHOLD = 30.0
@@ -42,17 +50,18 @@ class ExpectedReturnService:
         "equity_beta": _BucketConfig(
             label="Equity beta / CEDEAR",
             benchmark_key="cedear_usa",
-            static_fallback_pct=ParametrosBenchmark.ANNUAL_RETURNS["sp500"] * 100.0,
+            static_fallback_pct=ParametrosBenchmark.USD_ANNUAL_RETURNS["cedear_usa"] * 100.0,
         ),
         "fixed_income_ar": _BucketConfig(
             label="Renta fija AR",
             benchmark_key="bonos_ar",
-            static_fallback_pct=ParametrosBenchmark.ANNUAL_RETURNS["cer_embi_proxy"] * 100.0,
+            static_fallback_pct=ParametrosBenchmark.USD_ANNUAL_RETURNS["bonos_ar"] * 100.0,
         ),
         "liquidity_ars": _BucketConfig(
             label="Liquidez y cash management",
             benchmark_key=None,
             static_fallback_pct=ParametrosBenchmark.ANNUAL_RETURNS["caucion_rate"] * 100.0,
+            currency="ARS",
             uses_badlar_macro=True,
         ),
     }
@@ -92,11 +101,15 @@ class ExpectedReturnService:
         context = self.macro_service.get_context_summary()
         inflation_reference = context.get("uva_annualized_pct_30d")
         inflation_reference_basis = "macro:uva_annualized_pct_30d"
+        inflation_series = "uva"
         if inflation_reference is None:
             inflation_reference = context.get("ipc_nacional_variation_yoy")
             inflation_reference_basis = "macro:ipc_nacional_variation_yoy"
+            inflation_series = "ipc_nacional"
 
         warnings: list[str] = []
+        if inflation_reference is not None:
+            warnings.extend(self._stale_macro_warnings(context, inflation_series))
         used_fallback = False
         bucket_items: list[ExpectedReturnBucketItem] = []
         weighted_nominal_return = 0.0
@@ -112,6 +125,8 @@ class ExpectedReturnService:
                 config,
                 context,
             )
+            if config.currency == "USD":
+                expected_return_pct = self._usd_to_ars_return(expected_return_pct, inflation_reference)
             weight_pct = round(safe_percentage(market_value, total_market_value), 2)
             bucket_items.append(
                 ExpectedReturnBucketItem(
@@ -148,6 +163,7 @@ class ExpectedReturnService:
                     "current positions are grouped into equity, fixed income and liquidity buckets; "
                     "each bucket uses a simple structural reference based on SPY, EMB or BADLAR, "
                     "with explicit static fallbacks when live references are unavailable. "
+                    "USD references are expressed in ARS assuming the exchange rate tracks local inflation net of US inflation. "
                     "Real return uses UVA annualized 30d when available and falls back to IPC yoy."
                 ),
                 data_basis="current_positions_market_value",
@@ -156,7 +172,11 @@ class ExpectedReturnService:
                     "Local equities share the global equity proxy in the MVP and real return depends on current inflation reference. "
                     f"Current real return basis: {inflation_reference_basis}."
                 ),
-                confidence=self._derive_confidence(used_fallback=used_fallback, has_inflation=inflation_reference is not None),
+                confidence=self._derive_confidence(
+                    used_fallback=used_fallback,
+                    has_inflation=inflation_reference is not None,
+                    has_stale_macro=any(item.startswith("stale_macro_reference") for item in warnings),
+                ),
                 warnings=list(dict.fromkeys(warnings)),
             ),
         ).to_dict()
@@ -258,7 +278,12 @@ class ExpectedReturnService:
         if config.uses_badlar_macro:
             badlar = context.get("badlar_privada")
             if badlar is not None:
-                return float(badlar), "macro:badlar_privada_latest_annual_rate", False, []
+                return (
+                    float(badlar),
+                    "macro:badlar_privada_latest_annual_rate",
+                    False,
+                    self._stale_macro_warnings(context, "badlar_privada"),
+                )
             return (
                 config.static_fallback_pct,
                 "static:caucion_rate_fallback",
@@ -270,13 +295,26 @@ class ExpectedReturnService:
         if benchmark_pct is not None:
             return benchmark_pct, basis_reference, False, []
 
-        mapping_key = ParametrosBenchmark.BENCHMARK_MAPPINGS.get(config.benchmark_key or "", "static")
         return (
             config.static_fallback_pct,
-            f"static:{mapping_key}",
+            f"static:{config.benchmark_key}_usd",
             True,
             [f"expected_return_fallback:{bucket_key}:insufficient_benchmark_history"],
         )
+
+    @staticmethod
+    def _usd_to_ars_return(usd_return_pct: float, inflation_pct: float | None) -> float:
+        if inflation_pct is None:
+            return usd_return_pct
+        devaluation = (1 + float(inflation_pct) / 100.0) / (1 + ParametrosBenchmark.US_ANNUAL_INFLATION)
+        return ((1 + usd_return_pct / 100.0) * devaluation - 1) * 100.0
+
+    @classmethod
+    def _stale_macro_warnings(cls, context: dict, series_key: str) -> list[str]:
+        latest_date = context.get(f"{series_key}_date")
+        if latest_date is None or (timezone.localdate() - latest_date).days <= cls.MAX_MACRO_AGE_DAYS[series_key]:
+            return []
+        return [f"stale_macro_reference:{series_key}:{latest_date.isoformat()}"]
 
     def _build_benchmark_reference(self, benchmark_key: str | None) -> tuple[float | None, str]:
         if not benchmark_key:
@@ -305,7 +343,9 @@ class ExpectedReturnService:
         return annualized * 100.0
 
     @staticmethod
-    def _derive_confidence(*, used_fallback: bool, has_inflation: bool) -> str:
+    def _derive_confidence(*, used_fallback: bool, has_inflation: bool, has_stale_macro: bool = False) -> str:
+        if has_stale_macro:
+            return "low"
         if used_fallback and not has_inflation:
             return "low"
         if used_fallback or not has_inflation:

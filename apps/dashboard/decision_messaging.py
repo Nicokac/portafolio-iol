@@ -15,45 +15,50 @@ def _build_decision_explanation(
     operation_execution_signal: Dict | None = None,
 ) -> list[str]:
     recommendation_block = recommendation.get("block") or "el bloque sugerido"
-    recommendation_reason = recommendation.get("reason") or "es la prioridad mas clara del mes"
-    proposal_label = (preferred_proposal or {}).get("proposal_label") or "la mejor propuesta disponible"
+    recommendation_reason = recommendation.get("reason") or "es la prioridad más clara del mes"
 
     risk_line = "El riesgo no aumenta materialmente con la propuesta actual."
     if expected_impact.get("status") == "negative" or confidence == "Baja":
-        risk_line = "El riesgo pide revision adicional antes de ejecutar la decision."
+        risk_line = "Conviene revisar el riesgo antes de comprar."
     elif expected_impact.get("status") == "mixed":
-        risk_line = "El riesgo queda controlado, pero conviene revisar las senales mixtas."
+        risk_line = "El riesgo queda controlado, pero conviene revisar las señales mixtas."
+
+    impact_line = {
+        "positive": "Comprar mejora el retorno, la fragilidad y el peor escenario, o al menos no los empeora.",
+        "negative": "Comprar empeora el retorno, la fragilidad y el peor escenario.",
+        "mixed": "Comprar mejora algunas métricas de la cartera y empeora otras.",
+    }.get(str(expected_impact.get("status") or ""), "No hay un impacto claro de la compra sobre la cartera.")
 
     bullets = [
-        f"Se refuerza {recommendation_block} porque {recommendation_reason}.",
-        f"El contexto macro esta en {str(macro_state.get('label') or 'Indefinido').lower()} y {macro_state.get('summary') or 'no invalida la decision principal'}.",
-        f"El impacto esperado de {proposal_label} es {expected_impact.get('status') or 'neutral'} en retorno, fragilidad y peor escenario.",
+        f"Bloque a reforzar: {recommendation_block}. Motivo: {str(recommendation_reason).rstrip('.')}.",
+        str(macro_state.get("summary") or "El contexto macro no cambia la decisión."),
+        impact_line,
         risk_line,
     ]
     if (parking_signal or {}).get("has_signal"):
         bullets.append("Hay parking visible en cartera y conviene revisar esas restricciones antes de ejecutar la propuesta.")
     if recommendation.get("was_reprioritized_by_parking"):
-        bullets.append("La recomendacion principal fue repriorizada porque el bloque original quedaba condicionado por parking visible.")
+        bullets.append("La recomendación principal fue repriorizada porque el bloque original quedaba condicionado por parking visible.")
     elif recommendation.get("is_conditioned_by_parking"):
-        bullets.append("La recomendacion principal quedo condicionada por parking visible en el mismo bloque estrategico.")
+        bullets.append("La recomendación principal quedó condicionada por parking visible en el mismo bloque estratégico.")
     if recommendation.get("was_reprioritized_by_market_history"):
-        bullets.append("La recomendacion principal fue repriorizada porque el bloque original mostraba liquidez reciente debil.")
+        bullets.append("La recomendación principal fue repriorizada porque el bloque original mostraba liquidez reciente débil.")
     elif recommendation.get("is_conditioned_by_market_history") or (market_history_signal or {}).get("has_signal"):
-        bullets.append("La liquidez reciente del bloque sugerido pide validar mejor la ejecucion antes de comprar.")
+        bullets.append("La liquidez reciente del bloque sugerido pide validar mejor la ejecución antes de comprar.")
     if (operation_execution_signal or {}).get("status") == "missing":
-        bullets.append("La propuesta no tiene huella operativa comparable reciente y conviene validar costo real de ejecucion antes de comprar.")
+        bullets.append("No tenés operaciones recientes de estos activos: revisá precio y costos antes de comprar.")
     elif (operation_execution_signal or {}).get("status") == "partial":
-        bullets.append("La propuesta solo tiene cobertura operativa parcial y pide confirmar la ejecucion real de todos los simbolos sugeridos.")
+        bullets.append("La propuesta solo tiene cobertura operativa parcial y pide confirmar la ejecución real de todos los símbolos sugeridos.")
     elif (operation_execution_signal or {}).get("status") == "fragmented":
-        bullets.append("La referencia operativa reciente existe, pero muestra fragmentacion y conviene cuidar la forma de entrada.")
+        bullets.append("La referencia operativa reciente existe, pero muestra fragmentación y conviene cuidar la forma de entrada.")
     elif (operation_execution_signal or {}).get("status") == "costly":
         bullets.append("La huella operativa reciente muestra costo observado alto y conviene revisar aranceles reales antes de comprar.")
     elif (operation_execution_signal or {}).get("status") == "watch_cost":
-        bullets.append("La huella operativa reciente muestra una friccion moderada y conviene monitorear mejor el costo visible de ejecucion.")
+        bullets.append("La huella operativa reciente muestra una fricción moderada y conviene monitorear mejor el costo visible de ejecución.")
     if (preferred_proposal or {}).get("was_reprioritized_by_parking"):
-        bullets.append("La propuesta preferida guardable fue reemplazada por una alternativa mas limpia frente a parking visible.")
+        bullets.append("La propuesta preferida guardable fue reemplazada por una alternativa más limpia frente a parking visible.")
     elif (preferred_proposal or {}).get("was_reprioritized_by_market_history"):
-        bullets.append("La propuesta preferida guardable fue reemplazada por una alternativa con liquidez reciente mas limpia.")
+        bullets.append("La propuesta preferida guardable fue reemplazada por una alternativa con liquidez reciente más limpia.")
     return bullets[:8]
 
 def _build_decision_tracking_payload(

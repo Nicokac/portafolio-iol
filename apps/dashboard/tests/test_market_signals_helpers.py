@@ -57,7 +57,7 @@ def test_build_market_snapshot_feature_context_summarizes_missing_spread_and_fal
     assert [alert["title"] for alert in result["alerts"]] == [
         "Cobertura parcial en posiciones relevantes",
         "Spreads anchos en posiciones relevantes",
-        "Parte de la cobertura viene por fallback",
+        "Parte de las cotizaciones son simples",
     ]
 
 
@@ -95,8 +95,8 @@ def test_build_market_snapshot_history_feature_context_enriches_rows_and_aggrega
     assert result["top_rows"][0]["bloque_estrategico"] == "Argentina"
     assert result["weak_blocks"] == [{"label": "Argentina", "value_total": Decimal("1500")}]
     assert [alert["title"] for alert in result["alerts"]] == [
-        "Liquidez reciente debil en posiciones actuales",
-        "Historial puntual todavia corto",
+        "Liquidez reciente débil en posiciones actuales",
+        "Historial puntual todavía corto",
     ]
 
 

@@ -39,15 +39,15 @@ def _build_incremental_tactical_trace(item: Dict | None) -> Dict:
     if any(badge["key"] == "market_history" for badge in badges) and any(
         badge["key"] == "alternative_promoted" for badge in badges
     ):
-        headline = "Se promovio una alternativa mas limpia por liquidez reciente."
+        headline = "Se promovió una alternativa más limpia por liquidez reciente."
     elif any(badge["key"] == "parking" for badge in badges) and any(
         badge["key"] == "alternative_promoted" for badge in badges
     ):
-        headline = "Se promovio una alternativa mas limpia por parking visible."
+        headline = "Se promovió una alternativa más limpia por parking visible."
     elif any(badge["key"] == "market_history" for badge in badges):
-        headline = "La propuesta quedo bajo revision por liquidez reciente."
+        headline = "La propuesta quedó bajo revisión por liquidez reciente."
     elif any(badge["key"] == "parking" for badge in badges):
-        headline = "La propuesta quedo bajo revision por parking visible."
+        headline = "La propuesta quedó bajo revisión por parking visible."
     else:
         headline = ""
 
@@ -105,42 +105,42 @@ def _build_incremental_history_baseline_trace(
     )
 
     if winner == "current":
-        badges.append({"label": "Mejor que baseline", "tone": "success"})
+        badges.append({"label": "Mejor que la referencia", "tone": "success"})
     elif winner == "saved":
-        badges.append({"label": "Peor que baseline", "tone": "danger"})
+        badges.append({"label": "Peor que la referencia", "tone": "danger"})
     elif winner == "tie":
-        badges.append({"label": "Empata baseline", "tone": "secondary"})
+        badges.append({"label": "Empata con la referencia", "tone": "secondary"})
 
     if expected_metric and expected_metric.get("direction") == "favorable":
         badges.append({"label": "Mejor retorno", "tone": "success"})
-        metrics.append("Mejora retorno esperado vs baseline.")
+        metrics.append("Mejora retorno esperado vs plan de referencia.")
     elif expected_metric and expected_metric.get("direction") == "unfavorable":
         badges.append({"label": "Menor retorno", "tone": "warning"})
-        metrics.append("Pierde retorno esperado vs baseline.")
+        metrics.append("Pierde retorno esperado vs plan de referencia.")
 
     if fragility_metric and fragility_metric.get("direction") == "favorable":
         badges.append({"label": "Menor fragilidad", "tone": "info"})
-        metrics.append("Reduce fragilidad vs baseline.")
+        metrics.append("Reduce fragilidad vs plan de referencia.")
     elif fragility_metric and fragility_metric.get("direction") == "unfavorable":
-        metrics.append("Aumenta fragilidad vs baseline.")
+        metrics.append("Aumenta fragilidad vs plan de referencia.")
 
     if scenario_metric and scenario_metric.get("direction") == "favorable":
-        metrics.append("Mejora peor escenario vs baseline.")
+        metrics.append("Mejora peor escenario vs plan de referencia.")
     elif scenario_metric and scenario_metric.get("direction") == "unfavorable":
-        metrics.append("Debilita peor escenario vs baseline.")
+        metrics.append("Debilita peor escenario vs plan de referencia.")
 
     if tactical_trace.get("has_trace"):
-        badges.append({"label": "Mas ejecutable tacticamente", "tone": "primary"})
-        metrics.append("La propuesta incorpora gobierno tactico explicito frente a friccion de ejecucion.")
+        badges.append({"label": "Más ejecutable tácticamente", "tone": "primary"})
+        metrics.append("La propuesta incorpora gobierno táctico explícito frente a fricción de ejecución.")
 
     if winner == "current" and expected_metric and expected_metric.get("direction") == "favorable":
-        headline = "Supera al baseline en rentabilidad esperada y balance global."
+        headline = "Supera al plan de referencia en rentabilidad esperada y balance global."
     elif winner == "current":
-        headline = "Supera al baseline en score comparativo."
+        headline = "Supera al plan de referencia en puntaje comparativo."
     elif winner == "saved":
-        headline = "Queda por detras del baseline actual."
+        headline = "Queda por detrás del plan de referencia actual."
     elif tactical_trace.get("has_trace"):
-        headline = "No mejora claramente al baseline, pero deja una lectura tactica mas ejecutable."
+        headline = "No mejora claramente al plan de referencia, pero deja una lectura táctica más ejecutable."
     else:
         headline = ""
 
@@ -213,13 +213,13 @@ def _build_incremental_history_deferred_fit(item: Dict) -> Dict:
         return {
             "status": "reactivable",
             "label": "Reactivable",
-            "summary": "Sigue mostrando fit suficiente para reabrirse como futura compra.",
+            "summary": "Sigue mostrando encaje suficiente para reabrirse como futura compra.",
             "is_deferred": True,
         }
     return {
         "status": "archivable",
         "label": "Archivable",
-        "summary": "Hoy ya no conserva suficiente fit economico o tactico para reactivarse primero.",
+        "summary": "Hoy ya no conserva suficiente encaje económico o táctico para reactivarse primero.",
         "is_deferred": True,
     }
 

@@ -52,7 +52,7 @@ class TestDecisionEngineSummary:
         assert payload["has_signal"] is False
         assert payload["external_candidate"] is None
         assert payload["reinforce_candidate"] is None
-        assert "Todavia no hay cobertura Finviz suficiente" in payload["summary"]
+        assert "Todavía no hay cobertura Finviz suficiente" in payload["summary"]
 
     def test_get_decision_engine_summary_returns_complete_payload(self):
         class DummyUser:
@@ -117,7 +117,7 @@ class TestDecisionEngineSummary:
                 return_value={
                     "preferred": {
                         "proposal_key": "top_candidate_per_block",
-                        "proposal_label": "Top candidato por bloque",
+                        "proposal_label": "Mejor candidato de cada bloque",
                         "source_label": "Comparador automático",
                         "comparison_score": 5.2,
                         "purchase_plan": [{"symbol": "KO", "amount": 600000}],
@@ -176,7 +176,7 @@ class TestDecisionEngineSummary:
         assert detail["recommendation"]["amount"] == 600000
         assert len(detail["suggested_assets"]) == 3
         assert [item["symbol"] for item in detail["suggested_assets"]] == ["KO", "MCD", "PEP"]
-        assert detail["preferred_proposal"]["proposal_label"] == "Top candidato por bloque"
+        assert detail["preferred_proposal"]["proposal_label"] == "Mejor candidato de cada bloque"
         assert detail["expected_impact"]["status"] == "positive"
         assert 0 <= detail["score"] <= 100
         assert detail["confidence"] in {"Alta", "Media", "Baja"}
@@ -227,7 +227,7 @@ class TestDecisionEngineSummary:
             {
                 "type": "rebalance",
                 "message": "Cartera altamente invertida",
-                "suggestion": "Evaluar reducción de concentración en top posiciones.",
+                "suggestion": "Evaluar reducir la concentración en las posiciones más grandes.",
             }
         ]
         assert detail["recommendation"]["has_recommendation"] is False
@@ -247,7 +247,7 @@ class TestDecisionEngineSummary:
             patch(f"{_MOD}.get_monthly_allocation_plan", return_value={"capital_total": 600000}),
             patch(f"{_MOD}.get_candidate_asset_ranking", return_value={"candidate_assets_count": 2}),
             patch(f"{_MOD}.get_incremental_portfolio_simulation", return_value={"interpretation": "ok"}),
-            patch(f"{_MOD}.get_incremental_portfolio_simulation_comparison", return_value={"best_label": "Top candidato por bloque"}),
+            patch(f"{_MOD}.get_incremental_portfolio_simulation_comparison", return_value={"best_label": "Mejor candidato de cada bloque"}),
             patch(f"{_MOD}.get_candidate_incremental_portfolio_comparison", return_value={"selected_block": "defensive"}),
             patch(f"{_MOD}.get_candidate_split_incremental_portfolio_comparison", return_value={"selected_block": "defensive"}),
             patch(f"{_MOD}.get_manual_incremental_portfolio_simulation_comparison", return_value={"submitted": False}),

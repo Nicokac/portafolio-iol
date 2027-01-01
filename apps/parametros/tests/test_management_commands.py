@@ -16,7 +16,7 @@ def test_inicializar_configuraciones_creates_default_records():
         config.clave: config for config in ConfiguracionDashboard.objects.order_by("clave")
     }
     assert set(configs) == {"contribucion_mensual", "moneda_base"}
-    assert configs["contribucion_mensual"].valor == "50000"
+    assert configs["contribucion_mensual"].valor == "400000"
     assert configs["moneda_base"].valor == "ARS"
     output = stdout.getvalue()
     assert 'Configuración "contribucion_mensual" inicializada' in output

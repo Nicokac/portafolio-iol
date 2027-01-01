@@ -31,7 +31,7 @@ def test_build_manual_incremental_comparison_form_state_preserves_execution_guid
             "plan_a_symbol_2": "MCD",
             "plan_a_amount_2": "300000",
             "plan_a_execution_order_label": "Ejecutar primero",
-            "plan_a_execution_order_summary": "Arrancar por KO y dejar MCD para una validacion adicional.",
+            "plan_a_execution_order_summary": "Arrancar por KO y dejar MCD para una validación adicional.",
         }
     )
 

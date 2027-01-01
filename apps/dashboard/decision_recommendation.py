@@ -60,7 +60,7 @@ def _build_decision_recommendation(
         return {
             "block": None,
             "amount": None,
-            "reason": "Todavia no hay un bloque dominante para este mes.",
+            "reason": "Todavía no hay un bloque dominante para este mes.",
             "has_recommendation": False,
             "priority_label": "Sin prioridad",
             "priority_tone": "secondary",
@@ -95,8 +95,8 @@ def _build_decision_recommendation(
                 "block": alternative_label,
                 "amount": _coerce_optional_float(clean_alternative.get("suggested_amount")),
                 "reason": (
-                    f"Se prioriza {alternative_label} porque el bloque original {block_label} viene con liquidez reciente debil. "
-                    f"{alternative_reason or 'La alternativa limpia conserva una asignacion razonable dentro del mismo plan mensual.'}"
+                    f"Se prioriza {alternative_label} porque el bloque original {block_label} viene con liquidez reciente débil. "
+                    f"{alternative_reason or 'La alternativa limpia conserva una asignación razonable dentro del mismo plan mensual.'}"
                 ).strip(),
                 "has_recommendation": True,
                 "priority_label": "Repriorizada por liquidez reciente",
@@ -107,9 +107,9 @@ def _build_decision_recommendation(
                 "original_block_label": block_label,
             }
     if parking_overlap:
-        reason = f"{reason} Hay parking visible dentro de este mismo bloque y conviene revisar la restriccion antes de ejecutar."
+        reason = f"{reason} Hay parking visible dentro de este mismo bloque y conviene revisar la restricción antes de ejecutar."
     elif market_history_overlap:
-        reason = f"{reason} La liquidez reciente de este bloque viene debil y conviene revisar spread y actividad antes de tomarlo como prioridad limpia."
+        reason = f"{reason} La liquidez reciente de este bloque viene débil y conviene revisar spread y actividad antes de tomarlo como prioridad limpia."
     return {
         "block": block_label,
         "amount": _coerce_optional_float(primary_block.get("suggested_amount")),
@@ -158,7 +158,7 @@ def _build_decision_suggested_assets(
                 "is_conditioned_by_market_history": conditioned_by_market_history,
                 "priority_label": priority_label,
                 "market_history_note": (
-                    "La liquidez reciente de este bloque viene debil y conviene revisar spread y actividad antes de usarlo como candidato principal."
+                    "La liquidez reciente de este bloque viene débil y conviene revisar spread y actividad antes de usarlo como candidato principal."
                     if conditioned_by_market_history
                     else ""
                 ),
@@ -207,11 +207,11 @@ def _annotate_decision_proposal_with_market_context(
     if parking_overlap:
         priority_label = "Condicionada por parking"
         priority_tone = "warning"
-        note = "La propuesta preferida cae en un bloque con parking visible y conviene revisarla antes de tomarla como ejecucion directa."
+        note = "La propuesta preferida cae en un bloque con parking visible y conviene revisarla antes de tomarla como ejecución directa."
     elif market_history_overlap:
         priority_label = "Condicionada por liquidez reciente"
         priority_tone = "warning"
-        note = "La propuesta preferida cae en un bloque con liquidez reciente debil y conviene revisar spread y actividad antes de ejecutarla."
+        note = "La propuesta preferida cae en un bloque con liquidez reciente débil y conviene revisar spread y actividad antes de ejecutarla."
     else:
         priority_label = "Lista"
         priority_tone = "success"
@@ -310,7 +310,7 @@ def _build_decision_preferred_proposal(
             selected["priority_label"] = "Repriorizada por parking"
             selected["priority_tone"] = "info"
             selected["parking_note"] = (
-                "Se promovio esta alternativa porque la propuesta preferida original caia en un bloque con parking visible."
+                "Se promovió esta alternativa porque la propuesta preferida original caía en un bloque con parking visible."
             )
     elif selected.get("is_conditioned_by_market_history"):
         clean_candidates = [
@@ -332,7 +332,7 @@ def _build_decision_preferred_proposal(
             selected["priority_label"] = "Repriorizada por liquidez reciente"
             selected["priority_tone"] = "info"
             selected["parking_note"] = (
-                "Se promovio esta alternativa porque la propuesta preferida original caia en un bloque con liquidez reciente debil."
+                "Se promovió esta alternativa porque la propuesta preferida original caía en un bloque con liquidez reciente débil."
             )
 
     return selected

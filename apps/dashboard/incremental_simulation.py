@@ -2,8 +2,12 @@ import hashlib
 import json
 from typing import Dict
 
+from apps.dashboard.monthly_contribution import MIN_MONTHLY_CONTRIBUTION
 from apps.core.services.candidate_asset_ranking_service import CandidateAssetRankingService
-from apps.core.services.incremental_portfolio_simulator import IncrementalPortfolioSimulator
+from apps.core.services.incremental_portfolio_simulator import (
+    IncrementalPortfolioSimulator,
+    score_incremental_simulation,
+)
 from apps.core.services.monthly_allocation_service import MonthlyAllocationService
 from apps.dashboard.decision_engine import (
     _build_manual_incremental_execution_readiness,
@@ -41,10 +45,16 @@ from apps.dashboard.incremental_simulation_comparison import (
 from apps.dashboard.operation_execution import (
     build_operation_execution_feature_context as _build_operation_execution_feature_context,
 )
+from apps.dashboard.purchase_units import (
+    annotate_unit_prices,
+    build_unit_prices,
+    build_whole_unit_plan,
+    plan_total,
+)
 from apps.dashboard.selector_cache import _get_cached_selector_result, _safe_percentage
 
 
-def get_monthly_allocation_plan(capital_amount: int | float = 600000) -> Dict:
+def get_monthly_allocation_plan(capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION) -> Dict:
     """Devuelve la propuesta mvp de asignacion mensual incremental."""
     cache_key = f"monthly_allocation_plan:{int(capital_amount)}"
 
@@ -55,13 +65,23 @@ def get_monthly_allocation_plan(capital_amount: int | float = 600000) -> Dict:
     return _get_cached_selector_result(cache_key, build)
 
 
-def get_candidate_asset_ranking(capital_amount: int | float = 600000) -> Dict:
+def get_candidate_asset_ranking(capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION) -> Dict:
     """Devuelve el ranking de activos candidatos dentro de los bloques recomendados."""
+    # Lazy: selectors.py importa este modulo.
+    from apps.dashboard.selectors import get_latest_portafolio_data
+
     cache_key = f"candidate_asset_ranking:{int(capital_amount)}"
 
     def build():
-        service = CandidateAssetRankingService()
-        return service.build_ranking(capital_amount)
+        simulator = IncrementalPortfolioSimulator()
+
+        def score_impact(symbol: str, amount: float) -> float:
+            plan = [{"symbol": symbol, "amount": amount}]
+            return score_incremental_simulation(simulator.simulate({"capital_amount": amount, "purchase_plan": plan}))
+
+        service = CandidateAssetRankingService(impact_scorer=score_impact)
+        ranking = service.build_ranking(capital_amount)
+        return annotate_unit_prices(ranking, build_unit_prices(get_latest_portafolio_data()))
 
     return _get_cached_selector_result(cache_key, build)
 
@@ -93,7 +113,7 @@ def get_operation_execution_feature_context(
     return _get_cached_selector_result(cache_key, build)
 
 
-def get_incremental_portfolio_simulation(capital_amount: int | float = 600000) -> Dict:
+def get_incremental_portfolio_simulation(capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION) -> Dict:
     """Construye una simulacion incremental default usando top candidato por bloque recomendado."""
     cache_key = f"incremental_portfolio_simulation:{int(capital_amount)}"
 
@@ -111,7 +131,7 @@ def get_incremental_portfolio_simulation(capital_amount: int | float = 600000) -
                 "before": {},
                 "after": {},
                 "delta": {},
-                "interpretation": "Todavia no hay candidatos suficientes para construir una simulacion incremental base.",
+                "interpretation": "Todavía no hay candidatos suficientes para construir una simulación incremental base.",
                 "warnings": [],
                 "selection_basis": "top_candidate_per_recommended_block",
             }
@@ -119,7 +139,7 @@ def get_incremental_portfolio_simulation(capital_amount: int | float = 600000) -
         simulator = IncrementalPortfolioSimulator()
         simulation = simulator.simulate(
             {
-                "capital_amount": capital_amount,
+                "capital_amount": plan_total(proposal["purchase_plan"]),
                 "purchase_plan": proposal["purchase_plan"],
             }
         )
@@ -142,7 +162,7 @@ def get_incremental_portfolio_simulation(capital_amount: int | float = 600000) -
 def get_incremental_portfolio_simulation_comparison(
     query_params=None,
     *,
-    capital_amount: int | float = 600000,
+    capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
 ) -> Dict:
     """Compara variantes simples de propuestas incrementales sobre el mismo capital mensual."""
     cache_key = f"incremental_portfolio_simulation_comparison:{int(capital_amount)}"
@@ -157,9 +177,9 @@ def get_incremental_portfolio_simulation_comparison(
 
         proposals = []
         for proposal_key, label, builder in (
-            ("top_candidate_per_block", "Top candidato por bloque", _build_top_candidate_purchase_plan),
-            ("runner_up_when_available", "Segundo candidato si existe", _build_runner_up_purchase_plan),
-            ("split_largest_block_top_two", "Split del bloque mas grande", _build_split_largest_block_purchase_plan),
+            ("top_candidate_per_block", "Mejor candidato de cada bloque", _build_top_candidate_purchase_plan),
+            ("runner_up_when_available", "Segundo candidato de cada bloque", _build_runner_up_purchase_plan),
+            ("split_largest_block_top_two", "Repartir el bloque más grande", _build_split_largest_block_purchase_plan),
         ):
             proposal = builder(monthly_plan, candidate_ranking)
             if not proposal["purchase_plan"]:
@@ -196,7 +216,7 @@ def get_incremental_portfolio_simulation_comparison(
                     "selected_candidates": proposal["selected_candidates"],
                     "unmapped_blocks": proposal["unmapped_blocks"],
                 },
-                capital_amount=capital_amount,
+                capital_amount=plan_total(proposal["purchase_plan"]),
                 purchase_plan=proposal["purchase_plan"],
                 operation_execution_feature_getter=get_operation_execution_feature_context,
                 simulator=simulator,
@@ -230,7 +250,7 @@ def get_incremental_portfolio_simulation_comparison(
 def get_manual_incremental_portfolio_simulation_comparison(
     query_params,
     *,
-    default_capital_amount: int | float = 600000,
+    default_capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
 ) -> Dict:
     """Compara planes incrementales definidos manualmente desde Planeacion."""
     form_state = _build_manual_incremental_comparison_form_state(
@@ -300,7 +320,7 @@ def get_manual_incremental_portfolio_simulation_comparison(
 def get_candidate_incremental_portfolio_comparison(
     query_params,
     *,
-    capital_amount: int | float = 600000,
+    capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
 ) -> Dict:
     """Compara candidatos individuales dentro de un bloque recomendado."""
     monthly_plan = get_monthly_allocation_plan(capital_amount=capital_amount)
@@ -345,19 +365,24 @@ def get_candidate_incremental_portfolio_comparison(
         simulator = IncrementalPortfolioSimulator()
         proposals = []
         for candidate in selected_block_data["candidates"][:3]:
-            purchase_plan = [
-                {
-                    "symbol": candidate["asset"],
-                    "amount": round(float(selected_block_data["suggested_amount"]), 2),
-                }
-            ]
+            purchase_plan = build_whole_unit_plan(
+                [
+                    {
+                        "symbol": candidate["asset"],
+                        "amount": float(selected_block_data["suggested_amount"]),
+                        "unit_price": candidate.get("unit_price"),
+                    }
+                ]
+            )
+            if not purchase_plan:
+                continue
             proposal = build_simulated_incremental_proposal(
                 base_payload={
                     "proposal_key": candidate["asset"],
                     "label": candidate["asset"],
                     "candidate": candidate,
                 },
-                capital_amount=float(selected_block_data["suggested_amount"]),
+                capital_amount=plan_total(purchase_plan),
                 purchase_plan=purchase_plan,
                 operation_execution_feature_getter=get_operation_execution_feature_context,
                 simulator=simulator,
@@ -381,7 +406,7 @@ def get_candidate_incremental_portfolio_comparison(
 def get_candidate_split_incremental_portfolio_comparison(
     query_params,
     *,
-    capital_amount: int | float = 600000,
+    capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
 ) -> Dict:
     """Compara concentrar el bloque en un candidato vs repartirlo entre top 2."""
     monthly_plan = get_monthly_allocation_plan(capital_amount=capital_amount)
@@ -402,7 +427,7 @@ def get_candidate_split_incremental_portfolio_comparison(
         return build_empty_incremental_comparison_payload(
             submitted=submitted,
             readiness_filter=readiness_filter,
-            lead_label="Mejor construccion actual",
+            lead_label="Mejor construcción actual",
             available_blocks=split_blocks,
             selected_block=None,
             selected_label=None,
@@ -440,7 +465,7 @@ def get_candidate_split_incremental_portfolio_comparison(
             },
             {
                 "proposal_key": "split_top_two",
-                "label": f"Split {top_candidate['asset']} + {runner_up['asset']}",
+                "label": f"Repartir {top_candidate['asset']} + {runner_up['asset']}",
                 "purchase_plan": [
                     {"symbol": top_candidate["asset"], "amount": half_amount},
                     {"symbol": runner_up["asset"], "amount": remainder_amount},
@@ -450,15 +475,21 @@ def get_candidate_split_incremental_portfolio_comparison(
         ]
 
         proposals = []
+        unit_prices = {item["asset"]: item.get("unit_price") for item in (top_candidate, runner_up)}
         for variant in variants:
+            variant_plan = build_whole_unit_plan(
+                [{**item, "unit_price": unit_prices[item["symbol"]]} for item in variant["purchase_plan"]]
+            )
+            if len(variant_plan) < len(variant["purchase_plan"]):
+                continue
             proposal = build_simulated_incremental_proposal(
                 base_payload={
                     "proposal_key": variant["proposal_key"],
                     "label": variant["label"],
                     "composition": variant["composition"],
                 },
-                capital_amount=total_amount,
-                purchase_plan=variant["purchase_plan"],
+                capital_amount=plan_total(variant_plan),
+                purchase_plan=variant_plan,
                 operation_execution_feature_getter=get_operation_execution_feature_context,
                 simulator=simulator,
             )
@@ -466,7 +497,7 @@ def get_candidate_split_incremental_portfolio_comparison(
         return build_incremental_comparison_payload(
             proposals=proposals,
             readiness_filter=readiness_filter,
-            lead_label="Mejor construccion actual",
+            lead_label="Mejor construcción actual",
             selected_label=selected_block_data["label"],
             submitted=submitted,
             available_blocks=split_blocks,
@@ -481,7 +512,7 @@ def get_candidate_split_incremental_portfolio_comparison(
 def get_preferred_incremental_portfolio_proposal(
     query_params,
     *,
-    capital_amount: int | float = 600000,
+    capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
 ) -> Dict:
     """Sintetiza la mejor propuesta incremental disponible entre los comparadores activos."""
     auto = get_incremental_portfolio_simulation_comparison(capital_amount=capital_amount)
@@ -494,17 +525,21 @@ def get_preferred_incremental_portfolio_proposal(
 
     candidates = []
     for source_key, label, payload in (
-        ("automatic_variants", "Comparador automatico", auto),
+        ("automatic_variants", "Comparador automático", auto),
         ("candidate_block", "Comparador por candidato", candidate),
-        ("candidate_split", "Comparador por split", split),
+        ("candidate_split", "Comparador por reparto", split),
         ("manual_plan", "Comparador manual", manual),
     ):
         best_item = _extract_best_incremental_proposal(payload)
         if best_item is None:
             continue
+        # Estos comparadores evaluan un solo bloque: compiten solo si ese bloque es todo el aporte.
+        block_amount = payload.get("block_amount")
+        is_partial = block_amount is not None and float(block_amount) < float(capital_amount)
         candidates.append(
             _normalize_incremental_proposal_item(
                 {
+                    "is_partial": is_partial,
                     "source_key": source_key,
                     "source_label": label,
                     "proposal_key": best_item["proposal_key"],
@@ -517,6 +552,12 @@ def get_preferred_incremental_portfolio_proposal(
                 }
             )
         )
+
+    full_candidates = [
+        item for item in candidates if not item["is_partial"] and item["comparison_score"] is not None
+    ]
+    if full_candidates:
+        candidates = full_candidates
 
     best = None
     if candidates:

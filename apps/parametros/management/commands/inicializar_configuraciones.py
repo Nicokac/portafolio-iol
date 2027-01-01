@@ -10,7 +10,7 @@ class Command(BaseCommand):
         defaults = [
             {
                 'clave': 'contribucion_mensual',
-                'valor': '50000',
+                'valor': '400000',
                 'descripcion': 'Contribución mensual objetivo en pesos argentinos'
             },
             {

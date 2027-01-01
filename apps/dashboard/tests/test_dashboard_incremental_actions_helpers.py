@@ -1,3 +1,4 @@
+import pytest
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.test import RequestFactory
 from django.contrib.auth import get_user_model
@@ -18,6 +19,7 @@ def _build_request(path="/dashboard/planeacion/", data=None):
     return request
 
 
+@pytest.mark.django_db
 def test_handle_save_preferred_incremental_proposal_redirects_with_source_query():
     captured = {}
 
@@ -27,7 +29,7 @@ def test_handle_save_preferred_incremental_proposal_redirects_with_source_query(
             return {"proposal_label": "Plan A", "source_key": "manual_plan"}
 
     request = _build_request(
-        data={"source_query": "decision_status_filter=pending"},
+        data={"source_query": "decision_status_filter=pending&aporte=750000"},
     )
     response = handle_save_preferred_incremental_proposal(
         request=request,
@@ -41,8 +43,8 @@ def test_handle_save_preferred_incremental_proposal_redirects_with_source_query(
     )
 
     assert response.status_code == 302
-    assert response.url.endswith("?decision_status_filter=pending#planeacion-aportes")
-    assert captured["capital_amount"] == 600000
+    assert response.url.endswith("?decision_status_filter=pending&aporte=750000#planeacion-aportes")
+    assert captured["capital_amount"] == 750000
 
 
 def test_handle_bulk_decide_incremental_proposal_preserves_filters_in_redirect():

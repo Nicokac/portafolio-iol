@@ -558,3 +558,72 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - verde y rojo quedan solo para ganancia y perdida; amarillo, para advertencias
 - los nombres visibles cambian (`Patrimonio total`, `Cash en cuenta`, `FCI de liquidez`); las claves internas de los KPIs no
 - `Generar Snapshot` pasa a llamarse `Guardar foto del dia` en esta pagina
+
+---
+
+## D-016 - Calculos y veredicto de Planeacion
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- las series de referencia no repiten la ultima variacion: un feriado rinde 0 y un hueco de mas de 7 dias queda sin dato
+- el retorno esperado pide casi un anio de historia (200 ruedas o 40 semanas); si falta, usa 10% anual en dolares para acciones y 7% para bonos
+- los retornos en dolares se pasan a pesos antes de descontar inflacion, suponiendo que el dolar sube lo que la inflacion local supera a la de Estados Unidos (2,5% anual)
+- escenarios, stress, factores, retorno y riesgo valuan en pesos las posiciones en dolares
+- `Desbalance` avisa si un activo explica mas de 25% del riesgo
+- los datos macro de mas de 7 dias no se usan para clasificar el contexto, y se informa su fecha
+- el aporte es editable, con un minimo de $400.000; si `contribucion_mensual` es menor, se usa el minimo
+- veredicto: `No comprar este mes` si la compra sugerida no mejora la cartera en mas de 0,05 puntos, margen del redondeo; `No comprar todavia` si la mejora pero los datos macro estan atrasados
+- el impacto mostrado es el de la compra sugerida, no el del plan completo
+
+### Riesgo aceptado
+
+- 10%, 7% y 2,5% son supuestos, no pronosticos: definen el orden entre acciones, bonos y liquidez cuando falta historia
+- el veredicto compara contra la cartera actual, sin simular el aporte como liquidez
+- los titulos de la cuenta de Estados Unidos no entran en el analisis: IOL no informa su detalle
+
+---
+
+## D-017 - Recomendaciones de compra y actualizacion de datos
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- `Indice global` incluye solo fondos de indice; los de paises emergentes quedan en su propio bloque
+- los activos con el mismo puntaje se ordenan por el efecto de comprarlos sobre la cartera y, si persiste el empate, por menor posicion
+- las compras se expresan en unidades enteras y el sobrante se reparte de a una unidad; los fondos se suscriben por monto
+- un plan no repite un activo en dos bloques si hay alternativa
+- las propuestas que cubren un solo bloque no compiten con las que usan todo el aporte
+- sincronizar datos descarta el cache de la pagina, sin tocar la pausa de login ni las cotizaciones MEP
+- MEP y CCL aceptan la serie historica de ArgentinaDatos ademas de un valor unico
+
+### Riesgo aceptado
+
+- solo se recomiendan activos que ya estan en cartera
+- el precio por unidad es el de la ultima sincronizacion
+
+---
+
+## D-018 - Rediseno de Planeacion
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- la pagina abre con el aporte, el veredicto, la compra evaluada y su efecto; el resto queda en secciones cerradas
+- una seccion se abre sola si la direccion apunta a ella o si se uso uno de sus filtros
+- se quitaron los botones sin funcion (`Ejecutar decision`, `Postergar`), los avisos introductorios y las copias de la misma recomendacion
+- Finviz y el seguimiento aparecen solo cuando tienen datos
+- los textos se corrigen donde se generan; los codigos internos se conservan en los servicios y se traducen al mostrarlos (`planeacion_textos.py`)
+- las variaciones se muestran con signo y en puntos
+- vocabulario: `baseline` es plan de referencia, `backlog` es listado o pendientes, `score` es puntaje, `split` es reparto
+
+### Riesgo aceptado
+
+- las propuestas guardadas antes de este cambio conservan los textos con los que se guardaron
+- las senales que genera Analytics v2 mantienen sus textos; se revisan junto con Analisis

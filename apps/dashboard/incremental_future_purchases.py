@@ -83,12 +83,12 @@ def _build_incremental_backlog_followup(*, conviction_level: str) -> Dict:
         return {
             "status": "monitor",
             "label": "Monitorear",
-            "summary": "Conviene seguirla de cerca y revalidarla antes de mover el proximo aporte.",
+            "summary": "Conviene seguirla de cerca y revalidarla antes de mover el próximo aporte.",
         }
     return {
         "status": "hold",
         "label": "En espera",
-        "summary": "No conviene priorizarla ahora; queda como referencia secundaria del backlog.",
+        "summary": "No conviene priorizarla ahora; queda como referencia secundaria del listado.",
     }
 
 
@@ -128,11 +128,11 @@ def _build_incremental_backlog_manual_review_summary(decision_counts: Dict[str, 
     closed_count = accepted_count + rejected_count
     reviewed_count = deferred_count + closed_count
     if pending_count > 0:
-        headline = "Todavia hay propuestas vigentes para futuras compras dentro del backlog."
+        headline = "Todavía hay propuestas vigentes para futuras compras dentro del listado."
     elif reviewed_count > 0:
-        headline = "El backlog vigente ya fue revisado manualmente y hoy no quedan propuestas pendientes."
+        headline = "El listado vigente ya fue revisado manualmente y hoy no quedan propuestas pendientes."
     else:
-        headline = "Todavia no hay decisiones manuales suficientes para leer cobertura operativa del backlog."
+        headline = "Todavía no hay decisiones manuales suficientes para leer cobertura operativa del listado."
     return {
         "pending_count": pending_count,
         "deferred_count": deferred_count,
@@ -160,11 +160,11 @@ def _build_incremental_backlog_deferred_review_summary(items: List[Dict], decisi
     top_reactivable = reactivable_items[0] if reactivable_items else None
 
     if reactivable_items:
-        headline = "Parte de las diferidas todavia conserva fit suficiente para reactivarse como futura compra."
+        headline = "Parte de las diferidas todavía conserva encaje suficiente para reactivarse como futura compra."
     elif deferred_count > 0:
-        headline = "Las diferidas actuales ya no muestran suficiente fit economico o tactico y conviene archivarlas."
+        headline = "Las diferidas actuales ya no muestran suficiente encaje económico o táctico y conviene archivarlas."
     else:
-        headline = "Todavia no hay diferidas revisadas para separar entre reactivables y archivables."
+        headline = "Todavía no hay diferidas revisadas para separar entre reactivables y archivables."
 
     return {
         "deferred_count": deferred_count,

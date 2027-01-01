@@ -9,7 +9,10 @@ import logging
 from datetime import date
 from decimal import Decimal
 
+from django.db.models import Max
+
 from apps.core.models import MacroSeriesSnapshot
+from apps.resumen_iol.models import ResumenCuentaSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +93,15 @@ def convert_usd_positions_to_ars(portafolio: list, usd_ars_rate: Decimal | None)
         activo.valorizado = _decimal(activo.valorizado) * usd_ars_rate
         activo.ganancia_dinero = _decimal(activo.ganancia_dinero) * usd_ars_rate
     return portafolio
+
+
+def convert_latest_positions_to_ars(portafolio: list) -> list:
+    """Expresa en pesos las posiciones actuales, con el tipo de cambio del ultimo resumen de cuenta."""
+    if not has_usd_positions(portafolio):
+        return portafolio
+    latest = ResumenCuentaSnapshot.objects.aggregate(latest=Max("fecha_extraccion"))["latest"]
+    resumen = list(ResumenCuentaSnapshot.objects.filter(fecha_extraccion=latest)) if latest else []
+    return convert_usd_positions_to_ars(portafolio, get_usd_ars_rate(resumen))
 
 
 def has_usd_positions(portafolio: list) -> bool:

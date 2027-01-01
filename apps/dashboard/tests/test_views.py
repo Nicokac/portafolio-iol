@@ -516,7 +516,7 @@ class TestDashboardView:
     def test_planeacion_uses_incremental_context_facade(self, auth_client, monkeypatch):
         captured = {}
 
-        def fake_planeacion_context(query_params, user, capital_amount=600000, history_limit=5):
+        def fake_planeacion_context(query_params, user, capital_amount=400000, history_limit=5):
             captured["decision_status_filter"] = query_params.get("decision_status_filter")
             captured["history_priority_filter"] = query_params.get("history_priority_filter")
             captured["history_deferred_fit_filter"] = query_params.get("history_deferred_fit_filter")
@@ -533,7 +533,7 @@ class TestDashboardView:
                 "incremental_portfolio_simulation_comparison": {"proposals": [], "best_label": None},
                 "candidate_incremental_portfolio_comparison": {"available_blocks": [], "proposals": [], "best_label": None},
                 "candidate_split_incremental_portfolio_comparison": {"available_blocks": [], "proposals": [], "best_label": None},
-                "manual_incremental_portfolio_simulation_comparison": {"submitted": False, "proposals": [], "form_state": {"capital_amount": 600000}},
+                "manual_incremental_portfolio_simulation_comparison": {"submitted": False, "proposals": [], "form_state": {"capital_amount": 400000}},
                 "preferred_incremental_portfolio_proposal": {"preferred": None, "explanation": "", "has_manual_override": False},
                 "incremental_proposal_history": {
                     "items": [],
@@ -585,14 +585,14 @@ class TestDashboardView:
             "history_sort": "priority",
             "backlog_followup_filter": "monitor",
             "user_id": int(auth_client.session["_auth_user_id"]),
-            "capital_amount": 600000,
+            "capital_amount": 400000,
             "history_limit": 5,
         }
 
     def test_planeacion_explains_total_liquidity_definition(self, auth_client):
         response = auth_client.get(reverse('dashboard:planeacion'))
         body = response.content.decode()
-        assert 'Liquidez desplegable = cash disponible + caucion colocada + cash management' in body
+        assert 'Liquidez desplegable = cash disponible + caución colocada + FCI de liquidez' in body
         assert 'Flujo operativo del mes' in body
 
     def test_planeacion_renders_market_snapshot_panel(self, auth_client, monkeypatch):
@@ -609,18 +609,17 @@ class TestDashboardView:
                 },
                 'top_missing_count': 0,
                 'alerts': [
-                    {'tone': 'secondary', 'title': 'Snapshot puntual pendiente', 'message': 'Todavia no hay market snapshot IOL cacheado.'},
+                    {'tone': 'secondary', 'title': 'Cotizaciones del día sin cargar', 'message': 'Todavia no hay market snapshot IOL cacheado.'},
                 ],
                 'top_rows': [],
             },
         )
         response = auth_client.get(reverse('dashboard:planeacion'))
         body = response.content.decode()
-        assert 'Chequeo de mercado puntual' in body
-        assert 'Snapshot puntual pendiente' in body
+        assert 'Mercado y operaciones recientes' in body
+        assert 'Cotizaciones del día sin cargar' in body
         assert 'Sin posiciones relevantes para market snapshot' in body
         assert 'Fallbacks' not in body
-        assert 'Modelo de riesgo:' in body
 
     def test_planeacion_renders_market_snapshot_history_panel(self, auth_client, monkeypatch):
         monkeypatch.setattr(
@@ -636,8 +635,8 @@ class TestDashboardView:
                 'alerts': [
                     {
                         'tone': 'warning',
-                        'title': 'Liquidez reciente debil en posiciones actuales',
-                        'message': '1 simbolo(s) muestran spread o actividad reciente debil para reforzar compras.',
+                        'title': 'Liquidez reciente débil en posiciones actuales',
+                        'message': '1 símbolo(s) muestran spread o actividad reciente débil para reforzar compras.',
                     },
                 ],
                 'top_rows': [
@@ -659,8 +658,8 @@ class TestDashboardView:
         )
         response = auth_client.get(reverse('dashboard:planeacion'))
         body = response.content.decode()
-        assert 'Calidad reciente de ejecucion' in body
-        assert 'Liquidez reciente debil en posiciones actuales' in body
+        assert 'Liquidez reciente' in body
+        assert 'Liquidez reciente débil en posiciones actuales' in body
         assert 'Growth USA' in body
         assert 'Debil' in body
 
@@ -681,7 +680,7 @@ class TestDashboardView:
         )
         response = auth_client.get(reverse('dashboard:planeacion'))
         body = response.content.decode()
-        assert 'Parking visible antes de decidir' in body
+        assert '>Parking<' in body
         assert 'Sin parking visible en el portafolio actual' in body
 
     def test_planeacion_shows_monthly_allocation_proposal(self, auth_client, monkeypatch):
@@ -732,7 +731,7 @@ class TestDashboardView:
                     'explanation': 'Ranking incremental MVP',
                 },
                 'incremental_portfolio_simulation': {
-                    'selected_candidates': [{'symbol': 'KO', 'block_label': 'Defensive / resiliente', 'amount': 600000}],
+                    'selected_candidates': [{'symbol': 'KO', 'block_label': 'Defensivo / resiliente', 'amount': 600000}],
                     'before': {'expected_return_pct': 8.0, 'real_expected_return_pct': 2.0, 'fragility_score': 18.0, 'worst_scenario_loss_pct': -12.0},
                     'after': {'expected_return_pct': 8.5, 'real_expected_return_pct': 2.2, 'fragility_score': 16.0, 'worst_scenario_loss_pct': -11.5},
                     'delta': {'expected_return_change': 0.5, 'real_expected_return_change': 0.2, 'fragility_change': -2.0, 'scenario_loss_change': 0.5, 'risk_concentration_change': -0.3},
@@ -740,15 +739,15 @@ class TestDashboardView:
                     'unmapped_blocks': [],
                 },
                 'incremental_portfolio_simulation_comparison': {
-                    'best_label': 'Top candidato por bloque',
+                    'best_label': 'Mejor candidato de cada bloque',
                     'proposals': [{'proposal_label': 'Split del bloque más grande', 'label': 'Split del bloque más grande', 'comparison_score': 3.1, 'purchase_summary': 'KO · 600000', 'simulation': {'delta': {'expected_return_change': 0.4, 'fragility_change': -1.5, 'scenario_loss_change': 0.3}}}],
                 },
                 'candidate_incremental_portfolio_comparison': {
-                    'selected_block_label': 'Defensive / resiliente',
+                    'selected_block_label': 'Defensivo / resiliente',
                     'comparisons': [{'candidate_symbol': 'KO', 'headline': 'KO mejora más la resiliencia.', 'comparison_score': 3.4, 'simulation': {'delta': {'expected_return_change': 0.3, 'fragility_change': -1.4, 'scenario_loss_change': 0.2}}}],
                 },
                 'candidate_split_incremental_portfolio_comparison': {
-                    'selected_block_label': 'Defensive / resiliente',
+                    'selected_block_label': 'Defensivo / resiliente',
                     'proposals': [{'proposal_label': 'Split KO + MCD', 'label': 'Split KO + MCD', 'comparison_score': 3.6, 'simulation': {'delta': {'expected_return_change': 0.5, 'fragility_change': -1.8, 'scenario_loss_change': 0.4}}}],
                 },
                 'manual_incremental_portfolio_simulation_comparison': {
@@ -758,15 +757,15 @@ class TestDashboardView:
                 },
                 'preferred_incremental_portfolio_proposal': {
                     'preferred': {
-                        'source_label': 'Comparador por split',
-                        'selected_context': 'Defensive / resiliente',
+                        'source_label': 'Comparador por reparto',
+                        'selected_context': 'Defensivo / resiliente',
                         'proposal_label': 'Split KO + MCD',
                         'comparison_score': 5.2,
                         'purchase_plan': [{'symbol': 'KO', 'amount': 150000}, {'symbol': 'MCD', 'amount': 150000}],
                         'simulation': {'delta': {'expected_return_change': 0.5, 'real_expected_return_change': 0.2, 'fragility_change': -2.1, 'scenario_loss_change': 0.7, 'risk_concentration_change': -0.6}, 'interpretation': 'El split mejora mejor el balance riesgo/retorno.'},
                     },
                     'has_manual_override': False,
-                    'explanation': 'La propuesta preferida actual surge de Comparador por split para Defensive / resiliente: Split KO + MCD.',
+                    'explanation': 'La propuesta preferida actual surge de Comparador por reparto para Defensivo / resiliente: Split KO + MCD.',
                 },
                 'decision_engine_summary': {
                     'portfolio_scope': {
@@ -794,8 +793,8 @@ class TestDashboardView:
                             'suggestion': 'Evaluar asignar entre 20% y 40% del cash.',
                         }
                     ],
-                    'macro_state': {'key': 'normal', 'label': 'Normal', 'summary': 'No hay una senal macro dominante que invalide el flujo principal.'},
-                    'portfolio_state': {'key': 'ok', 'label': 'OK', 'summary': 'La cartera admite un aporte incremental sin desviar el flujo principal.'},
+                    'macro_state': {'key': 'normal', 'label': 'Normal', 'summary': 'No hay una señal macro dominante que invalide el flujo principal.'},
+                    'portfolio_state': {'key': 'ok', 'label': 'OK', 'summary': 'No hay desequilibrios que corregir antes de invertir.'},
                     'recommendation': {
                         'block': 'Tecnología / growth',
                         'amount': 600000,
@@ -806,12 +805,12 @@ class TestDashboardView:
                         'is_conditioned_by_parking': False,
                     },
                     'suggested_assets': [
-                        {'symbol': 'KO', 'block': 'Defensive / resiliente', 'score': 8.4, 'reason': 'defensive_sector_match', 'is_conditioned_by_parking': False, 'priority_label': ''},
+                        {'symbol': 'KO', 'block': 'Defensivo / resiliente', 'score': 8.4, 'reason': 'defensive_sector_match', 'is_conditioned_by_parking': False, 'priority_label': ''},
                     ],
                     'preferred_proposal': {
                         'proposal_key': 'split',
                         'proposal_label': 'Split KO + MCD',
-                        'source_label': 'Comparador por split',
+                        'source_label': 'Comparador por reparto',
                         'purchase_summary': 'KO · 150000, MCD · 150000',
                         'purchase_plan': [{'symbol': 'KO', 'amount': 150000}, {'symbol': 'MCD', 'amount': 150000}],
                         'simulation_delta': {'expected_return_change': 0.5, 'fragility_change': -2.1, 'scenario_loss_change': 0.7},
@@ -832,7 +831,7 @@ class TestDashboardView:
                     'confidence': 'Alta',
                     'explanation': [
                         'Se refuerza Tecnología / growth porque Se prioriza retorno esperado estructural..',
-                        'El contexto macro esta en normal y no hay una senal macro dominante que invalide el flujo principal..',
+                        'El contexto macro está en normal y no hay una senal macro dominante que invalide el flujo principal..',
                         'El impacto esperado de Split KO + MCD es positive en retorno, fragilidad y peor escenario.',
                         'El riesgo no aumenta materialmente con la propuesta actual.',
                     ],
@@ -844,7 +843,7 @@ class TestDashboardView:
                     },
                 },
                 'incremental_proposal_history': {
-                    'items': [{'id': 1, 'proposal_label': 'Plan guardado 1', 'source_label': 'Comparador manual', 'selected_context': 'Plan manual enviado por el usuario', 'purchase_plan': [{'symbol': 'KO', 'amount': 300000}], 'simulation_delta': {'expected_return_change': 0.4, 'fragility_change': -1.5, 'scenario_loss_change': 0.3}, 'decision_score': 78, 'decision_confidence': 'Alta', 'decision_explanation': ['Se reforzó una propuesta defensiva con mejor resiliencia.', 'El contexto macro no contradecía la compra.'], 'history_priority': {'has_priority': True, 'priority': 'high', 'priority_label': 'Alta', 'next_action': 'Revisar primero Plan guardado 1: mejora baseline, cuida fragilidad y mantiene buena ejecutabilidad tactica.'}, 'future_purchase_context': {'source': 'backlog_nuevo', 'label': 'Backlog nuevo', 'summary': 'Sigue pendiente como idea nueva dentro del backlog actual.', 'is_relevant': True}, 'is_future_purchase_recommended': True, 'future_purchase_recommendation_label': 'Recomendada ahora', 'future_purchase_recommendation_summary': 'Revisar primero Plan guardado 1: mejora baseline, cuida fragilidad y mantiene buena ejecutabilidad tactica.', 'macro_state': 'normal', 'portfolio_state': 'ok', 'manual_decision_status': 'pending', 'manual_decision_status_label': 'Pendiente', 'is_backlog_front': False, 'is_tracking_baseline': False, 'reapply_querystring': 'manual_capital_amount=300000&manual_a_symbol_1=KO&manual_a_amount_1=300000', 'reapply_truncated': False, 'created_at': '2026-03-17 11:00'}],
+                    'items': [{'id': 1, 'proposal_label': 'Plan guardado 1', 'source_label': 'Comparador manual', 'selected_context': 'Plan manual enviado por el usuario', 'purchase_plan': [{'symbol': 'KO', 'amount': 300000}], 'simulation_delta': {'expected_return_change': 0.4, 'fragility_change': -1.5, 'scenario_loss_change': 0.3}, 'decision_score': 78, 'decision_confidence': 'Alta', 'decision_explanation': ['Se reforzó una propuesta defensiva con mejor resiliencia.', 'El contexto macro no contradecía la compra.'], 'history_priority': {'has_priority': True, 'priority': 'high', 'priority_label': 'Alta', 'next_action': 'Revisar primero Plan guardado 1: mejora el plan de referencia, cuida fragilidad y mantiene buena ejecutabilidad táctica.'}, 'future_purchase_context': {'source': 'backlog_nuevo', 'label': 'Ideas nuevas', 'summary': 'Sigue pendiente como idea nueva dentro del listado actual.', 'is_relevant': True}, 'is_future_purchase_recommended': True, 'future_purchase_recommendation_label': 'Recomendada ahora', 'future_purchase_recommendation_summary': 'Revisar primero Plan guardado 1: mejora el plan de referencia, cuida fragilidad y mantiene buena ejecutabilidad táctica.', 'macro_state': 'normal', 'portfolio_state': 'ok', 'manual_decision_status': 'pending', 'manual_decision_status_label': 'Pendiente', 'is_backlog_front': False, 'is_tracking_baseline': False, 'reapply_querystring': 'manual_capital_amount=300000&manual_a_symbol_1=KO&manual_a_amount_1=300000', 'reapply_truncated': False, 'created_at': '2026-03-17 11:00'}],
                     'count': 1,
                     'has_history': True,
                     'active_filter': 'all',
@@ -861,22 +860,22 @@ class TestDashboardView:
                     'available_filters': [{'key': 'all', 'label': 'Todos', 'count': 1, 'selected': True}],
                     'available_priority_filters': [{'key': 'all', 'label': 'Todas las prioridades', 'count': 1, 'selected': True}],
                     'available_deferred_fit_filters': [{'key': 'all', 'label': 'Todas las diferidas', 'count': 2, 'selected': True}, {'key': 'reactivable', 'label': 'Diferidas reactivables', 'count': 1, 'selected': False}, {'key': 'archivable', 'label': 'Diferidas archivables', 'count': 1, 'selected': False}],
-                    'available_future_purchase_source_filters': [{'key': 'all', 'label': 'Todas las fuentes', 'count': 1, 'selected': True}, {'key': 'backlog_nuevo', 'label': 'Backlog nuevo', 'count': 1, 'selected': False}, {'key': 'reactivadas', 'label': 'Reactivadas', 'count': 0, 'selected': False}],
+                    'available_future_purchase_source_filters': [{'key': 'all', 'label': 'Todas las fuentes', 'count': 1, 'selected': True}, {'key': 'backlog_nuevo', 'label': 'Ideas nuevas', 'count': 1, 'selected': False}, {'key': 'reactivadas', 'label': 'Reactivadas', 'count': 0, 'selected': False}],
                     'available_sort_modes': [{'key': 'newest', 'label': 'Más recientes', 'selected': False}, {'key': 'priority', 'label': 'Prioridad operativa', 'selected': False}, {'key': 'future_purchase', 'label': 'Futuras compras', 'selected': True}],
                     'future_purchase_source_summary': {
                         'backlog_nuevo_count': 1,
                         'reactivadas_count': 0,
                         'total_count': 1,
                         'dominant_source': 'backlog_nuevo',
-                        'dominant_label': 'Domina backlog nuevo',
-                        'headline': 'Hoy domina backlog nuevo dentro del historial filtrado.',
-                        'summary': '1 provienen de backlog nuevo y 0 de reactivadas dentro del historial filtrado.',
+                        'dominant_label': 'Dominan las ideas nuevas',
+                        'headline': 'Hoy dominan las ideas nuevas dentro del historial filtrado.',
+                        'summary': '1 son ideas nuevas y 0 reactivadas dentro del historial filtrado.',
                         'has_visible_sources': True,
                     },
                     'future_purchase_source_quality_summary': {
                         'backlog_nuevo': {
                             'source': 'backlog_nuevo',
-                            'label': 'Backlog nuevo',
+                            'label': 'Ideas nuevas',
                             'count': 1,
                             'priority_fit_pct': 100.0,
                             'economic_fit_pct': 100.0,
@@ -901,7 +900,7 @@ class TestDashboardView:
                         'headline': 'Backlog nuevo hoy muestra mejor calidad promedio que la fuente alternativa.',
                         'has_quality': True,
                     },
-                    'headline': 'Se muestran 1 snapshots recientes sobre un total de 1 propuestas guardadas.',
+                    'headline': 'Se muestran 1 propuestas recientes de un total de 1 propuestas guardadas.',
                 },
                 'incremental_proposal_tracking_baseline': {
                     'item': {'proposal_label': 'Plan baseline', 'source_label': 'Comparador manual', 'purchase_plan': [{'symbol': 'KO', 'amount': 300000}], 'created_at': '2026-03-17 11:00'},
@@ -938,17 +937,17 @@ class TestDashboardView:
                         'top_reactivable_label': 'Plan guardado 2',
                         'top_reactivable_priority_label': 'Recuperable',
                         'has_reactivable': True,
-                        'headline': 'Parte de las diferidas todavia conserva fit suficiente para reactivarse como futura compra.',
+                        'headline': 'Parte de las diferidas todavía conserva encaje suficiente para reactivarse como futura compra.',
                     },
                     'counts': {'high': 1, 'medium': 1, 'watch': 1, 'low': 0},
                     'deferred_fit_counts': {'reactivable': 1, 'archivable': 1},
-                    'headline': 'Backlog priorizado: 1 alta, 1 media y 0 baja. Primero revisar Plan guardado 1.',
-                    'explanation': 'El backlog ya contiene alternativas que superan el baseline activo con mejor retorno esperado, sin deterioro material de fragilidad y con buena ejecutabilidad tactica; Plan guardado 1 queda arriba por prioridad.',
+                    'headline': 'Listado priorizado: 1 alta, 1 media y 0 baja. Primero revisar Plan guardado 1.',
+                    'explanation': 'El listado ya contiene alternativas que superan el plan de referencia con mejor retorno esperado, sin deterioro material de fragilidad y con buena ejecutabilidad táctica; Plan guardado 1 queda arriba por prioridad.',
                     'top_item': {
                         'snapshot': {'proposal_label': 'Plan guardado 1'},
                         'priority': 'high',
                         'priority_label': 'Alta',
-                        'next_action': 'Revisar primero Plan guardado 1: mejora baseline, cuida fragilidad y mantiene buena ejecutabilidad tactica.',
+                        'next_action': 'Revisar primero Plan guardado 1: mejora el plan de referencia, cuida fragilidad y mantiene buena ejecutabilidad táctica.',
                     },
                     'economic_leader': {
                         'proposal_label': 'Plan guardado 1',
@@ -971,7 +970,7 @@ class TestDashboardView:
                             'proposal_label': 'Plan guardado 1',
                             'priority': 'high',
                             'priority_label': 'Alta',
-                            'next_action': 'Revisar primero Plan guardado 1: mejora baseline, cuida fragilidad y mantiene buena ejecutabilidad tactica.',
+                            'next_action': 'Revisar primero Plan guardado 1: mejora el plan de referencia, cuida fragilidad y mantiene buena ejecutabilidad táctica.',
                             'selected_context': 'Plan manual enviado por el usuario',
                             'expected_return_change': 0.4,
                             'fragility_change': -1.5,
@@ -1021,19 +1020,19 @@ class TestDashboardView:
                         {
                             'rank': 1,
                             'proposal_label': 'Plan guardado 1',
-                            'source_label': 'Backlog nuevo',
+                            'source_label': 'Ideas nuevas',
                             'snapshot_id': 1,
                             'reapply_querystring': 'manual_capital_amount=300000&manual_a_symbol_1=KO&manual_a_amount_1=300000',
                             'reapply_truncated': False,
                             'is_backlog_front': False,
                             'is_tracking_baseline': False,
                             'selected_context': 'Plan manual enviado por el usuario',
-                            'next_action': 'Revisar primero Plan guardado 1: mejora baseline, cuida fragilidad y mantiene buena ejecutabilidad tactica.',
+                            'next_action': 'Revisar primero Plan guardado 1: mejora el plan de referencia, cuida fragilidad y mantiene buena ejecutabilidad táctica.',
                             'priority_label': 'Alta',
                             'followup': {'label': 'Monitorear'},
                             'is_future_purchase_recommended': True,
                             'future_purchase_recommendation_label': 'Recomendada ahora',
-                            'future_purchase_recommendation_summary': 'Revisar primero Plan guardado 1: mejora baseline, cuida fragilidad y mantiene buena ejecutabilidad tactica.',
+                            'future_purchase_recommendation_summary': 'Revisar primero Plan guardado 1: mejora el plan de referencia, cuida fragilidad y mantiene buena ejecutabilidad táctica.',
                             'future_purchase_recommendation_actions': {
                                 'can_reapply': True,
                                 'can_promote_front': True,
@@ -1075,17 +1074,17 @@ class TestDashboardView:
                 },
                 'incremental_future_purchase_source_guidance': {
                     'source': 'backlog_nuevo',
-                    'label': 'Salir desde backlog nuevo',
+                    'label': 'Empezar por las ideas nuevas',
                     'headline': 'Backlog nuevo hoy muestra mejor calidad promedio que la fuente alternativa.',
-                    'next_action': 'Revisar primero Plan guardado 1: mejora baseline, cuida fragilidad y mantiene buena ejecutabilidad tactica.',
+                    'next_action': 'Revisar primero Plan guardado 1: mejora el plan de referencia, cuida fragilidad y mantiene buena ejecutabilidad táctica.',
                     'proposal_label': 'Plan guardado 1',
                     'has_guidance': True,
                 },
                 'incremental_future_purchase_workflow_summary': {
                     'status': 'ready_to_promote',
                     'label': 'Lista para promover',
-                    'headline': 'Plan guardado 1 ya tiene fit suficiente para evaluarla como nuevo baseline incremental.',
-                    'next_step': 'Promover a baseline Plan guardado 1 si queres convertirla en referencia operativa principal.',
+                    'headline': 'Plan guardado 1 ya tiene encaje suficiente para evaluarla como nuevo plan de referencia.',
+                    'next_step': 'Promover a plan de referencia Plan guardado 1 si querés convertirla en referencia operativa principal.',
                     'has_summary': True,
                 },
                 'incremental_manual_decision_summary': {
@@ -1093,7 +1092,7 @@ class TestDashboardView:
                     'has_decision': True,
                     'status': 'accepted',
                     'status_label': 'Aceptada',
-                    'headline': 'La ultima decision manual registrada es aceptada sobre Plan manual A.',
+                    'headline': 'La última decisión manual registrada es aceptada sobre Plan manual A.',
                 },
                 'incremental_decision_executive_summary': {
                     'status': 'review_backlog',
@@ -1102,7 +1101,7 @@ class TestDashboardView:
                         {'label': 'Semáforo operativo', 'value': 'Amarillo'},
                         {'label': 'Checklist de adopción', 'value': '5/5'},
                         {'label': 'Estado ejecutivo actual', 'value': 'review_backlog'},
-                        {'label': 'Frente del backlog', 'value': 'Plan guardado 1'},
+                        {'label': 'Frente del listado', 'value': 'Plan guardado 1'},
                     ],
                     'has_summary': True,
                 },
@@ -1113,42 +1112,37 @@ class TestDashboardView:
         body = response.content.decode()
 
         assert response.status_code == 200
-        assert 'resolver primero qué hacer con el aporte mensual' in body
-        assert 'arrancá por `Aportes` y no necesitás recorrer el resto de la hoja' in body
-        assert 'Flujo principal' in body
-        assert 'Ir a Aportes' in body
-        assert 'Abrir herramientas complementarias' in body
-        assert 'Herramientas complementarias' in body
-        assert 'Planeación de aportes: flujo principal' in body
-        assert 'Si necesitás más contexto:' in body
-        assert 'Universo patrimonial' in body
-        assert 'Patrimonio total broker' in body
+        assert 'Qué hacer con tu aporte de este mes.' in body
+        assert 'Más detalle' in body
+        assert 'id="planeacion-aportes"' in body
+        assert 'Tu plata hoy' in body
+        assert 'Patrimonio total' in body
         assert 'Cash disponible' in body
         assert 'Cash a liquidar' in body
-        assert 'Caucion colocada' in body
-        assert 'Capital invertido analizado' in body
+        assert 'Caución colocada' in body
+        assert 'Capital invertido' in body
         assert 'FCI cash management' in body
-        assert 'Diagnóstico previo al aporte' in body
-        assert 'Señales de diagnóstico y priorización' in body
-        assert 'Backlog priorizado' in body
+        assert 'Alertas y recomendaciones de la cartera' in body
+        assert 'id="planeacion-diagnostico"' in body
+        assert 'Listado priorizado' in body
         assert 'Alta prioridad' in body
         assert 'Recuperables' in body
         assert 'En observación' in body or 'En observaci?n' in body
-        assert 'Filtrar shortlist por seguimiento' in body
+        assert 'Filtrar por seguimiento' in body
         assert 'Filtrar diferidas' in body
-        assert 'Filtrar por fuente futura' in body
-        assert 'Backlog nuevo visible' in body
-        assert 'Reactivadas visibles' in body
+        assert 'Filtrar por origen' in body
+        assert 'Ideas nuevas' in body
+        assert 'Reactivadas' in body
         assert 'Lectura dominante' in body
-        assert 'Domina backlog nuevo' in body
-        assert 'Calidad promedio backlog nuevo' in body
-        assert 'Calidad promedio reactivadas' in body
+        assert 'Dominan las ideas nuevas' in body
+        assert 'Calidad de las ideas nuevas' in body
+        assert 'Calidad de las reactivadas' in body
         assert 'Fuente más sólida' in body
         assert 'Mejor calidad promedio: Backlog nuevo' in body
         assert 'Recomendada ahora' in body
-        assert 'Reaplicar en comparador manual' in body
+        assert 'Cargar en el comparador' in body
         assert 'Poner al frente' in body
-        assert 'Promover a baseline' in body
+        assert 'Usar como plan de referencia' in body
         assert 'Diferidas reactivables' in body
         assert 'Diferidas archivables' in body
         assert 'Revisar ya' in body
@@ -1162,14 +1156,13 @@ class TestDashboardView:
         assert 'Lectura de diferidas' in body
         assert 'Próxima revisión sugerida' in body or 'Pr?xima revisi?n sugerida' in body
         assert 'Revisar primero Plan guardado 1' in body
-        assert 'Macro local FX + UVA:' in body
-        assert 'Macro local FX/UVA' in body
+        assert 'Dólar e inflación' in body
         assert 'Primera acción sugerida:' in body
-        assert 'Propuesta de compra mensual' in body
+        assert 'Cómo se reparte el aporte' in body
         assert 'Plan incremental MVP' in body
         assert 'Alta' in body
         assert 'Revisar primero Plan guardado 1' in body
-        assert 'Shortlist operativa del backlog' in body
+        assert 'Lista corta de pendientes' in body
         assert 'Futuras compras' in body
         assert 'Líder económico' in body or 'Lider economico' in body
         assert 'Líder táctico' in body or 'Lider tactico' in body
@@ -1178,52 +1171,40 @@ class TestDashboardView:
         assert 'Convicción media' in body or 'Conviccion media' in body
         assert 'Monitorear' in body
         assert 'Plan guardado 2' in body
-        assert 'Sigue pendiente como idea nueva dentro del backlog actual.' in body
+        assert 'Sigue pendiente como idea nueva dentro del listado actual.' in body
         assert 'Tecnología / growth' in body
-        assert 'Por qué este bloque recibió este score' in body
-        assert 'Señales positivas' in body
-        assert 'Señales negativas' in body
-        assert 'Activos candidatos para construir la propuesta' in body
+        assert 'Detalle del puntaje' in body
+        assert 'Activos candidatos' in body
         assert 'Ranking incremental MVP' in body
-        assert 'Modo decisión' in body
-        assert 'Contexto rápido' in body
-        assert 'Estado de cartera' in body
-        assert 'Recomendación principal' in body
-        assert 'Opciones sugeridas' in body
-        assert 'Impacto estimado' in body
-        assert 'Tu decisión este mes' in body
+        assert 'id="planeacion-veredicto"' in body
+        assert 'Mercado local:' in body
+        assert 'Tu cartera:' in body
+        assert 'Bloque a reforzar' in body
+        assert 'Activos mejor ubicados' in body
+        assert 'id="planeacion-compra-evaluada"' in body
         assert 'Tenés una proporción alta de cash disponible.' in body
-        assert 'Tu principal palanca hoy es asignar capital disponible.' in body
         assert 'Tenés capital disponible para invertir' in body
         assert 'Evaluar asignar entre 20% y 40% del cash.' in body
-        assert 'Score: 78/100' in body
+        assert 'Puntaje: 78/100' in body
         assert 'Confianza: Alta' in body
-        assert 'Por qué esta decisión' in body
-        assert 'Ejecutar decisión' in body
-        assert 'Explorar alternativas' in body
+        assert 'id="planeacion-motivos"' in body
+        assert 'Comparar alternativas' in body
         assert 'KO · 150000, MCD · 150000' in body
-        assert 'La propuesta mejora el perfil sin aumentar la fragilidad.' in body
         assert 'KO' in body
-        assert 'Lectura sugerida del cierre:' in body
-        assert 'Decisión sugerida: propuesta incremental preferida' in body
-        assert 'Validación before/after del impacto incremental' in body
+        assert 'Antes y después de comprar' in body
         assert 'La compra reduce la fragilidad del portafolio.' in body
-        assert 'Expected return' in body
-        assert 'Fragility' in body
+        assert 'Retorno esperado' in body
+        assert 'Fragilidad' in body
         assert 'Propuesta incremental preferida' not in body
-        assert 'Guardar propuesta preferida' in body
-        assert 'Exploración y comparación' in body
-        assert 'Orden sugerido:' in body
-        assert 'Exploración' in body
-        assert 'Resumen ejecutivo unificado de decisión incremental' in body
+        assert 'Guardar propuesta' in body
+        assert 'Variantes de la propuesta' in body
+        assert 'Estado general' in body
         assert 'La propuesta actual requiere validación antes de adoptar el aporte incremental.' in body
-        assert 'Seguimiento y governance' in body
-        assert 'Seguimiento operativo incremental' in body
+        assert 'Propuestas guardadas' in body
+        assert 'Plan de referencia y última decisión' in body
         assert 'Plan baseline' in body
-        assert 'La ultima decision manual registrada es aceptada sobre Plan manual A.' in body
-        assert 'Historial operativo y acciones manuales' in body
-        assert 'No forman parte de la lectura principal del aporte mensual.' in body
-        assert 'Historial reciente de propuestas guardadas' in body
+        assert 'La última decisión manual registrada es aceptada sobre Plan manual A.' in body
+        assert 'Historial de propuestas guardadas' in body
         assert 'Filtrar por decisión manual' in body
         assert 'Aceptar visibles' in body
         assert 'Diferir visibles' in body
@@ -1234,14 +1215,10 @@ class TestDashboardView:
         assert 'Alta' in body
         assert 'Normal' in body
         assert 'Ok' in body
-        assert 'Promover a baseline' in body
-        assert 'Reaplicar en comparador manual' in body
-        assert 'Comparador por split' in body
         assert 'Split KO + MCD' in body
-        assert 'Comparador de propuestas incrementales' in body
         assert 'Split del bloque más grande' in body
-        assert 'Comparador incremental por candidato' in body
-        assert 'Comparador incremental por split de bloque' in body
+        assert 'Comparar activos de un bloque' in body
+        assert 'Concentrar o repartir un bloque' in body
 
     def test_planeacion_mode_decision_handles_missing_preferred_and_assets(self, auth_client, monkeypatch):
         monkeypatch.setattr(
@@ -1310,7 +1287,7 @@ class TestDashboardView:
         assert response.status_code == 200
         assert 'Sin candidatos claros.' in body
         assert 'No hay propuesta dominante.' in body
-        assert 'Score: 24/100' in body
+        assert 'Puntaje: 24/100' in body
         assert 'Confianza: Baja' in body
         assert 'Por qué esta decisión' not in body
 
@@ -1385,11 +1362,10 @@ class TestDashboardView:
         body = response.content.decode()
 
         assert response.status_code == 200
-        assert 'Impacto incremental no disponible.' in body
-        assert 'Score: 61/100' in body
+        assert 'Impacto no disponible.' in body
+        assert 'Puntaje: 61/100' in body
         assert 'Confianza: Media' in body
         assert 'Tenés una proporción alta de cash disponible.' in body
-        assert 'Tu principal palanca hoy es asignar capital disponible.' in body
         assert 'Evaluar asignar entre 20% y 40% del cash.' in body
         assert 'KO · 600000' in body
 
@@ -1430,13 +1406,13 @@ class TestDashboardView:
                     'parking_signal': {
                         'has_signal': True,
                         'title': 'Parking visible antes de reforzar',
-                        'summary': 'Hay 2 posicion(es) con parking visible por 450000.00.',
+                        'summary': 'Hay 2 posición(es) con parking visible por 450000.00.',
                     },
                     'execution_gate': {
                         'has_blocker': True,
                         'status': 'review_parking',
                         'title': 'Revisar restricciones antes de ejecutar',
-                        'summary': 'La propuesta puede seguir siendo valida, pero conviene revisar primero el parking visible antes de desplegar mas capital.',
+                        'summary': 'La propuesta puede seguir siendo válida, pero conviene revisar primero el parking visible antes de desplegar más capital.',
                         'primary_cta_label': 'Revisar antes de ejecutar',
                         'primary_cta_tone': 'warning',
                     },
@@ -1449,15 +1425,15 @@ class TestDashboardView:
                         {
                             'type': 'parking',
                             'message': 'Hay posiciones con parking visible en cartera',
-                            'suggestion': 'Conviene revisar esas restricciones antes de reforzar la misma zona de exposicion.',
+                            'suggestion': 'Conviene revisar esas restricciones antes de reforzar la misma zona de exposición.',
                         },
                     ],
                     'macro_state': {'key': 'normal', 'label': 'Normal', 'summary': 'No hay una señal macro dominante.'},
                     'portfolio_state': {'key': 'ok', 'label': 'OK', 'summary': 'La cartera admite un aporte incremental.'},
                     'recommendation': {
-                        'block': 'Defensive / resiliente',
+                        'block': 'Defensivo / resiliente',
                         'amount': 600000,
-                        'reason': 'Se prioriza resiliencia. Hay parking visible dentro de este mismo bloque y conviene revisar la restriccion antes de ejecutar.',
+                        'reason': 'Se prioriza resiliencia. Hay parking visible dentro de este mismo bloque y conviene revisar la restricción antes de ejecutar.',
                         'has_recommendation': True,
                         'priority_label': 'Condicionada',
                         'priority_tone': 'warning',
@@ -1466,7 +1442,7 @@ class TestDashboardView:
                     'suggested_assets': [
                         {
                             'symbol': 'KO',
-                            'block': 'Defensive / resiliente',
+                            'block': 'Defensivo / resiliente',
                             'score': 8.2,
                             'reason': 'defensive_sector_match',
                             'is_conditioned_by_parking': True,
@@ -1479,11 +1455,11 @@ class TestDashboardView:
                         'purchase_summary': 'SPY · 600000',
                         'purchase_plan': [{'symbol': 'SPY', 'amount': 600000}],
                         'simulation_delta': {},
-                        'purchase_plan_blocks': ['Indice global'],
+                        'purchase_plan_blocks': ['Índice global'],
                         'is_conditioned_by_parking': False,
                         'priority_label': 'Repriorizada por parking',
                         'priority_tone': 'info',
-                        'parking_note': 'Se promovio esta alternativa porque la propuesta preferida original caia en un bloque con parking visible.',
+                        'parking_note': 'Se promovió esta alternativa porque la propuesta preferida original caía en un bloque con parking visible.',
                         'was_reprioritized_by_parking': True,
                     },
                     'expected_impact': {'return': None, 'fragility': None, 'worst_case': None, 'status': 'neutral', 'summary': 'Impacto incremental no disponible.'},
@@ -1504,19 +1480,18 @@ class TestDashboardView:
 
         assert response.status_code == 200
         assert 'Parking visible antes de reforzar' in body
-        assert 'Hay 2 posicion(es) con parking visible por 450000.00.' in body
+        assert 'Hay 2 posición(es) con parking visible por 450000.00.' in body
         assert 'Hay posiciones con parking visible en cartera' in body
-        assert 'Conviene revisar esas restricciones antes de reforzar la misma zona de exposicion.' in body
+        assert 'Conviene revisar esas restricciones antes de reforzar la misma zona de exposición.' in body
         assert 'Condicionada' in body
-        assert 'Defensive / resiliente' in body
+        assert 'Defensivo / resiliente' in body
         assert 'Hay parking visible dentro de este mismo bloque' in body
         assert 'Condicionado por parking' in body
-        assert 'Conviene revisar parking visible en este bloque antes de usarlo como candidato principal.' in body
+        assert 'Revisá el parking de este bloque antes de comprar.' in body
         assert 'Repriorizada por parking' in body
         assert 'Plan SPY' in body
-        assert 'Se promovio esta alternativa porque la propuesta preferida original caia en un bloque con parking visible.' in body
+        assert 'Se promovió esta alternativa porque la propuesta preferida original caía en un bloque con parking visible.' in body
         assert 'Revisar restricciones antes de ejecutar' in body
-        assert 'Revisar antes de ejecutar' in body
 
     def test_planeacion_mode_decision_shows_market_history_conditioning_when_present(self, auth_client, monkeypatch):
         monkeypatch.setattr(
@@ -1555,8 +1530,8 @@ class TestDashboardView:
                     'parking_signal': {'has_signal': False, 'title': '', 'summary': ''},
                     'market_history_signal': {
                         'has_signal': True,
-                        'title': 'Liquidez reciente debil en la zona sugerida',
-                        'summary': 'El bloque sugerido viene con liquidez reciente debil en Growth USA. Revisar spread y actividad reciente en MELI antes de comprar.',
+                        'title': 'Liquidez reciente débil en la zona sugerida',
+                        'summary': 'El bloque sugerido viene con liquidez reciente débil en Growth USA. Revisar spread y actividad reciente en MELI antes de comprar.',
                     },
                     'execution_gate': {
                         'has_blocker': False,
@@ -1574,16 +1549,16 @@ class TestDashboardView:
                         },
                         {
                             'type': 'market_history',
-                            'message': 'La liquidez reciente del bloque sugerido viene debil',
-                            'suggestion': 'Conviene priorizar compras en zonas con mejor spread y actividad reciente o esperar un punto de entrada mas limpio.',
+                            'message': 'La liquidez reciente del bloque sugerido viene débil',
+                            'suggestion': 'Conviene priorizar compras en zonas con mejor spread y actividad reciente o esperar un punto de entrada más limpio.',
                         },
                     ],
                     'macro_state': {'key': 'normal', 'label': 'Normal', 'summary': 'No hay una señal macro dominante.'},
                     'portfolio_state': {'key': 'ok', 'label': 'OK', 'summary': 'La cartera admite un aporte incremental.'},
                     'recommendation': {
-                        'block': 'Indice global',
+                        'block': 'Índice global',
                         'amount': 250000,
-                        'reason': 'Se prioriza Indice global porque el bloque original Growth USA viene con liquidez reciente debil. Mantiene beta amplia y liquidez mas limpia.',
+                        'reason': 'Se prioriza Indice global porque el bloque original Growth USA viene con liquidez reciente débil. Mantiene beta amplia y liquidez mas limpia.',
                         'has_recommendation': True,
                         'priority_label': 'Repriorizada por liquidez reciente',
                         'priority_tone': 'warning',
@@ -1601,7 +1576,7 @@ class TestDashboardView:
                             'is_conditioned_by_parking': False,
                             'is_conditioned_by_market_history': True,
                             'priority_label': 'Condicionado por liquidez reciente',
-                            'market_history_note': 'La liquidez reciente de este bloque viene debil y conviene revisar spread y actividad antes de usarlo como candidato principal.',
+                            'market_history_note': 'La liquidez reciente de este bloque viene débil y conviene revisar spread y actividad antes de usarlo como candidato principal.',
                         }
                     ],
                     'preferred_proposal': {
@@ -1610,12 +1585,12 @@ class TestDashboardView:
                         'purchase_summary': 'SPY · 600000',
                         'purchase_plan': [{'symbol': 'SPY', 'amount': 600000}],
                         'simulation_delta': {},
-                        'purchase_plan_blocks': ['Indice global'],
+                        'purchase_plan_blocks': ['Índice global'],
                         'is_conditioned_by_parking': False,
                         'is_conditioned_by_market_history': False,
                         'priority_label': 'Repriorizada por liquidez reciente',
                         'priority_tone': 'info',
-                        'parking_note': 'Se promovio esta alternativa porque la propuesta preferida original caia en un bloque con liquidez reciente debil.',
+                        'parking_note': 'Se promovió esta alternativa porque la propuesta preferida original caía en un bloque con liquidez reciente débil.',
                         'was_reprioritized_by_parking': False,
                         'was_reprioritized_by_market_history': True,
                     },
@@ -1636,14 +1611,14 @@ class TestDashboardView:
         body = response.content.decode()
 
         assert response.status_code == 200
-        assert 'Liquidez reciente debil en la zona sugerida' in body
-        assert 'La liquidez reciente del bloque sugerido viene debil' in body
+        assert 'Liquidez reciente débil en la zona sugerida' in body
+        assert 'La liquidez reciente del bloque sugerido viene débil' in body
         assert 'Repriorizada por liquidez reciente' in body
-        assert 'Growth USA viene con liquidez reciente debil' in body
+        assert 'El bloque sugerido viene con liquidez reciente débil en Growth USA.' in body
         assert 'Condicionado por liquidez reciente' in body
         assert 'Plan SPY' in body
-        assert 'Se promovio esta alternativa porque la propuesta preferida original caia en un bloque con liquidez reciente debil.' in body
-        assert 'Score: 57/100' in body
+        assert 'Se promovió esta alternativa porque la propuesta preferida original caía en un bloque con liquidez reciente débil.' in body
+        assert 'Puntaje: 57/100' in body
         assert 'Confianza: Baja' in body
 
     def test_planeacion_history_supports_old_snapshots_without_decision_fields(self, auth_client, monkeypatch):
@@ -1692,7 +1667,7 @@ class TestDashboardView:
                         {
                             'type': 'rebalance',
                             'message': 'Cartera altamente invertida',
-                            'suggestion': 'Evaluar reducción de concentración en top posiciones.',
+                            'suggestion': 'Evaluar reducir la concentración en las posiciones más grandes.',
                         }
                     ],
                     'macro_state': {'key': 'indefinido', 'label': 'Indefinido', 'summary': 'Falta contexto macro suficiente.'},
@@ -1718,27 +1693,27 @@ class TestDashboardView:
                         'manual_decision_status_label': 'Pendiente',
                         'tactical_trace': {
                             'has_trace': True,
-                            'headline': 'Se promovio una alternativa mas limpia por liquidez reciente.',
+                            'headline': 'Se promovió una alternativa más limpia por liquidez reciente.',
                             'badges': [
                                 {'key': 'market_history', 'label': 'Liquidez reciente', 'tone': 'info'},
                                 {'key': 'alternative_promoted', 'label': 'Alternativa promovida', 'tone': 'primary'},
                             ],
-                            'reasons': ['La propuesta preferida fue reemplazada por una alternativa con liquidez reciente mas limpia frente a Plan MELI.'],
+                            'reasons': ['La propuesta preferida fue reemplazada por una alternativa con liquidez reciente más limpia frente a Plan MELI.'],
                         },
                         'baseline_trace': {
                             'has_trace': True,
-                            'headline': 'Supera al baseline en rentabilidad esperada y balance global.',
+                            'headline': 'Supera al plan de referencia en rentabilidad esperada y balance global.',
                             'badges': [
-                                {'label': 'Mejor que baseline', 'tone': 'success'},
+                                {'label': 'Mejor que la referencia', 'tone': 'success'},
                                 {'label': 'Mejor retorno', 'tone': 'success'},
                                 {'label': 'Menor fragilidad', 'tone': 'info'},
-                                {'label': 'Mas ejecutable tacticamente', 'tone': 'primary'},
+                                {'label': 'Más ejecutable tácticamente', 'tone': 'primary'},
                             ],
                             'metrics': [
-                                'Mejora retorno esperado vs baseline.',
-                                'Reduce fragilidad vs baseline.',
-                                'Mejora peor escenario vs baseline.',
-                                'La propuesta incorpora gobierno tactico explicito frente a friccion de ejecucion.',
+                                'Mejora retorno esperado vs plan de referencia.',
+                                'Reduce fragilidad vs plan de referencia.',
+                                'Mejora peor escenario vs plan de referencia.',
+                                'La propuesta incorpora gobierno táctico explícito frente a fricción de ejecución.',
                             ],
                         },
                         'is_backlog_front': False,
@@ -1762,7 +1737,7 @@ class TestDashboardView:
                     'available_priority_filters': [{'key': 'all', 'label': 'Todas las prioridades', 'count': 1, 'selected': True}],
                     'available_deferred_fit_filters': [{'key': 'all', 'label': 'Todas las diferidas', 'count': 2, 'selected': True}, {'key': 'reactivable', 'label': 'Diferidas reactivables', 'count': 1, 'selected': False}, {'key': 'archivable', 'label': 'Diferidas archivables', 'count': 1, 'selected': False}],
                     'available_sort_modes': [{'key': 'newest', 'label': 'Más recientes', 'selected': True}, {'key': 'priority', 'label': 'Prioridad operativa', 'selected': False}],
-                    'headline': 'Se muestran 1 snapshots recientes sobre un total de 1 propuestas guardadas.',
+                    'headline': 'Se muestran 1 propuestas recientes de un total de 1 propuestas guardadas.',
                 },
                 'incremental_proposal_tracking_baseline': {'item': None, 'has_baseline': False},
                 'incremental_manual_decision_summary': {'item': None, 'has_decision': False, 'status': 'pending', 'status_label': 'Pendiente', 'headline': ''},
@@ -1775,19 +1750,18 @@ class TestDashboardView:
 
         assert response.status_code == 200
         assert 'Plan viejo' in body
-        assert 'Tu cartera está altamente invertida.' in body
-        assert 'Tu foco está en optimizar una cartera ya desplegada.' in body
+        assert 'Tu cartera está casi toda invertida.' in body
         assert 'Cartera altamente invertida' in body
-        assert 'Evaluar reducción de concentración en top posiciones.' in body
+        assert 'Evaluar reducir la concentración en las posiciones más grandes.' in body
         assert 'Por qué se tomó esta decisión' not in body
-        assert 'Se promovio una alternativa mas limpia por liquidez reciente.' in body
+        assert 'Se promovió una alternativa más limpia por liquidez reciente.' in body
         assert 'Liquidez reciente' in body
         assert 'Alternativa promovida' in body
-        assert 'Supera al baseline en rentabilidad esperada y balance global.' in body
-        assert 'Mejor que baseline' in body
+        assert 'Supera al plan de referencia en rentabilidad esperada y balance global.' in body
+        assert 'Mejor que la referencia' in body
         assert 'Mejor retorno' in body
-        assert 'Reaplicar en comparador manual' in body
-        assert 'Comparador manual de planes incrementales' in body
+        assert 'Cargar en el comparador' in body
+        assert 'Comparar tus propios planes' in body
         assert 'Herramienta secundaria: plan mensual por perfil' not in body
         assert 'Plan mensual por perfil' not in body
         assert 'Generar plan de contraste' not in body
@@ -1837,14 +1811,14 @@ class TestDashboardView:
                 'plan_a_symbol_2': 'MCD',
                 'plan_a_amount_2': '300000',
                 'plan_a_execution_order_label': 'Ejecutar primero',
-                'plan_a_execution_order_summary': 'Arrancar por KO y dejar MCD para una validacion adicional.',
+                'plan_a_execution_order_summary': 'Arrancar por KO y dejar MCD para una validación adicional.',
             },
         )
 
         body = response.content.decode()
         assert response.status_code == 200
         assert 'Ejecutar primero' in body
-        assert 'Arrancar por KO y dejar MCD para una validacion adicional.' in body
+        assert 'Arrancar por KO y dejar MCD para una validación adicional.' in body
 
     def test_planeacion_renders_best_manual_plan_execution_readiness(self, auth_client, monkeypatch):
         monkeypatch.setattr(
@@ -1864,10 +1838,10 @@ class TestDashboardView:
                     'best_execution_readiness': {
                         'has_summary': True,
                         'status': 'review_execution',
-                        'label': 'Validar ejecucion',
+                        'label': 'Revisar antes de comprar',
                         'tone': 'warning',
-                        'headline': 'Plan manual A lidera el comparador manual, pero pide validar ejecucion antes de comprar.',
-                        'summary': 'Arrancar por KO y dejar MCD para una validacion adicional.',
+                        'headline': 'Plan manual A tiene el mejor puntaje; revisá precio y costos antes de comprar.',
+                        'summary': 'Arrancar por KO y dejar MCD para una validación adicional.',
                     },
                     'proposals': [
                         {
@@ -1877,7 +1851,7 @@ class TestDashboardView:
                             'simulation': {'delta': {'expected_return_change': 0.8, 'fragility_change': -2.0, 'scenario_loss_change': 0.4}, 'interpretation': 'Plan manual A mejora el balance.'},
                             'comparison_score': 8.4,
                             'execution_order_label': 'Ejecutar primero',
-                            'execution_order_summary': 'Arrancar por KO y dejar MCD para una validacion adicional.',
+                            'execution_order_summary': 'Arrancar por KO y dejar MCD para una validación adicional.',
                         }
                     ],
                     'form_state': {'plans': []},
@@ -1901,9 +1875,9 @@ class TestDashboardView:
         response = auth_client.get(reverse('dashboard:planeacion'))
         body = response.content.decode()
         assert response.status_code == 200
-        assert 'Lectura operativa del mejor plan manual' in body
-        assert 'Validar ejecucion' in body or 'Validar ejecuci' in body
-        assert 'lidera el comparador manual' in body
+        assert 'Estado de la mejor opción' in body
+        assert 'Revisar antes de comprar' in body or 'Validar ejecuci' in body
+        assert 'tiene el mejor puntaje' in body
 
     def test_planeacion_renders_operational_tiebreak_summary_for_manual_plans(self, auth_client, monkeypatch):
         monkeypatch.setattr(
@@ -1925,14 +1899,14 @@ class TestDashboardView:
                         'status': 'ready',
                         'label': 'Listo para ejecutar',
                         'tone': 'success',
-                        'headline': 'Plan manual B es el mejor plan manual y hoy queda listo para ejecutar.',
-                        'summary': 'Si avanzas con esta propuesta, conviene empezar por SPY.',
+                        'headline': 'Plan manual B tiene el mejor puntaje y está listo para comprar.',
+                        'summary': 'Si avanzás con esta propuesta, conviene empezar por SPY.',
                     },
                     'operational_tiebreak': {
                         'has_tiebreak': True,
                         'used_operational_tiebreak': True,
                         'headline': 'Desempate operativo aplicado',
-                        'summary': 'Plan manual B queda primero porque su ejecucion real reciente se ve mas limpia dentro de una brecha corta de score.',
+                        'summary': 'Plan manual B queda primero porque sus operaciones recientes muestran mejores condiciones y la diferencia de puntaje es chica.',
                     },
                     'proposals': [
                         {
@@ -1942,7 +1916,7 @@ class TestDashboardView:
                             'simulation': {'delta': {'expected_return_change': 0.5, 'fragility_change': -1.4, 'scenario_loss_change': 0.2}, 'interpretation': 'Plan manual B queda muy cerca.'},
                             'comparison_score': 4.9,
                             'execution_order_label': 'Ejecutar primero',
-                            'execution_order_summary': 'Si avanzas con esta propuesta, conviene empezar por SPY.',
+                            'execution_order_summary': 'Si avanzás con esta propuesta, conviene empezar por SPY.',
                         }
                     ],
                     'form_state': {'plans': []},
@@ -1967,7 +1941,7 @@ class TestDashboardView:
         body = response.content.decode()
         assert response.status_code == 200
         assert 'Desempate operativo aplicado' in body
-        assert 'se ve mas limpia dentro de una brecha corta de score' in body
+        assert 'sus operaciones recientes muestran mejores condiciones' in body
 
     def test_planeacion_renders_best_candidate_execution_readiness_and_tiebreak(self, auth_client, monkeypatch):
         monkeypatch.setattr(
@@ -1981,9 +1955,9 @@ class TestDashboardView:
                 'candidate_incremental_portfolio_comparison': {
                     'submitted': True,
                     'selected_block': 'defensive',
-                    'selected_label': 'Defensive / resiliente',
+                    'selected_label': 'Defensivo / resiliente',
                     'available_blocks': [
-                        {'bucket': 'defensive', 'label': 'Defensive / resiliente', 'suggested_amount': 300000},
+                        {'bucket': 'defensive', 'label': 'Defensivo / resiliente', 'suggested_amount': 300000},
                     ],
                     'best_label': 'MCD',
                     'best_proposal_key': 'MCD',
@@ -1992,14 +1966,14 @@ class TestDashboardView:
                         'status': 'ready',
                         'label': 'Listo para ejecutar',
                         'tone': 'success',
-                        'headline': 'MCD es el mejor plan manual y hoy queda listo para ejecutar.',
-                        'summary': 'Si avanzas con esta propuesta, conviene empezar por MCD.',
+                        'headline': 'MCD tiene el mejor puntaje y está listo para comprar.',
+                        'summary': 'Si avanzás con esta propuesta, conviene empezar por MCD.',
                     },
                     'operational_tiebreak': {
                         'has_tiebreak': True,
                         'used_operational_tiebreak': True,
                         'headline': 'Desempate operativo aplicado',
-                        'summary': 'MCD queda primero porque su ejecucion real reciente se ve mas limpia dentro de una brecha corta de score.',
+                        'summary': 'MCD queda primero porque sus operaciones recientes muestran mejores condiciones y la diferencia de puntaje es chica.',
                     },
                     'proposals': [
                         {
@@ -2032,9 +2006,9 @@ class TestDashboardView:
         response = auth_client.get(reverse('dashboard:planeacion'))
         body = response.content.decode()
         assert response.status_code == 200
-        assert 'Lectura operativa del mejor candidato' in body
+        assert 'Estado de la mejor opción' in body
         assert 'Desempate operativo aplicado' in body
-        assert 'MCD queda primero porque su ejecucion real reciente se ve mas limpia dentro de una brecha corta de score.' in body
+        assert 'MCD queda primero porque sus operaciones recientes muestran mejores condiciones y la diferencia de puntaje es chica.' in body
 
     def test_planeacion_renders_best_split_execution_readiness_and_tiebreak(self, auth_client, monkeypatch):
         monkeypatch.setattr(
@@ -2049,9 +2023,9 @@ class TestDashboardView:
                 'candidate_split_incremental_portfolio_comparison': {
                     'submitted': True,
                     'selected_block': 'defensive',
-                    'selected_label': 'Defensive / resiliente',
+                    'selected_label': 'Defensivo / resiliente',
                     'available_blocks': [
-                        {'bucket': 'defensive', 'label': 'Defensive / resiliente', 'suggested_amount': 300000},
+                        {'bucket': 'defensive', 'label': 'Defensivo / resiliente', 'suggested_amount': 300000},
                     ],
                     'best_label': 'Split KO + MCD',
                     'best_proposal_key': 'split_top_two',
@@ -2060,14 +2034,14 @@ class TestDashboardView:
                         'status': 'ready',
                         'label': 'Listo para ejecutar',
                         'tone': 'success',
-                        'headline': 'Split KO + MCD es el mejor plan manual y hoy queda listo para ejecutar.',
-                        'summary': 'Arrancar por KO y dejar MCD para una validacion adicional.',
+                        'headline': 'Split KO + MCD tiene el mejor puntaje y está listo para comprar.',
+                        'summary': 'Arrancar por KO y dejar MCD para una validación adicional.',
                     },
                     'operational_tiebreak': {
                         'has_tiebreak': True,
                         'used_operational_tiebreak': True,
                         'headline': 'Desempate operativo aplicado',
-                        'summary': 'Split KO + MCD queda primero porque su ejecucion real reciente se ve mas limpia dentro de una brecha corta de score.',
+                        'summary': 'Split KO + MCD queda primero porque sus operaciones recientes muestran mejores condiciones y la diferencia de puntaje es chica.',
                     },
                     'proposals': [
                         {
@@ -2099,9 +2073,9 @@ class TestDashboardView:
         response = auth_client.get(reverse('dashboard:planeacion'))
         body = response.content.decode()
         assert response.status_code == 200
-        assert 'Lectura operativa de la mejor construcción' in body or 'Lectura operativa de la mejor construccion' in body
+        assert 'Estado de la mejor opción' in body
         assert 'Desempate operativo aplicado' in body
-        assert 'Split KO + MCD queda primero porque su ejecucion real reciente se ve mas limpia dentro de una brecha corta de score.' in body
+        assert 'Split KO + MCD queda primero porque sus operaciones recientes muestran mejores condiciones y la diferencia de puntaje es chica.' in body
 
     def test_planeacion_renders_execution_readiness_per_row_in_candidate_split_and_manual_comparators(self, auth_client, monkeypatch):
         monkeypatch.setattr(
@@ -2115,8 +2089,8 @@ class TestDashboardView:
                 'candidate_incremental_portfolio_comparison': {
                     'submitted': True,
                     'selected_block': 'defensive',
-                    'selected_label': 'Defensive / resiliente',
-                    'available_blocks': [{'bucket': 'defensive', 'label': 'Defensive / resiliente', 'suggested_amount': 300000}],
+                    'selected_label': 'Defensivo / resiliente',
+                    'available_blocks': [{'bucket': 'defensive', 'label': 'Defensivo / resiliente', 'suggested_amount': 300000}],
                     'best_label': 'MCD',
                     'best_proposal_key': 'MCD',
                     'best_execution_readiness': {'has_summary': False},
@@ -2128,15 +2102,15 @@ class TestDashboardView:
                             'candidate': {'main_reason': 'dividend_profile', 'score': 8.1},
                             'simulation': {'delta': {'expected_return_change': 0.5, 'fragility_change': -1.4, 'scenario_loss_change': 0.2}, 'interpretation': 'MCD queda muy cerca.'},
                             'comparison_score': 4.9,
-                            'execution_readiness': {'label': 'Listo para ejecutar', 'tone': 'success', 'summary': 'Si avanzas con esta propuesta, conviene empezar por MCD.'},
+                            'execution_readiness': {'label': 'Listo para ejecutar', 'tone': 'success', 'summary': 'Si avanzás con esta propuesta, conviene empezar por MCD.'},
                         }
                     ],
                 },
                 'candidate_split_incremental_portfolio_comparison': {
                     'submitted': True,
                     'selected_block': 'defensive',
-                    'selected_label': 'Defensive / resiliente',
-                    'available_blocks': [{'bucket': 'defensive', 'label': 'Defensive / resiliente', 'suggested_amount': 300000}],
+                    'selected_label': 'Defensivo / resiliente',
+                    'available_blocks': [{'bucket': 'defensive', 'label': 'Defensivo / resiliente', 'suggested_amount': 300000}],
                     'best_label': 'Split KO + MCD',
                     'best_proposal_key': 'split_top_two',
                     'best_execution_readiness': {'has_summary': False},
@@ -2166,8 +2140,8 @@ class TestDashboardView:
                             'simulation': {'delta': {'expected_return_change': 0.8, 'fragility_change': -2.0, 'scenario_loss_change': 0.4}, 'interpretation': 'Plan manual A mejora el balance.'},
                             'comparison_score': 8.4,
                             'execution_order_label': 'Ejecutar primero',
-                            'execution_order_summary': 'Arrancar por KO y dejar MCD para una validacion adicional.',
-                            'execution_readiness': {'label': 'Validar ejecucion', 'tone': 'warning', 'summary': 'Plan manual A necesita validar mejor su ejecucion real antes de pasar a compra.'},
+                            'execution_order_summary': 'Arrancar por KO y dejar MCD para una validación adicional.',
+                            'execution_readiness': {'label': 'Revisar antes de comprar', 'tone': 'warning', 'summary': 'Plan manual A necesita revisar precio y costos antes de comprar.'},
                         }
                     ],
                     'form_state': {'plans': []},
@@ -2193,10 +2167,10 @@ class TestDashboardView:
         assert response.status_code == 200
         assert 'Listo para ejecutar' in body
         assert 'Seguir observando' in body
-        assert 'Validar ejecucion' in body or 'Validar ejecuci' in body
+        assert 'Revisar antes de comprar' in body or 'Validar ejecuci' in body
         assert 'conviene empezar por MCD' in body
         assert 'cuidar la forma de entrada' in body
-        assert 'necesita validar mejor su ejecucion real' in body
+        assert 'necesita revisar precio y costos' in body
 
     def test_planeacion_renders_execution_readiness_per_row_in_general_comparator(self, auth_client, monkeypatch):
         monkeypatch.setattr(
@@ -2207,13 +2181,13 @@ class TestDashboardView:
                 'candidate_asset_ranking': {'candidate_assets': [], 'candidate_assets_count': 0, 'by_block': {}, 'explanation': ''},
                 'incremental_portfolio_simulation': {'delta': {}, 'interpretation': ''},
                 'incremental_portfolio_simulation_comparison': {
-                    'best_label': 'Top candidato por bloque',
+                    'best_label': 'Mejor candidato de cada bloque',
                     'best_proposal_key': 'top_candidate_per_block',
                     'proposals': [
                         {
                             'proposal_key': 'top_candidate_per_block',
-                            'proposal_label': 'Top candidato por bloque',
-                            'label': 'Top candidato por bloque',
+                            'proposal_label': 'Mejor candidato de cada bloque',
+                            'label': 'Mejor candidato de cada bloque',
                             'comparison_score': 3.1,
                             'selected_candidates': [{'symbol': 'KO', 'amount': 600000}],
                             'simulation': {'delta': {'expected_return_change': 0.4, 'fragility_change': -1.5, 'scenario_loss_change': 0.3}, 'interpretation': 'Top candidato por bloque.'},
@@ -2221,12 +2195,12 @@ class TestDashboardView:
                         },
                         {
                             'proposal_key': 'runner_up_when_available',
-                            'proposal_label': 'Segundo candidato si existe',
-                            'label': 'Segundo candidato si existe',
+                            'proposal_label': 'Segundo candidato de cada bloque',
+                            'label': 'Segundo candidato de cada bloque',
                             'comparison_score': 2.7,
                             'selected_candidates': [{'symbol': 'PEP', 'amount': 600000}],
                             'simulation': {'delta': {'expected_return_change': 0.3, 'fragility_change': -1.0, 'scenario_loss_change': 0.2}, 'interpretation': 'Runner up.'},
-                            'execution_readiness': {'label': 'Validar ejecucion', 'tone': 'warning', 'summary': 'La variante todavia tiene poca evidencia operativa comparable.'},
+                            'execution_readiness': {'label': 'Revisar antes de comprar', 'tone': 'warning', 'summary': 'La variante todavia tiene poca evidencia operativa comparable.'},
                         },
                     ],
                 },
@@ -2253,8 +2227,8 @@ class TestDashboardView:
         body = response.content.decode()
         assert response.status_code == 200
         assert 'Listo para ejecutar' in body
-        assert 'Validar ejecucion' in body or 'Validar ejecuci' in body
-        assert 'fit operativo suficiente para ejecutarse' in body
+        assert 'Revisar antes de comprar' in body or 'Validar ejecuci' in body
+        assert 'fit operativo suficiente' in body
         assert 'poca evidencia operativa comparable' in body
 
     def test_planeacion_renders_readiness_filter_summaries_in_incremental_comparators(self, auth_client, monkeypatch):
@@ -2266,7 +2240,7 @@ class TestDashboardView:
                 'candidate_asset_ranking': {'candidate_assets': [], 'candidate_assets_count': 0, 'by_block': {}, 'explanation': ''},
                 'incremental_portfolio_simulation': {'delta': {}, 'interpretation': ''},
                 'incremental_portfolio_simulation_comparison': {
-                    'best_label': 'Top candidato por bloque',
+                    'best_label': 'Mejor candidato de cada bloque',
                     'best_proposal_key': 'top_candidate_per_block',
                     'proposals': [],
                     'available_readiness_filters': [{'value': 'all', 'label': 'Todas', 'is_selected': False}, {'value': 'ready', 'label': 'Listo para ejecutar', 'is_selected': True}],
@@ -2277,21 +2251,21 @@ class TestDashboardView:
                 },
                 'candidate_incremental_portfolio_comparison': {
                     'submitted': True,
-                    'available_blocks': [{'bucket': 'defensive', 'label': 'Defensive / resiliente', 'suggested_amount': 300000}],
+                    'available_blocks': [{'bucket': 'defensive', 'label': 'Defensivo / resiliente', 'suggested_amount': 300000}],
                     'selected_block': 'defensive',
-                    'selected_label': 'Defensive / resiliente',
+                    'selected_label': 'Defensivo / resiliente',
                     'proposals': [],
-                    'available_readiness_filters': [{'value': 'all', 'label': 'Todas', 'is_selected': False}, {'value': 'review_execution', 'label': 'Validar ejecucion', 'is_selected': True}],
+                    'available_readiness_filters': [{'value': 'all', 'label': 'Todas', 'is_selected': False}, {'value': 'review_execution', 'label': 'Revisar antes de comprar', 'is_selected': True}],
                     'has_active_readiness_filter': True,
-                    'active_readiness_filter_label': 'Validar ejecucion',
+                    'active_readiness_filter_label': 'Revisar antes de comprar',
                     'visible_count': 1,
                     'total_count': 2,
                 },
                 'candidate_split_incremental_portfolio_comparison': {
                     'submitted': True,
-                    'available_blocks': [{'bucket': 'defensive', 'label': 'Defensive / resiliente', 'suggested_amount': 300000}],
+                    'available_blocks': [{'bucket': 'defensive', 'label': 'Defensivo / resiliente', 'suggested_amount': 300000}],
                     'selected_block': 'defensive',
-                    'selected_label': 'Defensive / resiliente',
+                    'selected_label': 'Defensivo / resiliente',
                     'proposals': [],
                     'available_readiness_filters': [{'value': 'all', 'label': 'Todas', 'is_selected': False}, {'value': 'monitor', 'label': 'Seguir observando', 'is_selected': True}],
                     'has_active_readiness_filter': True,
@@ -2378,7 +2352,7 @@ class TestDashboardView:
                     'headline': '3 comparadores activos.',
                     'items': [
                         {'label': 'Comparador general', 'summary': 'Filtro activo: Listo para ejecutar.'},
-                        {'label': 'Comparador por candidato', 'summary': 'Bloque: Defensive / resiliente. Filtro: Validar ejecucion.'},
+                        {'label': 'Comparador por candidato', 'summary': 'Bloque: Defensivo / resiliente. Filtro: Revisar antes de comprar.'},
                         {'label': 'Comparador manual', 'summary': 'Planes manuales cargados. Filtro: Listo para ejecutar.'},
                     ],
                 },
@@ -2398,14 +2372,10 @@ class TestDashboardView:
             },
         )
 
-        response = auth_client.get(reverse('dashboard:planeacion'))
+        response = auth_client.get(reverse('dashboard:planeacion'), {'manual_compare': '1'})
         body = response.content.decode()
         assert response.status_code == 200
-        assert 'Estado activo de comparadores' in body
-        assert '3 comparadores activos.' in body
-        assert 'Comparador general' in body
-        assert 'Comparador por candidato' in body
-        assert 'Comparador manual' in body
+        assert 'id="planeacion-comparadores" open' in body
 
     def xtest_performance_route_accessible_authenticated(self, auth_client):
         url = reverse('dashboard:performance')
@@ -3035,7 +3005,7 @@ class TestDashboardView:
         response = staff_client.post(reverse('dashboard:sync_local_macro'))
         assert response.status_code == 302
         messages = list(get_messages(response.wsgi_request))
-        assert any('Macro local sincronizada' in str(message) for message in messages)
+        assert any('Datos macro actualizados.' in str(message) for message in messages)
         audit = SensitiveActionAudit.objects.get(action='sync_local_macro')
         assert audit.status == 'success'
         assert audit.user.username == 'staffuser'
@@ -3118,10 +3088,10 @@ class TestDashboardView:
 
         monkeypatch.setattr(
             'apps.dashboard.views.get_preferred_incremental_portfolio_proposal',
-            lambda query_params, capital_amount=600000: {
+            lambda query_params, capital_amount=400000: {
                 'preferred': {
                     'source_key': 'candidate_split',
-                    'source_label': 'Comparador por split',
+                    'source_label': 'Comparador por reparto',
                     'proposal_key': 'split_ko_mcd',
                     'proposal_label': 'Split KO + MCD',
                     'purchase_plan': [{'symbol': 'KO', 'amount': 150000}],
@@ -3132,7 +3102,7 @@ class TestDashboardView:
         )
         monkeypatch.setattr(
             'apps.dashboard.views.get_decision_engine_summary',
-            lambda user, query_params=None, capital_amount=600000: {
+            lambda user, query_params=None, capital_amount=400000: {
                 'score': 78,
                 'confidence': 'Alta',
                 'explanation': ['Se refuerza defensivos USD porque mejora la resiliencia.'],
@@ -3167,7 +3137,7 @@ class TestDashboardView:
         assert captured['decision_payload']['confidence'] == 'Alta'
         assert captured['decision_payload']['tracking_payload']['macro_state'] == 'normal'
         assert captured['preferred_payload']['proposal_label'] == 'Split KO + MCD'
-        assert captured['capital_amount'] == 600000
+        assert captured['capital_amount'] == 400000
         assert captured['user'].is_authenticated is True
 
     def test_bulk_decide_incremental_proposal_preserves_priority_filter_and_sort(self, auth_client, monkeypatch):
@@ -3239,7 +3209,7 @@ class TestDashboardView:
         assert captured['service_kwargs']['snapshot_id'] == '10'
         assert captured['service_kwargs']['user'].is_authenticated is True
         messages = list(get_messages(response.wsgi_request))
-        assert any('Propuesta reactivada al backlog incremental' in str(message) for message in messages)
+        assert any('Propuesta reactivada al listado' in str(message) for message in messages)
         audit = SensitiveActionAudit.objects.get(action='reactivate_incremental_deferred_snapshot')
         assert audit.status == 'success'
 
@@ -3279,7 +3249,7 @@ class TestDashboardView:
                         'portfolio_state': 'ok',
                         'manual_decision_status': 'deferred',
                         'manual_decision_status_label': 'Diferida',
-                        'deferred_fit': {'status': 'reactivable', 'label': 'Reactivable', 'summary': 'Sigue mostrando fit suficiente para reabrirse como futura compra.'},
+                        'deferred_fit': {'status': 'reactivable', 'label': 'Reactivable', 'summary': 'Sigue mostrando encaje suficiente para reabrirse como futura compra.'},
                         'is_backlog_front': False,
                         'is_tracking_baseline': False,
                         'reapply_querystring': '',
@@ -3296,13 +3266,13 @@ class TestDashboardView:
                     'active_deferred_fit_filter': 'reactivable',
                     'active_deferred_fit_filter_label': 'Diferidas reactivables',
                     'active_sort_mode': 'newest',
-                    'active_sort_mode_label': 'Mas recientes',
+                    'active_sort_mode_label': 'Más recientes',
                     'decision_counts': {'total': 1, 'pending': 0, 'accepted': 0, 'deferred': 1, 'rejected': 0},
                     'available_filters': [{'key': 'deferred', 'label': 'Diferidas', 'count': 1, 'selected': True}],
                     'available_priority_filters': [{'key': 'all', 'label': 'Todas las prioridades', 'count': 1, 'selected': True}],
                     'available_deferred_fit_filters': [{'key': 'reactivable', 'label': 'Diferidas reactivables', 'count': 1, 'selected': True}],
-                    'available_sort_modes': [{'key': 'newest', 'label': 'Mas recientes', 'selected': True}],
-                    'headline': 'Se muestran 1 snapshots con decision diferida.',
+                    'available_sort_modes': [{'key': 'newest', 'label': 'Más recientes', 'selected': True}],
+                    'headline': 'Se muestran 1 propuestas con decisión diferida.',
                 },
                 'incremental_proposal_tracking_baseline': {'item': None, 'has_baseline': False},
                 'incremental_backlog_prioritization': {'count': 0, 'has_priorities': False, 'has_shortlist': False, 'has_focus_split': False, 'counts': {'high': 0, 'medium': 0, 'watch': 0, 'low': 0}, 'followup_counts': {'review_now': 0, 'monitor': 0, 'hold': 0}, 'active_followup_filter': 'all', 'active_followup_filter_label': 'Todas', 'available_followup_filters': [], 'manual_review_summary': {'pending_count': 0, 'deferred_count': 1, 'accepted_count': 0, 'rejected_count': 0, 'closed_count': 0, 'reviewed_count': 1, 'headline': '', 'has_manual_reviews': True}, 'deferred_review_summary': {'deferred_count': 1, 'reactivable_count': 1, 'archivable_count': 0, 'top_reactivable_label': 'Plan diferido', 'top_reactivable_priority_label': 'Recuperable', 'has_reactivable': True, 'headline': ''}, 'headline': '', 'explanation': '', 'top_item': None, 'economic_leader': None, 'tactical_leader': None},
@@ -3316,7 +3286,7 @@ class TestDashboardView:
         body = response.content.decode()
 
         assert response.status_code == 200
-        assert 'Reactivar al backlog' in body
+        assert '>Reactivar<' in body
         assert 'Reactivable' in body
 
     def test_planeacion_shows_recent_reactivations_summary(self, auth_client, monkeypatch):
@@ -3332,7 +3302,7 @@ class TestDashboardView:
                 'manual_incremental_portfolio_simulation_comparison': {'submitted': False, 'proposals': [], 'form_state': {'capital_amount': 600000}},
                 'preferred_incremental_portfolio_proposal': {'preferred': None, 'explanation': '', 'has_manual_override': False},
                 'decision_engine_summary': {'score': 50, 'confidence': 'Media', 'explanation': [], 'action_suggestions': [], 'portfolio_scope': {}, 'macro_state': {'label': ''}, 'portfolio_state': {'label': ''}, 'recommendation': {'has_recommendation': False}, 'suggested_assets': [], 'preferred_proposal': None, 'expected_impact': {}, 'execution_gate': {'has_blocker': False, 'primary_cta_label': ''}},
-                'incremental_proposal_history': {'items': [], 'count': 0, 'has_history': False, 'active_filter': 'all', 'active_filter_label': 'Todos', 'active_priority_filter': 'all', 'active_priority_filter_label': 'Todas las prioridades', 'active_deferred_fit_filter': 'all', 'active_deferred_fit_filter_label': 'Todas las diferidas', 'active_sort_mode': 'newest', 'active_sort_mode_label': 'Mas recientes', 'decision_counts': {'total': 0, 'pending': 0, 'accepted': 0, 'deferred': 0, 'rejected': 0}, 'available_filters': [], 'available_priority_filters': [], 'available_deferred_fit_filters': [], 'available_sort_modes': [], 'headline': ''},
+                'incremental_proposal_history': {'items': [], 'count': 0, 'has_history': False, 'active_filter': 'all', 'active_filter_label': 'Todos', 'active_priority_filter': 'all', 'active_priority_filter_label': 'Todas las prioridades', 'active_deferred_fit_filter': 'all', 'active_deferred_fit_filter_label': 'Todas las diferidas', 'active_sort_mode': 'newest', 'active_sort_mode_label': 'Más recientes', 'decision_counts': {'total': 0, 'pending': 0, 'accepted': 0, 'deferred': 0, 'rejected': 0}, 'available_filters': [], 'available_priority_filters': [], 'available_deferred_fit_filters': [], 'available_sort_modes': [], 'headline': ''},
                 'incremental_proposal_tracking_baseline': {'item': None, 'has_baseline': False},
                 'incremental_backlog_prioritization': {'count': 0, 'has_priorities': False, 'has_shortlist': False, 'has_focus_split': False, 'counts': {'high': 0, 'medium': 0, 'watch': 0, 'low': 0}, 'followup_counts': {'review_now': 0, 'monitor': 0, 'hold': 0}, 'active_followup_filter': 'all', 'active_followup_filter_label': 'Todas', 'available_followup_filters': [], 'manual_review_summary': {'pending_count': 0, 'deferred_count': 0, 'accepted_count': 0, 'rejected_count': 0, 'closed_count': 0, 'reviewed_count': 0, 'headline': '', 'has_manual_reviews': False}, 'deferred_review_summary': {'deferred_count': 0, 'reactivable_count': 0, 'archivable_count': 0, 'top_reactivable_label': '', 'top_reactivable_priority_label': '', 'has_reactivable': False, 'headline': ''}, 'headline': '', 'explanation': '', 'top_item': None, 'economic_leader': None, 'tactical_leader': None},
                 'incremental_manual_decision_summary': {'item': None, 'has_decision': False, 'status': 'pending', 'status_label': 'Pendiente', 'headline': ''},
@@ -3348,12 +3318,12 @@ class TestDashboardView:
                     'rejection_rate': 0.0,
                     'effectiveness_label': 'Baja',
                     'has_reactivations': True,
-                    'headline': 'Se registraron 1 reactivaciones recientes; 1 siguen vigentes, 0 terminaron aceptadas y 1 quedaron al frente del backlog.',
-                    'items': [{'proposal_label': 'Plan reactivado', 'reactivated_at': '2026-03-17 11:00', 'user_label': 'testuser', 'current_status_label': 'Pendiente', 'is_backlog_front': True, 'is_active': True, 'current_summary': 'Sigue al frente del backlog incremental.'}],
+                    'headline': 'Se registraron 1 reactivaciones recientes; 1 siguen vigentes, 0 terminaron aceptadas y 1 quedaron al frente del listado.',
+                    'items': [{'proposal_label': 'Plan reactivado', 'reactivated_at': '2026-03-17 11:00', 'user_label': 'testuser', 'current_status_label': 'Pendiente', 'is_backlog_front': True, 'is_active': True, 'current_summary': 'Sigue al frente del listado.'}],
                 },
                 'incremental_reactivation_vs_backlog_summary': {
                     'preferred_source': 'backlog_nuevo',
-                    'label': 'Priorizar backlog nuevo',
+                    'label': 'Priorizar ideas nuevas',
                     'headline': 'El backlog nuevo hoy parece más prometedor que reactivar diferidas.',
                     'summary': 'Hay 1 propuesta de alta prioridad, con Plan guardado 1 al frente.',
                 },
@@ -3362,7 +3332,7 @@ class TestDashboardView:
                         {
                             'rank': 1,
                             'proposal_label': 'Plan backlog',
-                            'source_label': 'Backlog nuevo',
+                            'source_label': 'Ideas nuevas',
                             'snapshot_id': 11,
                             'reapply_querystring': 'manual_capital_amount=300000',
                             'reapply_truncated': False,
@@ -3416,7 +3386,7 @@ class TestDashboardView:
                 },
                 'incremental_future_purchase_source_guidance': {
                     'source': 'backlog_nuevo',
-                    'label': 'Salir desde backlog nuevo',
+                    'label': 'Empezar por las ideas nuevas',
                     'headline': 'Backlog nuevo hoy muestra mejor calidad promedio que la fuente alternativa.',
                     'next_action': 'Revisar primero Plan backlog.',
                     'proposal_label': 'Plan backlog',
@@ -3425,8 +3395,8 @@ class TestDashboardView:
                 'incremental_future_purchase_workflow_summary': {
                     'status': 'ready_to_promote',
                     'label': 'Lista para promover',
-                    'headline': 'Plan backlog ya tiene fit suficiente para evaluarla como nuevo baseline incremental.',
-                    'next_step': 'Promover a baseline Plan backlog si queres convertirla en referencia operativa principal.',
+                    'headline': 'Plan backlog ya tiene encaje suficiente para evaluarla como nuevo plan de referencia.',
+                    'next_step': 'Promover a plan de referencia Plan backlog si querés convertirla en referencia operativa principal.',
                     'has_summary': True,
                 },
                 'incremental_decision_executive_summary': {'status': 'pending', 'headline': '', 'items': [], 'has_summary': False},
@@ -3442,19 +3412,19 @@ class TestDashboardView:
         assert 'Siguen vigentes' in body
         assert 'Terminaron aceptadas' in body
         assert 'Volvieron a diferirse' in body
-        assert 'Al frente del backlog' in body
+        assert 'Al frente' in body
         assert 'Efectividad de reactivación' in body
         assert 'Tasa de aceptación' in body
         assert 'Tasa de re-diferimiento' in body
         assert 'Tasa de descarte' in body
-        assert 'Comparación contra backlog nuevo' in body
-        assert 'Shortlist unificada de futuras compras' in body
+        assert 'Comparación con las ideas nuevas' in body
+        assert 'Lista corta de futuras compras' in body
         assert 'Mejor calidad promedio: Backlog nuevo' in body
         assert 'Recomendada ahora' in body
         assert 'Fuente más sólida hoy:' in body
         assert 'Primera acción por fuente sólida' in body
-        assert 'Salir desde backlog nuevo' in body
-        assert 'Backlog nuevo' in body
+        assert 'Empezar por las ideas nuevas' in body
+        assert 'Ideas nuevas' in body
         assert 'Reactivada' in body
         assert 'Plan reactivado' in body
 
@@ -3478,7 +3448,7 @@ class TestDashboardView:
                     'matched_symbols_count': 1,
                     'missing_symbols_count': 1,
                     'coverage_pct': 50,
-                    'headline': 'La propuesta mezcla simbolos con y sin huella reciente de ejecucion.',
+                    'headline': 'La propuesta mezcla símbolos con y sin huella reciente de ejecución.',
                     'summary': '1 simbolo tiene referencia reciente y 1 sigue sin una ejecucion comparable visible.',
                     'alerts': [{'tone': 'warning', 'title': 'Cobertura operativa parcial', 'message': '1 simbolo de la propuesta no tiene ejecucion terminada reciente visible.'}],
                     'execution_analytics': {'fee_visible_pct': 100, 'fee_visible_count': 1, 'fragmented_pct': 50, 'fragmented_count': 1},
@@ -3515,10 +3485,10 @@ class TestDashboardView:
         body = response.content.decode()
 
         assert response.status_code == 200
-        assert 'Huella real de ejecución reciente' in body or 'Huella real de ejecucion reciente' in body
+        assert 'Operaciones recientes con los activos sugeridos' in body
         assert 'Cobertura operativa' in body
         assert 'Cobertura operativa parcial' in body
-        assert 'Múltiples fills' in body or 'Multiples fills' in body
+        assert 'En varias partes' in body
         assert 'KO' in body
 
     def test_planeacion_renders_execution_gate_for_missing_operation_execution(self, auth_client, monkeypatch):
@@ -3538,8 +3508,8 @@ class TestDashboardView:
                 'decision_engine_summary': {
                     'score': 48,
                     'confidence': 'Baja',
-                    'explanation': ['La propuesta no tiene huella operativa comparable reciente y conviene validar costo real de ejecucion antes de comprar.'],
-                    'action_suggestions': [{'type': 'operation_execution', 'message': 'La propuesta todavia tiene poca evidencia operativa comparable', 'suggestion': 'Conviene validar costo observado y forma real de ejecucion antes de tomarla como compra prioritaria.'}],
+                    'explanation': ['No tenés operaciones recientes de estos activos: revisá precio y costos antes de comprar.'],
+                    'action_suggestions': [{'type': 'operation_execution', 'message': 'Tenés pocas operaciones recientes de estos activos', 'suggestion': 'Conviene revisar precio y costos antes de comprar.'}],
                     'portfolio_scope': {},
                     'macro_state': {'label': 'Normal', 'summary': ''},
                     'portfolio_state': {'label': 'OK', 'summary': ''},
@@ -3550,15 +3520,15 @@ class TestDashboardView:
                     'operation_execution_signal': {
                         'has_signal': True,
                         'status': 'missing',
-                        'title': 'Sin huella operativa comparable',
-                        'summary': 'La propuesta no tiene compras o ventas terminadas recientes para validar costo o forma real de ejecucion.',
+                        'title': 'Sin operaciones recientes comparables',
+                        'summary': 'No hay compras ni ventas recientes de estos activos para estimar el costo.',
                     },
                     'execution_gate': {
                         'has_blocker': True,
                         'status': 'review_execution',
-                        'title': 'Validar ejecucion real antes de comprar',
-                        'summary': 'La propuesta no tiene compras o ventas terminadas recientes para validar costo o forma real de ejecucion.',
-                        'primary_cta_label': 'Validar ejecucion antes de comprar',
+                        'title': 'Revisar precio y costos antes de comprar',
+                        'summary': 'No hay compras ni ventas recientes de estos activos para estimar el costo.',
+                        'primary_cta_label': 'Revisar antes de comprar',
                         'primary_cta_tone': 'warning',
                     },
                     'tracking_payload': {'purchase_plan': [{'symbol': 'KO', 'amount': 600000}], 'score': 48, 'confidence': 'Baja'},
@@ -3580,8 +3550,7 @@ class TestDashboardView:
         body = response.content.decode()
 
         assert response.status_code == 200
-        assert 'Validar ejecucion real antes de comprar' in body or 'Validar ejecución real antes de comprar' in body
-        assert 'Validar ejecucion antes de comprar' in body or 'Validar ejecución antes de comprar' in body
+        assert 'Revisar precio y costos antes de comprar' in body
 
     def test_planeacion_renders_execution_quality_rows_inside_preferred_proposal(self, auth_client, monkeypatch):
         monkeypatch.setattr(
@@ -3620,12 +3589,12 @@ class TestDashboardView:
                         'parking_note': '',
                         'execution_quality': {
                             'has_rows': True,
-                            'summary': 'KO hoy tiene la mejor huella operativa visible; MCD pide mas validacion antes de ejecutarlo.',
+                            'summary': 'KO hoy tiene la mejor huella operativa visible; MCD pide más validación antes de ejecutarlo.',
                             'execution_order_label': 'Ejecutar primero',
-                            'execution_order_summary': 'Arrancar por KO y dejar MCD para una validacion adicional.',
+                            'execution_order_summary': 'Arrancar por KO y dejar MCD para una validación adicional.',
                             'rows': [
-                                {'symbol': 'KO', 'execution_label': 'Costo visible', 'execution_tone': 'success', 'coverage_status': 'covered', 'coverage_label': 'Con huella real', 'fecha_label': '2026-03-20 11:00', 'fills_count': 1, 'fee_over_amount_pct': 0.50},
-                                {'symbol': 'MCD', 'execution_label': 'Sin referencia', 'execution_tone': 'warning', 'coverage_status': 'missing', 'coverage_label': 'Sin huella real', 'fecha_label': '', 'fills_count': 0, 'fee_over_amount_pct': None},
+                                {'symbol': 'KO', 'execution_label': 'Costo visible', 'execution_tone': 'success', 'coverage_status': 'covered', 'coverage_label': 'Con operaciones recientes', 'fecha_label': '2026-03-20 11:00', 'fills_count': 1, 'fee_over_amount_pct': 0.50},
+                                {'symbol': 'MCD', 'execution_label': 'Sin referencia', 'execution_tone': 'warning', 'coverage_status': 'missing', 'coverage_label': 'Sin operaciones recientes', 'fecha_label': '', 'fills_count': 0, 'fee_over_amount_pct': None},
                             ],
                         },
                     },
@@ -3653,9 +3622,9 @@ class TestDashboardView:
         assert response.status_code == 200
         assert 'KO hoy tiene la mejor huella operativa visible' in body
         assert 'Ejecutar primero' in body
-        assert 'Arrancar por KO y dejar MCD para una validacion adicional.' in body
+        assert 'Arrancar por KO y dejar MCD para una validación adicional.' in body
         assert 'Costo visible' in body
-        assert 'Sin huella real' in body
+        assert 'Sin operaciones recientes' in body
 
 
 

@@ -1,38 +1,29 @@
-<div class="card border-info-subtle shadow-sm mb-4">
-    <div class="card-header bg-light">
-        <h5 class="mb-0">Activos candidatos para construir la propuesta</h5>
-        <small class="text-muted">Lista corta de activos ya presentes en cartera que mejor encajan en los bloques sugeridos, antes de pasar a la propuesta incremental consolidada.</small>
-    </div>
-    <div class="card-body">
-        <p class="text-muted mb-3">{{ candidate_asset_ranking.explanation }}</p>
-        <p class="text-muted mb-3">Usá este ranking para entender qué activos entran en la conversación. La decisión sugerida consolidada queda en el bloque siguiente.</p>
-        <div class="table-responsive">
-            <table class="table table-striped align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th class="text-end">Rank</th>
-                        <th>Activo</th>
-                        <th>Bloque</th>
-                        <th class="text-end">Score</th>
-                        <th>Razón principal</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in candidate_asset_ranking.candidate_assets %}
-                    <tr>
-                        <td class="text-end">{{ item.rank }}</td>
-                        <td><strong>{{ item.asset }}</strong></td>
-                        <td>{{ item.block_label }}</td>
-                        <td class="text-end">{{ item.score|floatformat:2 }}</td>
-                        <td><code>{{ item.main_reason }}</code></td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="5" class="text-muted">Sin activos elegibles para sugerir dentro de los bloques recomendados actuales.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
+{% load planeacion_textos %}
+<h3 class="h6 mb-2">Activos candidatos</h3>
+<p class="small text-muted mb-2">{{ candidate_asset_ranking.explanation }}</p>
+<div class="table-responsive mb-4">
+    <table class="table table-sm align-middle mb-0 planeacion-tabla">
+        <thead>
+            <tr>
+                <th>Bloque</th>
+                <th class="text-end">Puesto</th>
+                <th>Activo</th>
+                <th class="text-end">Puntaje</th>
+                <th>Motivo</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in candidate_asset_ranking.candidate_assets %}
+            <tr>
+                <td>{% ifchanged item.block_label %}<strong>{{ item.block_label }}</strong>{% endifchanged %}</td>
+                <td class="text-end" data-label="Puesto">{{ item.rank }}</td>
+                <td data-label="Activo"><strong>{{ item.asset }}</strong></td>
+                <td class="text-end" data-label="Puntaje">{{ item.score|floatformat:2 }}</td>
+                <td data-label="Motivo">{{ item.main_reason|codigo_claro }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-muted">Sin activos para sugerir en los bloques recomendados.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
 </div>

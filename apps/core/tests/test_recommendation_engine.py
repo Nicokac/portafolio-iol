@@ -158,7 +158,7 @@ def test_analyze_liquidity_returns_expected_recommendations(
     assert result["prioridad"] == expected_priority
 
     if expected_type == "liquidez_excesiva":
-        assert "Liquidez desplegable = cash operativo + caucion tactica + cash management" in result["descripcion"]
+        assert "Liquidez desplegable = cash operativo + caución táctica + cash management" in result["descripcion"]
 
 
 def test_analyze_liquidity_returns_none_on_safe_range(engine):
@@ -590,7 +590,7 @@ def test_prioritize_recommendations_prefers_analytics_v2_for_overlapping_topics(
         {
             "tipo": "concentracion_argentina_alta",
             "prioridad": "alta",
-            "titulo": "Alta Concentracion Argentina",
+            "titulo": "Alta Concentración Argentina",
         },
         {
             "tipo": "analytics_v2_risk_concentration_argentina",
@@ -662,7 +662,7 @@ def test_prioritize_recommendations_prefers_local_sovereign_signal_for_overlappi
         {
             "tipo": "concentracion_argentina_alta",
             "prioridad": "alta",
-            "titulo": "Alta Concentracion Argentina",
+            "titulo": "Alta Concentración Argentina",
         },
         {
             "tipo": "analytics_v2_risk_concentration_argentina",

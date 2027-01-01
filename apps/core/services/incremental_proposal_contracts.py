@@ -5,12 +5,18 @@ def build_incremental_purchase_plan_summary(purchase_plan: list[dict] | None) ->
     normalized_plan = list(purchase_plan or [])
     if not normalized_plan:
         return ""
-    first_items = [
-        f"{item.get('symbol')} ({item.get('amount')})"
-        for item in normalized_plan[:3]
-        if item.get("symbol")
-    ]
-    return ", ".join(first_items)
+    return ", ".join(_describe_purchase(item) for item in normalized_plan[:3] if item.get("symbol"))
+
+
+def _describe_purchase(item: dict) -> str:
+    try:
+        amount = f"${float(item.get('amount')):,.0f}".replace(",", ".")
+    except (TypeError, ValueError):
+        return str(item["symbol"])
+    units = item.get("units")
+    if not units:
+        return f"{item['symbol']} {amount}"
+    return f"{item['symbol']} {amount} ({units} {'unidad' if units == 1 else 'unidades'})"
 
 
 def normalize_incremental_proposal_payload(payload: dict | None) -> dict:

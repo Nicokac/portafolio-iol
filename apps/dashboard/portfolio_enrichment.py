@@ -381,6 +381,12 @@ def build_portfolio_scope_summary(kpis: Dict, cash_components: Dict) -> Dict:
     caucion_colocada = float(kpis.get('caucion_colocada') or 0.0)
     cash_management_fci = float(kpis.get('fci_cash_management') or 0.0)
     cash_available_broker = cash_ars
+    # IOL informa la caucion tambien como saldo a liquidar: se descuenta para no mostrarla dos veces.
+    cash_settling_sin_caucion = (
+        cash_a_liquidar_ars - caucion_colocada
+        if 0 < caucion_colocada <= cash_a_liquidar_ars
+        else cash_a_liquidar_ars
+    )
 
     cash_ratio_total = (cash_available_broker / portfolio_total_broker) if portfolio_total_broker > 0 else 0.0
     caucion_ratio_total = (caucion_colocada / portfolio_total_broker) if portfolio_total_broker > 0 else 0.0
@@ -396,10 +402,16 @@ def build_portfolio_scope_summary(kpis: Dict, cash_components: Dict) -> Dict:
         'cash_available_broker_ars': cash_ars,
         'cash_available_broker_usd': cash_usd,
         'cash_settling_broker': cash_a_liquidar_ars,
+        'cash_settling_sin_caucion': cash_settling_sin_caucion,
+        'titulos_eeuu': float(kpis.get('titulos_eeuu') or 0.0),
         'cash_settling_broker_ars': cash_a_liquidar_ars,
         'cash_settling_broker_usd': cash_a_liquidar_usd,
         'cash_ratio_total': cash_ratio_total,
         'caucion_ratio_total': caucion_ratio_total,
         'invested_ratio_total': invested_ratio_total,
         'fci_ratio_total': fci_ratio_total,
+        'cash_pct_total': cash_ratio_total * 100,
+        'caucion_pct_total': caucion_ratio_total * 100,
+        'invested_pct_total': invested_ratio_total * 100,
+        'fci_pct_total': fci_ratio_total * 100,
     }

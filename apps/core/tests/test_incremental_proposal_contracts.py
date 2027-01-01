@@ -14,7 +14,7 @@ def test_build_incremental_purchase_plan_summary_limits_to_first_three_items():
         ]
     )
 
-    assert summary == "KO (200000), MCD (200000), XLU (200000)"
+    assert summary == "KO $200.000, MCD $200.000, XLU $200.000"
 
 
 def test_normalize_incremental_proposal_payload_builds_common_aliases():
@@ -31,6 +31,6 @@ def test_normalize_incremental_proposal_payload_builds_common_aliases():
 
     assert normalized["proposal_label"] == "Plan manual A"
     assert normalized["label"] == "Plan manual A"
-    assert normalized["purchase_summary"] == "KO (200000)"
+    assert normalized["purchase_summary"] == "KO $200.000"
     assert normalized["simulation_delta"]["expected_return_change"] == 0.12
     assert normalized["simulation"]["interpretation"] == "Mejora el balance defensivo."

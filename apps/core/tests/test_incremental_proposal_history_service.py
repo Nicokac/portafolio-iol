@@ -60,7 +60,7 @@ def test_save_preferred_proposal_persists_snapshot():
     ]
     assert snapshot.macro_state == "normal"
     assert snapshot.portfolio_state == "ok"
-    assert saved["purchase_summary"] == "KO (200000.0), MCD (200000.0)"
+    assert saved["purchase_summary"] == "KO $200.000, MCD $200.000"
     assert saved["simulation"]["delta"]["fragility_change"] == -0.3
     assert saved["simulation"]["interpretation"] == "Mejora el balance defensivo."
     assert saved["decision_score"] == 78
@@ -83,7 +83,7 @@ def test_save_preferred_proposal_prunes_old_history():
             user=user,
             preferred_payload={
                 "source_key": "automatic_variants",
-                "source_label": "Comparador automatico",
+                "source_label": "Comparador automático",
                 "proposal_key": f"plan_{index}",
                 "proposal_label": f"Plan {index}",
                 "purchase_plan": [{"symbol": "SPY", "amount": 100000}],
@@ -135,7 +135,7 @@ def test_serialize_exposes_common_incremental_contract():
 
     assert serialized["proposal_label"] == "Plan manual A"
     assert serialized["label"] == "Plan manual A"
-    assert serialized["purchase_summary"] == "KO (200000.0), MCD (200000.0)"
+    assert serialized["purchase_summary"] == "KO $200.000, MCD $200.000"
     assert serialized["simulation"]["delta"]["expected_return_change"] == 0.12
     assert serialized["simulation"]["interpretation"] == "Mejora el balance defensivo."
     assert serialized["simulation_delta"]["fragility_change"] == -0.3
@@ -159,7 +159,7 @@ def test_normalize_serialized_snapshot_adds_common_aliases():
 
     assert normalized["proposal_label"] == "Plan manual A"
     assert normalized["label"] == "Plan manual A"
-    assert normalized["purchase_summary"] == "ko (200000), mcd (200000)"
+    assert normalized["purchase_summary"] == "ko $200.000, mcd $200.000"
     assert normalized["simulation"]["delta"]["expected_return_change"] == 0.12
     assert normalized["simulation"]["interpretation"] == ""
 
@@ -235,7 +235,7 @@ def test_save_preferred_proposal_appends_governance_trace_from_tracking_payload(
         user=user,
         preferred_payload={
             "source_key": "candidate_split",
-            "source_label": "Comparador por split",
+            "source_label": "Comparador por reparto",
             "proposal_key": "plan_spy",
             "proposal_label": "Plan SPY",
             "purchase_plan": [{"symbol": "SPY", "amount": 100000}],
@@ -244,7 +244,7 @@ def test_save_preferred_proposal_appends_governance_trace_from_tracking_payload(
         decision_payload={
             "score": 61,
             "confidence": "Media",
-            "explanation": ["El contexto macro no invalida la decision principal."],
+            "explanation": ["El contexto macro no invalida la decisión principal."],
             "tracking_payload": {
                 "score": 61,
                 "confidence": "Media",
@@ -269,11 +269,11 @@ def test_save_preferred_proposal_appends_governance_trace_from_tracking_payload(
 
     snapshot = IncrementalProposalSnapshot.objects.get(pk=saved["id"])
     assert snapshot.decision_explanation == [
-        "El contexto macro no invalida la decision principal.",
-        "Hay parking visible en cartera y la decision quedo bajo revision tactica.",
-        "La liquidez reciente observada por IOL pide revisar la ejecucion antes de comprar.",
-        "La recomendacion principal fue repriorizada por parking visible sobre Growth USA.",
-        "La propuesta preferida fue reemplazada por una alternativa con liquidez reciente mas limpia frente a Plan MELI.",
+        "El contexto macro no invalida la decisión principal.",
+        "Hay parking visible en cartera y la decisión quedó bajo revisión táctica.",
+        "La liquidez reciente observada por IOL pide revisar la ejecución antes de comprar.",
+        "La recomendación principal fue repriorizada por parking visible sobre Growth USA.",
+        "La propuesta preferida fue reemplazada por una alternativa con liquidez reciente más limpia frente a Plan MELI.",
     ]
 
 
@@ -478,7 +478,7 @@ def test_get_latest_manual_decision_returns_last_decided_snapshot():
         user=user,
         preferred_payload={
             "source_key": "automatic_variants",
-            "source_label": "Comparador automatico",
+            "source_label": "Comparador automático",
             "proposal_key": "plan_a",
             "proposal_label": "Plan A",
             "purchase_plan": [{"symbol": "KO", "amount": 100000}],
@@ -490,7 +490,7 @@ def test_get_latest_manual_decision_returns_last_decided_snapshot():
         user=user,
         preferred_payload={
             "source_key": "automatic_variants",
-            "source_label": "Comparador automatico",
+            "source_label": "Comparador automático",
             "proposal_key": "plan_b",
             "proposal_label": "Plan B",
             "purchase_plan": [{"symbol": "MCD", "amount": 100000}],

@@ -1,5 +1,6 @@
 from typing import Dict
 
+from apps.dashboard.monthly_contribution import MIN_MONTHLY_CONTRIBUTION
 from apps.core.services.incremental_proposal_history_service import IncrementalProposalHistoryService
 from apps.dashboard.incremental_followup import (
     _build_incremental_adoption_check_item,
@@ -128,7 +129,7 @@ def get_incremental_baseline_drift(
     query_params,
     *,
     user,
-    capital_amount: int | float = 600000,
+    capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
 ) -> Dict:
     """Compara el baseline incremental activo contra la propuesta preferida actual."""
     baseline_payload = get_incremental_proposal_tracking_baseline(user=user)
@@ -275,7 +276,7 @@ def get_incremental_backlog_operational_semaphore(
     query_params,
     *,
     user,
-    capital_amount: int | float = 600000,
+    capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
     limit: int = 5,
 ) -> Dict:
     """Clasifica el estado operativo incremental en semaforo reutilizando baseline, drift y backlog."""
@@ -311,7 +312,7 @@ def get_incremental_followup_executive_summary(
     query_params,
     *,
     user,
-    capital_amount: int | float = 600000,
+    capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
 ) -> Dict:
     """Sintetiza una lectura ejecutiva de seguimiento incremental para Planeacion."""
     preferred_payload = get_preferred_incremental_portfolio_proposal(query_params, capital_amount=capital_amount)
@@ -328,7 +329,7 @@ def get_incremental_adoption_checklist(
     query_params,
     *,
     user,
-    capital_amount: int | float = 600000,
+    capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
 ) -> Dict:
     """Construye un checklist operativo para decidir adopcion de la propuesta incremental actual."""
     preferred_payload = get_preferred_incremental_portfolio_proposal(query_params, capital_amount=capital_amount)
@@ -347,7 +348,7 @@ def get_incremental_decision_executive_summary(
     query_params,
     *,
     user,
-    capital_amount: int | float = 600000,
+    capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
     limit: int = 5,
 ) -> Dict:
     """Consolida la lectura ejecutiva de decision incremental en una sola sintesis."""

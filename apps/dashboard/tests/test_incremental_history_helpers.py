@@ -44,10 +44,10 @@ def test_build_incremental_history_headline_includes_active_suffixes():
         sort_mode="priority",
     )
 
-    assert "snapshots con decision pendiente" in headline
+    assert "propuestas con decisión pendiente" in headline
     assert "Prioridad: Alta" in headline
     assert "Diferidas: Diferidas reactivables" in headline
-    assert "Fuente: Backlog nuevo" in headline
+    assert "Fuente: Ideas nuevas" in headline
 
 
 def test_build_incremental_decision_executive_headline_prioritizes_backlog_review_copy():

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import unicodedata
 from decimal import Decimal
 from typing import Callable
 
@@ -18,6 +19,7 @@ class CandidateAssetRankingService:
     """Rankea activos ya presentes en cartera para reforzar bloques recomendados del aporte mensual."""
 
     MAX_CANDIDATES_PER_BLOCK = 5
+    EMERGING_COUNTRIES = {"latam", "brasil", "china", "emergentes", "em"}
 
     def __init__(
         self,
@@ -29,7 +31,9 @@ class CandidateAssetRankingService:
         scenario_analysis_service: ScenarioAnalysisService | None = None,
         risk_contribution_service: RiskContributionService | None = None,
         covariance_risk_contribution_service: CovarianceAwareRiskContributionService | None = None,
+        impact_scorer: Callable[[str, float], float | None] | None = None,
     ):
+        self.impact_scorer = impact_scorer
         self.monthly_allocation_loader = monthly_allocation_loader or MonthlyAllocationService().build_plan
         self.factor_exposure_service = factor_exposure_service or FactorExposureService()
         self.stress_fragility_service = stress_fragility_service or StressFragilityService()
@@ -40,7 +44,7 @@ class CandidateAssetRankingService:
         )
         self.positions_loader = positions_loader or self.scenario_analysis_service._load_current_positions  # noqa: SLF001
 
-    def build_ranking(self, capital_amount: Decimal | int | float | str = 600000) -> dict:
+    def build_ranking(self, capital_amount: Decimal | int | float | str) -> dict:
         monthly_plan = self.monthly_allocation_loader(capital_amount)
         positions = self.positions_loader() or []
         if not positions:
@@ -53,6 +57,9 @@ class CandidateAssetRankingService:
         analytics = self._load_analytics()
         flat_candidates = []
         by_block = []
+        # El mismo monto para todos: asi el efecto de cada activo es comparable entre si.
+        trial_amount = float(monthly_plan.get("capital_total") or 0) / len(recommended_blocks)
+        impact_by_symbol: dict[str, float | None] = {}
 
         for block_index, block in enumerate(recommended_blocks, start=1):
             bucket = str(block.get("bucket") or "").strip()
@@ -70,14 +77,20 @@ class CandidateAssetRankingService:
                         "block_label": block.get("label", bucket),
                         "score": round(score, 2),
                         "reasons": reasons,
-                        "main_reason": reasons[0] if reasons else "block_match",
+                        "main_reason": (reasons[1:] or reasons or ["block_match"])[0],
                         "market_value": position.market_value,
+                        "impact_score": self._get_impact(position.symbol, trial_amount, impact_by_symbol),
                     }
                 )
 
             sorted_candidates = sorted(
                 block_candidates,
-                key=lambda item: (-float(item["score"]), item["market_value"], item["asset"]),
+                key=lambda item: (
+                    -float(item["score"]),
+                    -(item["impact_score"] if item["impact_score"] is not None else 0.0),
+                    item["market_value"],
+                    item["asset"],
+                ),
             )[: self.MAX_CANDIDATES_PER_BLOCK]
 
             ranked_candidates = [
@@ -106,6 +119,14 @@ class CandidateAssetRankingService:
             "by_block": by_block,
             "explanation": explanation,
         }
+
+    def _get_impact(self, symbol: str, amount: float, cache: dict[str, float | None]) -> float | None:
+        """Efecto de la compra sobre la cartera, para desempatar activos con el mismo puntaje."""
+        if self.impact_scorer is None or amount <= 0:
+            return None
+        if symbol not in cache:
+            cache[symbol] = self.impact_scorer(symbol, amount)
+        return cache[symbol]
 
     def _load_analytics(self) -> dict:
         covariance_result = self.covariance_risk_contribution_service.calculate(top_n=5)
@@ -254,14 +275,15 @@ class CandidateAssetRankingService:
 
     @staticmethod
     def _is_global_index_like(position: NormalizedPosition) -> bool:
-        sector = str(position.sector or "").lower()
+        """Fondos que replican un indice; los de paises emergentes tienen su propio bloque."""
+        sector = unicodedata.normalize("NFKD", str(position.sector or "").lower()).encode("ascii", "ignore").decode()
         country = str(position.country or "").lower()
         symbol = str(position.symbol or "").upper()
-        return (
-            "indice" in sector
-            or symbol in {"SPY", "VOO", "IVV", "DIA", "IEUR"}
-            or (position.asset_type == "equity" and country not in {"argentina", "unknown"})
-        )
+        if country in CandidateAssetRankingService.EMERGING_COUNTRIES or country == "argentina":
+            return False
+        return sector.startswith("indice") or symbol in {
+            "SPY", "VOO", "IVV", "DIA", "IEUR",
+        }
 
     @staticmethod
     def _is_local_fixed_income_like(position: NormalizedPosition) -> bool:
@@ -272,7 +294,7 @@ class CandidateAssetRankingService:
     def _is_emerging_like(position: NormalizedPosition) -> bool:
         country = str(position.country or "").lower()
         symbol = str(position.symbol or "").upper()
-        return symbol in {"EEM", "EWZ", "MELI", "BABA"} or country in {"latam", "brasil", "china", "emergentes", "em"}
+        return symbol in {"EEM", "EWZ", "MELI", "BABA"} or country in CandidateAssetRankingService.EMERGING_COUNTRIES
 
     @staticmethod
     def _is_liquidity_like(position: NormalizedPosition) -> bool:

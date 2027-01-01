@@ -194,55 +194,37 @@ class TestDashboardFeatureFlows:
         content = response.content.decode("utf-8")
 
         assert response.status_code == 200
-        assert "resolver primero qu\u00e9 hacer con el aporte mensual" in content
-        assert "arranc\u00e1 por `Aportes` y no necesit\u00e1s recorrer el resto de la hoja" in content
-        assert "Flujo principal" in content
-        assert "Ir a Aportes" in content
-        assert "Abrir herramientas complementarias" in content
-        assert "Herramientas complementarias" in content
-        assert "Planeaci\u00f3n de aportes: flujo principal" in content
-        assert "Shortlist externa de compra" in content
-        assert "Lectura complementaria desde Finviz" in content
-        assert "Universo patrimonial" in content
-        assert "Patrimonio total broker" in content
+        assert "Qué hacer con tu aporte de este mes." in content
+        assert "Más detalle" in content
+        assert 'id="planeacion-aportes"' in content
+        assert "Tu plata hoy" in content
+        assert "Patrimonio total" in content
         assert "Cash disponible" in content
-        assert "Caucion colocada" in content
-        assert "Capital invertido analizado" in content
-        assert "Si necesit\u00e1s m\u00e1s contexto:" in content
-        assert "Diagn\u00f3stico previo al aporte" in content
-        assert "Se\u00f1ales de diagn\u00f3stico y priorizaci\u00f3n" in content
-        assert "Macro local FX + UVA:" in content
-        assert "Macro local FX/UVA" in content
+        assert "Caución colocada" in content
+        assert "Capital invertido" in content
+        assert "Alertas y recomendaciones de la cartera" in content
+        assert 'id="planeacion-diagnostico"' in content
+        assert "Dólar e inflación" in content
         assert "Primera acci\u00f3n sugerida:" in content
         assert "recommendations-container" in content
         assert "simulation-activo" not in content
         assert "monthly-plan-result" not in content
         assert "optimization-result" not in content
-        assert "Activos candidatos para construir la propuesta" in content
-        assert "Modo decisi\u00f3n" in content
-        assert "Contexto r\u00e1pido" in content
-        assert "Estado de cartera" in content
-        assert "Recomendaci\u00f3n principal" in content
-        assert "Opciones sugeridas" in content
-        assert "Apoyo Finviz para esta decisión" in content
-        assert "Impacto estimado" in content
-        assert "Tu decisi\u00f3n este mes" in content
-        assert "Score:" in content
-        assert "Confianza:" in content
-        assert "Por qu\u00e9 esta decisi\u00f3n" in content
-        assert "Ejecutar decisi\u00f3n" in content
-        assert "Explorar alternativas" in content
-        assert "Lectura sugerida del cierre:" in content
-        assert "Decisi\u00f3n sugerida: propuesta incremental preferida" in content
-        assert "Validaci\u00f3n before/after del impacto incremental" in content
-        assert "Exploraci\u00f3n y comparaci\u00f3n" in content
-        assert "Orden sugerido:" in content
-        assert "Exploraci\u00f3n" in content
-        assert "Resumen ejecutivo unificado" in content
-        assert "Seguimiento y governance" in content
-        assert "Seguimiento operativo incremental" in content
-        assert "Historial operativo y acciones manuales" in content
-        assert "Historial reciente de propuestas guardadas" in content
+        assert "Activos candidatos" in content
+        assert 'id="planeacion-veredicto"' in content
+        assert "Mercado local:" in content
+        assert "Tu cartera:" in content
+        assert "Bloque a reforzar" in content
+        assert "Activos mejor ubicados" in content
+        assert 'id="planeacion-compra-evaluada"' in content
+        assert "Aporte de este mes ($)" in content
+        assert "No comprar este mes" in content
+        assert 'id="planeacion-motivos"' in content
+        assert "Ejecutar decisi\u00f3n" not in content
+        assert "Comparar alternativas" in content
+        assert "Antes y después de comprar" in content
+        assert "Variantes de la propuesta" in content
+        assert "Propuestas guardadas" in content
         assert "Checklist de adopci\u00f3n de propuesta incremental" not in content
         assert "Workflow de decisi\u00f3n manual" not in content
         assert "Resumen ejecutivo de seguimiento incremental" not in content
@@ -254,11 +236,10 @@ class TestDashboardFeatureFlows:
         assert "Priorizaci\u00f3n operativa" not in content
         assert "Alertas de drift" not in content
         assert "Snapshot guardado vs propuesta actual" not in content
-        assert "Aceptar visibles" in content or "Todav\u00eda no guardaste propuestas incrementales preferidas." in content
-        assert "Comparador de propuestas incrementales" in content
-        assert "Comparador incremental por candidato" in content
-        assert "Comparador incremental por split de bloque" in content
-        assert "Comparador manual de planes incrementales" in content
+        assert "Aceptar visibles" in content or "Todavía no guardaste propuestas." in content
+        assert "Comparar activos de un bloque" in content
+        assert "Concentrar o repartir un bloque" in content
+        assert "Comparar tus propios planes" in content
         assert "Herramienta secundaria: plan mensual por perfil" not in content
         assert "Plan mensual por perfil" not in content
         assert "Simulaci\u00f3n t\u00e1ctica" not in content

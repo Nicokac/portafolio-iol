@@ -13,7 +13,7 @@ def _build_incremental_future_purchase_shortlist(
     for item in list(backlog_prioritization.get("shortlist") or []):
         enriched = dict(item)
         enriched["source"] = "backlog_nuevo"
-        enriched["source_label"] = "Backlog nuevo"
+        enriched["source_label"] = "Ideas nuevas"
         enriched["source_priority"] = 0
         backlog_items.append(enriched)
 
@@ -40,7 +40,7 @@ def _build_incremental_future_purchase_shortlist(
                 "tactical_edge": bool(item.get("is_active")),
                 "conviction": {
                     "level": "medium" if item.get("is_backlog_front") else "low",
-                    "label": "Conviccion reactivada",
+                    "label": "Convicción reactivada",
                     "summary": item.get("current_summary") or "",
                 },
                 "followup": {
@@ -107,7 +107,7 @@ def _build_incremental_future_purchase_shortlist(
         "headline": (
             quality_summary.get("headline")
             if quality_preferred_source in {"backlog_nuevo", "reactivadas"}
-            else comparison_summary.get("headline") or "Conviene revisar una shortlist mixta de futuras compras."
+            else comparison_summary.get("headline") or "Conviene revisar una lista corta mixta de futuras compras."
         ),
         "quality_label": quality_summary.get("dominant_label") or "",
         "quality_headline": quality_summary.get("headline") or "",
@@ -124,12 +124,12 @@ def _build_incremental_future_purchase_source_guidance(
     if source == "backlog_nuevo":
         top_item = dict((backlog_prioritization or {}).get("top_item") or {})
         snapshot = dict(top_item.get("snapshot") or {})
-        proposal_label = str(snapshot.get("proposal_label") or "backlog nuevo prioritario")
+        proposal_label = str(snapshot.get("proposal_label") or "ideas nuevas")
         next_action = str(top_item.get("next_action") or f"Revisar primero {proposal_label}.")
-        headline = str((quality_summary or {}).get("headline") or "Backlog nuevo hoy concentra la mejor fuente para revisar futuras compras.")
+        headline = str((quality_summary or {}).get("headline") or "Las ideas nuevas son hoy la mejor fuente para futuras compras.")
         return {
             "source": "backlog_nuevo",
-            "label": "Salir desde backlog nuevo",
+            "label": "Empezar por las ideas nuevas",
             "headline": headline,
             "next_action": next_action,
             "proposal_label": proposal_label,
@@ -146,10 +146,10 @@ def _build_incremental_future_purchase_source_guidance(
             if proposal_label == "reactivada vigente"
             else f"Revisar primero {proposal_label} entre las reactivadas vigentes."
         )
-        headline = str((quality_summary or {}).get("headline") or "Reactivadas hoy concentra la mejor fuente para revisar futuras compras.")
+        headline = str((quality_summary or {}).get("headline") or "Las reactivadas son hoy la mejor fuente para futuras compras.")
         return {
             "source": "reactivadas",
-            "label": "Salir desde reactivadas",
+            "label": "Empezar por las reactivadas",
             "headline": headline,
             "next_action": next_action,
             "proposal_label": proposal_label,
@@ -158,8 +158,8 @@ def _build_incremental_future_purchase_source_guidance(
     return {
         "source": "mixto",
         "label": "Lectura mixta",
-        "headline": "Conviene mantener una lectura mixta entre backlog nuevo y reactivadas.",
-        "next_action": "Revisar la shortlist unificada y priorizar el mejor fit visible del momento.",
+        "headline": "Conviene mantener una lectura mixta entre ideas nuevas y reactivadas.",
+        "next_action": "Revisar la lista corta unificada y priorizar el mejor encaje visible del momento.",
         "proposal_label": "",
         "has_guidance": True,
     }
@@ -237,7 +237,7 @@ def _build_incremental_future_purchase_workflow_summary(
         return {
             "status": "unavailable",
             "label": "Sin propuesta recomendada",
-            "headline": "Todavia no hay una propuesta concreta marcada para el siguiente paso operativo.",
+            "headline": "Todavía no hay una propuesta concreta marcada para el siguiente paso operativo.",
             "next_step": "",
             "has_summary": False,
         }
@@ -246,15 +246,15 @@ def _build_incremental_future_purchase_workflow_summary(
         return {
             "status": "ready_to_promote",
             "label": "Lista para promover",
-            "headline": f"{proposal_label} ya tiene fit suficiente para evaluarla como nuevo baseline incremental.",
-            "next_step": f"Promover a baseline {proposal_label} si queres convertirla en referencia operativa principal.",
+            "headline": f"{proposal_label} ya tiene encaje suficiente para evaluarla como nuevo plan de referencia.",
+            "next_step": f"Promover a plan de referencia {proposal_label} si querés convertirla en referencia operativa principal.",
             "has_summary": True,
         }
     if actions.get("can_promote_front") or actions.get("can_reapply"):
         return {
             "status": "ready_to_review",
             "label": "Lista para revisar",
-            "headline": f"{proposal_label} ya esta en condiciones de revisarse como siguiente futura compra.",
+            "headline": f"{proposal_label} ya está en condiciones de revisarse como siguiente futura compra.",
             "next_step": str(guidance.get("next_action") or f"Revisar primero {proposal_label}."),
             "has_summary": True,
         }
@@ -262,6 +262,6 @@ def _build_incremental_future_purchase_workflow_summary(
         "status": "monitor",
         "label": "Lista para monitorear",
         "headline": f"{proposal_label} sigue siendo la referencia principal, pero por ahora conviene mantener seguimiento.",
-        "next_step": str(guidance.get("next_action") or f"Monitorear {proposal_label} antes de mover el proximo aporte."),
+        "next_step": str(guidance.get("next_action") or f"Monitorear {proposal_label} antes de mover el próximo aporte."),
         "has_summary": True,
     }

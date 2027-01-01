@@ -15,11 +15,11 @@ def _build_incremental_snapshot_comparison(saved_item: Dict, current_item: Dict)
 
     metrics = []
     for key, label in (
-        ("expected_return_change", "Expected return"),
-        ("real_expected_return_change", "Real expected return"),
+        ("expected_return_change", "Retorno esperado"),
+        ("real_expected_return_change", "Retorno esperado real"),
         ("fragility_change", "Fragility"),
-        ("scenario_loss_change", "Worst scenario loss"),
-        ("risk_concentration_change", "Top risk concentration"),
+        ("scenario_loss_change", "Pérdida en el peor escenario"),
+        ("risk_concentration_change", "Concentración del mayor riesgo"),
     ):
         saved_value = _coerce_optional_float(saved_delta.get(key))
         current_value = _coerce_optional_float(current_delta.get(key))
@@ -125,33 +125,33 @@ def _build_incremental_baseline_drift_explanation(
     summary: Dict,
 ) -> str:
     if not baseline_item and not current_item:
-        return "Todavia no hay baseline incremental activo ni propuesta preferida actual para medir drift."
+        return "Todavía no hay plan de referencia ni propuesta preferida actual para medir desvío."
     if not baseline_item:
-        return "Todavia no hay un baseline incremental activo para medir drift contra la propuesta preferida actual."
+        return "Todavía no hay un plan de referencia para medir desvío contra la propuesta preferida actual."
     if not current_item:
-        return "Todavia no hay una propuesta preferida actual construible para medir drift contra el baseline activo."
+        return "Todavía no hay una propuesta preferida actual construible para medir desvío contra el plan de referencia."
     if comparison is None:
-        return "No fue posible construir el drift entre el baseline incremental activo y la propuesta preferida actual."
+        return "No fue posible construir el desvío entre el plan de referencia y la propuesta preferida actual."
 
     status = summary.get("status")
     if status == "favorable":
         return (
-            f"La propuesta preferida actual ({current_item['proposal_label']}) mejora el baseline activo "
-            f"({baseline_item['proposal_label']}) en las metricas incrementales relevantes."
+            f"La propuesta preferida actual ({current_item['proposal_label']}) mejora el plan de referencia "
+            f"({baseline_item['proposal_label']}) en las métricas relevantes."
         )
     if status == "unfavorable":
         return (
-            f"La propuesta preferida actual ({current_item['proposal_label']}) empeora frente al baseline activo "
+            f"La propuesta preferida actual ({current_item['proposal_label']}) empeora frente al plan de referencia "
             f"({baseline_item['proposal_label']}) y conviene revisarla antes de reemplazar la referencia."
         )
     if status == "mixed":
         return (
-            f"La propuesta preferida actual ({current_item['proposal_label']}) se desvia del baseline activo "
+            f"La propuesta preferida actual ({current_item['proposal_label']}) se desvía del plan de referencia "
             f"({baseline_item['proposal_label']}) con mejoras y deterioros mezclados."
         )
     return (
-        f"La propuesta preferida actual ({current_item['proposal_label']}) se mantiene alineada con el baseline activo "
-        f"({baseline_item['proposal_label']}) sin drift material en los deltas principales."
+        f"La propuesta preferida actual ({current_item['proposal_label']}) se mantiene alineada con el plan de referencia "
+        f"({baseline_item['proposal_label']}) sin desvío material en los deltas principales."
     )
 
 
@@ -169,10 +169,10 @@ def _build_incremental_baseline_drift_alerts(
         alerts.append(
             {
                 "severity": "critical" if summary.get("unfavorable_count", 0) >= 2 else "warning",
-                "title": "La propuesta actual empeora frente al baseline",
+                "title": "La propuesta actual empeora frente al plan de referencia",
                 "message": (
                     f"{current_item['proposal_label']} queda por debajo de {baseline_item['proposal_label']} "
-                    "en las metricas incrementales relevantes."
+                    "en las métricas relevantes."
                 ),
             }
         )
@@ -180,9 +180,9 @@ def _build_incremental_baseline_drift_alerts(
         alerts.append(
             {
                 "severity": "warning",
-                "title": "Hay drift mixto respecto del baseline",
+                "title": "Hay desvío mixto respecto del plan de referencia",
                 "message": (
-                    f"{current_item['proposal_label']} mejora algunas metricas pero deteriora otras frente a "
+                    f"{current_item['proposal_label']} mejora algunas métricas pero deteriora otras frente a "
                     f"{baseline_item['proposal_label']}."
                 ),
             }
@@ -191,9 +191,9 @@ def _build_incremental_baseline_drift_alerts(
         alerts.append(
             {
                 "severity": "info",
-                "title": "No hay drift material",
+                "title": "No hay desvío material",
                 "message": (
-                    f"{current_item['proposal_label']} se mantiene alineada con el baseline activo "
+                    f"{current_item['proposal_label']} se mantiene alineada con el plan de referencia "
                     f"{baseline_item['proposal_label']}."
                 ),
             }
@@ -205,9 +205,9 @@ def _build_incremental_baseline_drift_alerts(
         alerts.append(
             {
                 "severity": "warning",
-                "title": f"Drift desfavorable en {metric['label']}",
+                "title": f"Desvío desfavorable en {metric['label']}",
                 "message": (
-                    f"El delta actual ({metric.get('current_value')}) queda peor que el baseline "
+                    f"El delta actual ({metric.get('current_value')}) queda peor que el plan de referencia "
                     f"({metric.get('saved_value')}) en {metric['label']}."
                 ),
             }
@@ -217,24 +217,24 @@ def _build_incremental_baseline_drift_alerts(
 
 def _build_incremental_followup_headline(status: str, preferred: Dict | None, baseline: Dict | None) -> str:
     if status == "pending":
-        return "Todavia no hay una propuesta incremental preferida para seguimiento."
+        return "Todavía no hay una propuesta preferida para seguimiento."
     if status == "no_baseline":
         return (
-            f"La propuesta actual ({preferred['proposal_label']}) ya esta lista para seguimiento, "
-            "pero todavia no definiste un baseline activo."
+            f"La propuesta actual ({preferred['proposal_label']}) ya está lista para seguimiento, "
+            "pero todavía no definiste un plan de referencia."
         )
     if status == "review":
         return (
-            f"La propuesta actual ({preferred['proposal_label']}) se desvio en forma desfavorable respecto del baseline "
+            f"La propuesta actual ({preferred['proposal_label']}) se desvió en forma desfavorable respecto del plan de referencia "
             f"({baseline['proposal_label']}) y conviene revisarla antes de adoptarla."
         )
     if status == "watch":
         return (
-            f"La propuesta actual ({preferred['proposal_label']}) muestra drift mixto frente al baseline "
+            f"La propuesta actual ({preferred['proposal_label']}) muestra desvío mixto frente al plan de referencia "
             f"({baseline['proposal_label']}) y requiere seguimiento cercano."
         )
     return (
-        f"La propuesta actual ({preferred['proposal_label']}) se mantiene alineada con el baseline "
+        f"La propuesta actual ({preferred['proposal_label']}) se mantiene alineada con el plan de referencia "
         f"({baseline['proposal_label']})."
     )
 
@@ -254,23 +254,23 @@ def _build_incremental_followup_summary_items(
             "value": (preferred or {}).get("proposal_label") or "-",
         },
         {
-            "label": "Baseline activo",
+            "label": "Plan de referencia",
             "value": (baseline or {}).get("proposal_label") or "-",
         },
         {
-            "label": "Estado de drift",
+            "label": "Estado de desvío",
             "value": _format_incremental_followup_status(summary.get("status", "unavailable")),
         },
         {
-            "label": "Score actual - baseline",
+            "label": "Puntaje actual - plan de referencia",
             "value": score_diff if score_diff is not None else "-",
         },
         {
-            "label": "Metricas favorables",
+            "label": "Métricas favorables",
             "value": summary.get("favorable_count", 0),
         },
         {
-            "label": "Metricas desfavorables",
+            "label": "Métricas desfavorables",
             "value": summary.get("unfavorable_count", 0),
         },
     ]
@@ -278,11 +278,11 @@ def _build_incremental_followup_summary_items(
 
 def _format_incremental_followup_status(status: str) -> str:
     mapping = {
-        "favorable": "Drift favorable",
-        "unfavorable": "Drift desfavorable",
-        "mixed": "Drift mixto",
-        "stable": "Sin drift material",
-        "unavailable": "Sin comparacion",
+        "favorable": "Desvío favorable",
+        "unfavorable": "Desvío desfavorable",
+        "mixed": "Desvío mixto",
+        "stable": "Sin desvío material",
+        "unavailable": "Sin comparación",
     }
     return mapping.get(status, "Sin clasificar")
 
@@ -309,7 +309,7 @@ def _summarize_incremental_drift_alerts(alerts: list[Dict]) -> str:
     critical_titles = [alert.get("title") for alert in alerts if alert.get("severity") == "critical"]
     if critical_titles:
         return ", ".join(str(title) for title in critical_titles if title)
-    return f"{len(alerts)} alerta(s) de drift no criticas."
+    return f"{len(alerts)} alerta(s) de desvío no críticas."
 
 
 def _build_incremental_adoption_checklist_headline(
@@ -319,19 +319,19 @@ def _build_incremental_adoption_checklist_headline(
     baseline: Dict | None,
 ) -> str:
     if status == "pending":
-        return "Todavia no hay una propuesta incremental lista para pasar por checklist de adopcion."
+        return "Todavía no hay una propuesta lista para pasar por checklist de adopción."
     if status == "ready":
         return (
             f"La propuesta actual ({preferred['proposal_label']}) supera el checklist operativo y puede "
-            "pasar a decision manual."
+            "pasar a decisión manual."
         )
     if baseline is None:
         return (
-            f"La propuesta actual ({preferred['proposal_label']}) todavia requiere contexto adicional: "
-            "conviene fijar un baseline antes de adoptarla."
+            f"La propuesta actual ({preferred['proposal_label']}) todavía requiere contexto adicional: "
+            "conviene fijar un plan de referencia antes de adoptarla."
         )
     return executive_payload.get("headline") or (
-        f"La propuesta actual ({preferred['proposal_label']}) todavia requiere revision antes de adopcion."
+        f"La propuesta actual ({preferred['proposal_label']}) todavía requiere revisión antes de adopción."
     )
 
 

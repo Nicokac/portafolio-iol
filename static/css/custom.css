@@ -216,6 +216,57 @@ body {
   .resumen-macro-table td { border: 0; padding: 0; }
 }
 
+/* Planeación */
+.planeacion-veredicto {
+  border-left: 4px solid var(--brand-primary);
+  background-color: var(--brand-neutral-50);
+  padding: var(--space-4);
+}
+
+.planeacion-impacto {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-4);
+}
+
+.planeacion-impacto dt { font-weight: 400; }
+.planeacion-impacto dd { margin: 0; text-align: right; font-weight: 600; }
+
+.planeacion-detalle {
+  border: 1px solid var(--brand-neutral-200);
+  border-radius: var(--border-radius-lg);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-3);
+  background-color: #fff;
+}
+
+.planeacion-detalle > summary { cursor: pointer; font-weight: 600; }
+
+.planeacion-detalle > summary > span {
+  color: var(--brand-neutral-500);
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  margin-left: var(--space-2);
+}
+
+@media (max-width: 576px) {
+  .planeacion-detalle > summary > span { display: block; margin-left: 0; }
+
+  /* En celular cada fila se apila: los números van en un renglón con su nombre. */
+  .planeacion-tabla thead { display: none; }
+  .planeacion-tabla tr {
+    display: block;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--brand-neutral-200);
+  }
+  .planeacion-tabla td { display: block; border: 0; padding: 0; }
+  .planeacion-tabla td[data-label] { display: flex; justify-content: space-between; }
+  .planeacion-tabla td[data-label]::before {
+    content: attr(data-label);
+    color: var(--brand-neutral-500);
+  }
+}
+
 /* Avatar de usuario */
 .user-avatar {
   width: 32px;

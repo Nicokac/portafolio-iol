@@ -5,11 +5,10 @@ from dateutil.relativedelta import relativedelta
 from django.utils import timezone
 
 from apps.core.services.account_valuation import normalize_currency
+from apps.dashboard.monthly_contribution import get_default_monthly_contribution
 from apps.dashboard.operation_execution import classify_operation_type, get_effective_operation_amount
 from apps.operaciones_iol.models import OperacionIOL
-from apps.parametros.models import ConfiguracionDashboard
 
-_APORTE_MENSUAL_OBJETIVO_DEFAULT = Decimal('50000')
 _ESTADOS_TERMINADA = ['terminada', 'Terminada', 'TERMINADA']
 _MAX_RECENT_OPERATIONS = 5
 _US_MARKETS = {'NYSE', 'NASDAQ', 'AMEX'}
@@ -138,11 +137,7 @@ def build_analytics_mensual(
 
     operaciones_list = list(operaciones_mes.order_by('-fecha_operada', '-fecha_orden'))
 
-    try:
-        config = ConfiguracionDashboard.objects.get(clave='contribucion_mensual')
-        aporte_mensual_objetivo = Decimal(str(float(config.valor)))
-    except (ConfiguracionDashboard.DoesNotExist, ValueError):
-        aporte_mensual_objetivo = _APORTE_MENSUAL_OBJETIVO_DEFAULT
+    aporte_mensual_objetivo = Decimal(get_default_monthly_contribution())
 
     return _process_operaciones(
         operaciones_list, aporte_mensual_objetivo, usd_ars_rate=usd_ars_rate, usd_symbols=usd_symbols

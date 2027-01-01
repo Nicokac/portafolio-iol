@@ -148,36 +148,36 @@ def build_operation_execution_feature_context(
     alerts = []
 
     if matched_symbols_count == 0:
-        headline = "La propuesta sugerida no tiene huella reciente de ejecucion en IOL."
-        summary = "Conviene tratar la compra como una idea nueva y validar precio, aranceles y fragmentacion con mayor cautela."
+        headline = "La propuesta sugerida no tiene huella reciente de ejecución en IOL."
+        summary = "Conviene tratar la compra como una idea nueva y validar precio, aranceles y fragmentación con mayor cautela."
         alerts.append(
             {
                 "tone": "warning",
-                "title": "Sin ejecucion comparable reciente",
-                "message": "No hay compras o ventas terminadas recientes para los simbolos sugeridos dentro de la ventana observada.",
+                "title": "Sin ejecución comparable reciente",
+                "message": "No hay compras o ventas terminadas recientes para los símbolos sugeridos dentro de la ventana observada.",
             }
         )
     elif missing_symbols_count > 0:
-        headline = "La propuesta mezcla simbolos con y sin huella reciente de ejecucion."
+        headline = "La propuesta mezcla símbolos con y sin huella reciente de ejecución."
         summary = (
-            f"{matched_symbols_count} simbolo(s) tienen referencia reciente y {missing_symbols_count} "
-            "siguen sin una ejecucion comparable visible."
+            f"{matched_symbols_count} símbolo(s) tienen referencia reciente y {missing_symbols_count} "
+            "siguen sin una ejecución comparable visible."
         )
         alerts.append(
             {
                 "tone": "warning",
                 "title": "Cobertura operativa parcial",
-                "message": f"{missing_symbols_count} simbolo(s) de la propuesta no tienen ejecucion terminada reciente visible.",
+                "message": f"{missing_symbols_count} símbolo(s) de la propuesta no tienen ejecución terminada reciente visible.",
             }
         )
     elif Decimal(str(execution_analytics.get("fragmented_pct") or 0)) >= Decimal("50"):
-        headline = "La propuesta tiene huella reciente, pero con fragmentacion operativa relevante."
-        summary = "Hay referencias utiles de ejecucion, aunque parte del historial reciente muestra multiples fills."
+        headline = "La propuesta tiene huella reciente, pero con fragmentación operativa relevante."
+        summary = "Hay referencias útiles de ejecución, aunque parte del historial reciente muestra varias ejecuciones parciales."
         alerts.append(
             {
                 "tone": "info",
-                "title": "Fragmentacion visible",
-                "message": f"{execution_analytics.get('fragmented_count', 0)} operacion(es) comparables tuvieron multiples fills.",
+                "title": "Fragmentación visible",
+                "message": f"{execution_analytics.get('fragmented_count', 0)} operación(es) comparables tuvieron varias ejecuciones parciales.",
             }
         )
     elif observed_cost_status == "high":
@@ -197,7 +197,7 @@ def build_operation_execution_feature_context(
         headline = "La propuesta tiene huella reciente, aunque con costo observado a vigilar."
         summary = (
             f"Los aranceles visibles recientes equivalen a {observed_cost_pct}% del monto comparable y suman una "
-            "friccion tactica moderada."
+            "fricción táctica moderada."
         )
         alerts.append(
             {
@@ -207,8 +207,8 @@ def build_operation_execution_feature_context(
             }
         )
     else:
-        headline = "La propuesta ya tiene huella reciente de ejecucion utilizable."
-        summary = "Hay referencias recientes para validar monto ejecutado, aranceles visibles y nivel de fragmentacion antes de comprar."
+        headline = "La propuesta ya tiene huella reciente de ejecución utilizable."
+        summary = "Hay referencias recientes para validar monto ejecutado, aranceles visibles y nivel de fragmentación antes de comprar."
 
     if Decimal(str(execution_analytics.get("fee_visible_pct") or 0)) == Decimal("0") and matched_symbols_count > 0:
         alerts.append(

@@ -26,7 +26,7 @@ def _build_decision_parking_signal(parking_feature: Dict | None) -> Dict:
         "has_signal": True,
         "severity": "warning",
         "title": "Parking visible antes de reforzar",
-        "summary": f"Hay {parking_count} posicion(es) con parking visible por {parking_value_total.quantize(Decimal('0.01'))}.",
+        "summary": f"Hay {parking_count} posición(es) con parking visible por {parking_value_total.quantize(Decimal('0.01'))}.",
         "parking_count": parking_count,
         "parking_value_total": parking_value_total,
     }
@@ -79,14 +79,14 @@ def _build_decision_market_history_signal(
     ]
     overlap_symbols = ", ".join(row["simbolo"] for row in overlap_rows[:3])
     summary = (
-        f"El bloque sugerido viene con liquidez reciente debil en {', '.join(overlap_blocks)}."
+        f"El bloque sugerido viene con liquidez reciente débil en {', '.join(overlap_blocks)}."
     )
     if overlap_symbols:
         summary += f" Revisar spread y actividad reciente en {overlap_symbols} antes de comprar."
 
     return {
         "has_signal": True,
-        "title": "Liquidez reciente debil en la zona sugerida",
+        "title": "Liquidez reciente débil en la zona sugerida",
         "summary": summary,
         "overlap_blocks": overlap_blocks,
     }
@@ -124,8 +124,8 @@ def _build_decision_operation_execution_signal(
         return {
             "has_signal": True,
             "severity": "warning",
-            "title": "Sin huella operativa comparable",
-            "summary": "La propuesta no tiene compras o ventas terminadas recientes para validar costo o forma real de ejecucion.",
+            "title": "Sin operaciones recientes comparables",
+            "summary": "No hay compras ni ventas recientes de estos activos para estimar el costo.",
             "status": "missing",
             "tracked_symbols": tracked_symbols,
             "matched_symbols_count": matched_symbols_count,
@@ -137,7 +137,7 @@ def _build_decision_operation_execution_signal(
             "has_signal": True,
             "severity": "warning",
             "title": "Cobertura operativa parcial",
-            "summary": f"Solo {matched_symbols_count} de {len(tracked_symbols)} simbolo(s) sugeridos tienen ejecucion terminada reciente visible.",
+            "summary": f"Solo {matched_symbols_count} de {len(tracked_symbols)} símbolo(s) sugeridos tienen ejecución terminada reciente visible.",
             "status": "partial",
             "tracked_symbols": tracked_symbols,
             "matched_symbols_count": matched_symbols_count,
@@ -148,8 +148,8 @@ def _build_decision_operation_execution_signal(
         return {
             "has_signal": True,
             "severity": "info",
-            "title": "Ejecucion reciente fragmentada",
-            "summary": "La propuesta tiene referencia operativa reciente, pero con multiples fills en una parte relevante de las operaciones comparables.",
+            "title": "Ejecución reciente fragmentada",
+            "summary": "La propuesta tiene referencia operativa reciente, pero con varias ejecuciones parciales en una parte relevante de las operaciones comparables.",
             "status": "fragmented",
             "tracked_symbols": tracked_symbols,
             "matched_symbols_count": matched_symbols_count,
@@ -215,7 +215,7 @@ def _annotate_preferred_proposal_with_execution_quality(
         operation_row = rows_by_symbol.get(symbol)
         if operation_row:
             coverage_status = "covered"
-            coverage_label = "Con huella real"
+            coverage_label = "Con operaciones recientes"
             if operation_row.get("is_fragmented"):
                 execution_label = "Fragmentada"
                 execution_tone = "warning"
@@ -233,7 +233,7 @@ def _annotate_preferred_proposal_with_execution_quality(
                 execution_tone = "secondary"
         else:
             coverage_status = "missing"
-            coverage_label = "Sin huella real"
+            coverage_label = "Sin operaciones recientes"
             execution_label = "Sin referencia"
             execution_tone = "warning"
 
@@ -270,20 +270,20 @@ def _annotate_preferred_proposal_with_execution_quality(
     if best_row and weakest_row and best_row["symbol"] != weakest_row["symbol"]:
         execution_summary = (
             f"{best_row['symbol']} hoy tiene la mejor huella operativa visible; "
-            f"{weakest_row['symbol']} pide mas validacion antes de ejecutarlo."
+            f"{weakest_row['symbol']} pide más validación antes de ejecutarlo."
         )
         execution_order_label = "Ejecutar primero"
         execution_order_summary = (
-            f"Arrancar por {best_row['symbol']} y dejar {weakest_row['symbol']} para una validacion adicional."
+            f"Arrancar por {best_row['symbol']} y dejar {weakest_row['symbol']} para una validación adicional."
         )
     elif best_row:
         execution_summary = f"{best_row['symbol']} es el tramo con mejor referencia operativa visible dentro de la propuesta."
         execution_order_label = "Ejecutar primero"
-        execution_order_summary = f"Si avanzas con esta propuesta, conviene empezar por {best_row['symbol']}."
+        execution_order_summary = f"Si avanzás con esta propuesta, conviene empezar por {best_row['symbol']}."
     elif weakest_row:
-        execution_summary = f"{weakest_row['symbol']} sigue sin una referencia operativa comparable suficiente."
+        execution_summary = f"{weakest_row['symbol']} no tiene operaciones recientes comparables."
         execution_order_label = "Validar primero"
-        execution_order_summary = f"Antes de ejecutar la propuesta, conviene validar mejor {weakest_row['symbol']}."
+        execution_order_summary = f"Antes de comprar, revisá precio y costos de {weakest_row['symbol']}."
     else:
         execution_summary = ""
         execution_order_label = ""
@@ -322,7 +322,7 @@ def _build_decision_action_suggestions(
             {
                 "type": "rebalance",
                 "message": "Cartera altamente invertida",
-                "suggestion": "Evaluar reducción de concentración en top posiciones.",
+                "suggestion": "Evaluar reducir la concentración en las posiciones más grandes.",
             }
         )
     if (parking_signal or {}).get("has_signal"):
@@ -330,31 +330,31 @@ def _build_decision_action_suggestions(
             {
                 "type": "parking",
                 "message": "Hay posiciones con parking visible en cartera",
-                "suggestion": "Conviene revisar esas restricciones antes de reforzar la misma zona de exposicion.",
+                "suggestion": "Conviene revisar esas restricciones antes de reforzar la misma zona de exposición.",
             }
         )
     if (market_history_signal or {}).get("has_signal"):
         suggestions.append(
             {
                 "type": "market_history",
-                "message": "La liquidez reciente del bloque sugerido viene debil",
-                "suggestion": "Conviene priorizar compras en zonas con mejor spread y actividad reciente o esperar un punto de entrada mas limpio.",
+                "message": "La liquidez reciente del bloque sugerido viene débil",
+                "suggestion": "Conviene priorizar compras en zonas con mejor spread y actividad reciente o esperar un punto de entrada más limpio.",
             }
         )
     if (operation_execution_signal or {}).get("status") in {"missing", "partial"}:
         suggestions.append(
             {
                 "type": "operation_execution",
-                "message": "La propuesta todavia tiene poca evidencia operativa comparable",
-                "suggestion": "Conviene validar costo observado y forma real de ejecucion antes de tomarla como compra prioritaria.",
+                "message": "Tenés pocas operaciones recientes de estos activos",
+                "suggestion": "Conviene revisar precio y costos antes de comprar.",
             }
         )
     elif (operation_execution_signal or {}).get("status") in {"costly", "watch_cost"}:
         suggestions.append(
             {
                 "type": "operation_cost",
-                "message": "La huella reciente muestra friccion operativa visible",
-                "suggestion": "Conviene revisar aranceles observados y tamano de orden antes de priorizar esta compra.",
+                "message": "La huella reciente muestra fricción operativa visible",
+                "suggestion": "Conviene revisar aranceles observados y tamaño de orden antes de priorizar esta compra.",
             }
         )
     return suggestions
@@ -372,7 +372,7 @@ def _build_decision_execution_gate(
             "key": "review_parking",
             "status": "review_parking",
             "title": "Revisar restricciones antes de ejecutar",
-            "summary": "La propuesta puede seguir siendo valida, pero conviene revisar primero el parking visible antes de desplegar mas capital.",
+            "summary": "La propuesta puede seguir siendo válida, pero conviene revisar primero el parking visible antes de desplegar más capital.",
             "primary_cta_label": "Revisar antes de ejecutar",
             "primary_cta_tone": "warning",
         }
@@ -381,9 +381,9 @@ def _build_decision_execution_gate(
             "has_blocker": True,
             "key": "review_execution",
             "status": "review_execution",
-            "title": "Validar ejecucion real antes de comprar",
-            "summary": (operation_execution_signal or {}).get("summary") or "La propuesta no tiene evidencia operativa comparable suficiente todavia.",
-            "primary_cta_label": "Validar ejecucion antes de comprar",
+            "title": "Revisar precio y costos antes de comprar",
+            "summary": (operation_execution_signal or {}).get("summary") or "No hay operaciones recientes de estos activos para estimar el costo.",
+            "primary_cta_label": "Revisar antes de comprar",
             "primary_cta_tone": "warning",
         }
     if preferred_proposal:

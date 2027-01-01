@@ -109,12 +109,12 @@ class RecommendationEngine:
                     "prioridad": "media",
                     "titulo": "Liquidez Excesiva",
                     "descripcion": (
-                        f"Tienes {liquidity_percentage:.1f}% en liquidez desplegable. "
-                        "Liquidez desplegable = cash operativo + caucion tactica + cash management."
+                        f"Tenés {liquidity_percentage:.1f}% en liquidez desplegable. "
+                        "Liquidez desplegable = cash operativo + caución táctica + cash management."
                     ),
                     "acciones_sugeridas": [
                         "Dirigir nuevos flujos a sectores subrepresentados",
-                        "Usar diversificacion por sectores antes que sumar mas peso a posiciones dominantes",
+                        "Usar diversificación por sectores antes que sumar más peso a posiciones dominantes",
                         "Priorizar exposiciones complementarias al sesgo actual de la cartera",
                     ],
                     "activos_sugeridos": suggested_categories,
@@ -125,10 +125,10 @@ class RecommendationEngine:
                     "tipo": "liquidez_insuficiente",
                     "prioridad": "alta",
                     "titulo": "Liquidez Insuficiente",
-                    "descripcion": f"Tienes solo {liquidity_percentage:.1f}% en liquidez desplegable. Considera aumentar para mayor seguridad.",
+                    "descripcion": f"Tenés solo {liquidity_percentage:.1f}% en liquidez desplegable. Considerá aumentar para mayor seguridad.",
                     "acciones_sugeridas": [
                         "Mantener al menos 5-10% en liquidez",
-                        "Reducir exposicion a activos volatiles",
+                        "Reducir exposición a activos volátiles",
                     ],
                     "impacto_esperado": "Mayor seguridad financiera",
                 }
@@ -159,15 +159,15 @@ class RecommendationEngine:
                     {
                         "tipo": "concentracion_argentina_alta",
                         "prioridad": "alta",
-                        "titulo": "Alta Concentracion Argentina",
-                        "descripcion": f"{argentina_pct:.1f}% del portafolio esta expuesto a Argentina. Considera diversificar.",
+                        "titulo": "Alta Concentración Argentina",
+                        "descripcion": f"{argentina_pct:.1f}% del portafolio está expuesto a Argentina. Considerá diversificar.",
                         "acciones_sugeridas": [
-                            "Aumentar exposicion internacional",
+                            "Aumentar exposición internacional",
                             "Invertir en ETFs globales",
                             "Considerar mercados emergentes diversificados",
                         ],
                         "activos_sugeridos": ["SPY", "EEM", "VEA"],
-                        "impacto_esperado": "Reduccion de riesgo pais",
+                        "impacto_esperado": "Reducción de riesgo país",
                     }
                 )
 
@@ -176,15 +176,15 @@ class RecommendationEngine:
                     {
                         "tipo": "exposicion_usa_baja",
                         "prioridad": "media",
-                        "titulo": "Baja Exposicion USA",
-                        "descripcion": f"Solo {usa_pct:.1f}% del portafolio esta en USA. Considera aumentar exposicion.",
+                        "titulo": "Baja Exposición USA",
+                        "descripcion": f"Solo {usa_pct:.1f}% del portafolio está en USA. Considerá aumentar exposición.",
                         "acciones_sugeridas": [
                             "Invertir en ETFs de S&P 500",
-                            "Aumentar exposicion a tech americana",
+                            "Aumentar exposición a tech americana",
                             "Considerar bonos del tesoro USA",
                         ],
                         "activos_sugeridos": ["SPY", "QQQ", "IEF"],
-                        "impacto_esperado": "Mayor estabilidad y diversificacion",
+                        "impacto_esperado": "Mayor estabilidad y diversificación",
                     }
                 )
 
@@ -220,10 +220,10 @@ class RecommendationEngine:
                     {
                         "tipo": "tecnologia_subponderada",
                         "prioridad": "media",
-                        "titulo": "Tecnologia Subponderada",
-                        "descripcion": f"Solo {tech_pct:.1f}% en tecnologia. El sector tech ha mostrado fuerte crecimiento.",
+                        "titulo": "Tecnología Subponderada",
+                        "descripcion": f"Solo {tech_pct:.1f}% en tecnología. El sector tech ha mostrado fuerte crecimiento.",
                         "acciones_sugeridas": [
-                            "Aumentar exposicion a tecnologia",
+                            "Aumentar exposición a tecnología",
                             "Invertir en ETFs sectoriales",
                             "Considerar FAANG stocks",
                         ],
@@ -238,14 +238,14 @@ class RecommendationEngine:
                     {
                         "tipo": "diversificacion_sectorial",
                         "prioridad": "media",
-                        "titulo": "Diversificacion Sectorial Pendiente",
+                        "titulo": "Diversificación Sectorial Pendiente",
                         "descripcion": "La cartera sigue concentrada en pocos sectores. Conviene reforzar sectores subrepresentados antes que ampliar posiciones dominantes.",
                         "acciones_sugeridas": [
                             "Asignar nuevos flujos a sectores con menor peso relativo",
-                            "Evitar sumar capital a los sectores ya dominantes salvo conviccion tactica explicita",
+                            "Evitar sumar capital a los sectores ya dominantes salvo convicción táctica explícita",
                         ],
                         "activos_sugeridos": [gap["label"] for gap in diversification_gaps],
-                        "impacto_esperado": "Mejor diversificacion real del portafolio",
+                        "impacto_esperado": "Mejor diversificación real del portafolio",
                     }
                 )
 
@@ -255,14 +255,14 @@ class RecommendationEngine:
                         "tipo": "financiero_sobreponderado",
                         "prioridad": "media",
                         "titulo": "Sector Financiero Sobreponderado",
-                        "descripcion": f"{financial_pct:.1f}% en sector financiero. Considera diversificar.",
+                        "descripcion": f"{financial_pct:.1f}% en sector financiero. Considerá diversificar.",
                         "acciones_sugeridas": [
-                            "Reducir exposicion a bancos locales",
+                            "Reducir exposición a bancos locales",
                             "Diversificar hacia otros sectores",
                             "Invertir en ETFs globales",
                         ],
                         "activos_sugeridos": ["SPY", "EEM"],
-                        "impacto_esperado": "Mejor diversificacion sectorial",
+                        "impacto_esperado": "Mejor diversificación sectorial",
                     }
                 )
 
@@ -280,23 +280,23 @@ class RecommendationEngine:
                 return {
                     "tipo": "riesgo_concentracion_alto",
                     "prioridad": "alta",
-                    "titulo": "Alta Concentracion de Riesgo",
-                    "descripcion": f"Indice de concentracion alto ({herfindahl:.3f}). Portafolio vulnerable.",
+                    "titulo": "Alta Concentración de Riesgo",
+                    "descripcion": f"Índice de concentración alto ({herfindahl:.3f}). Portafolio vulnerable.",
                     "acciones_sugeridas": [
-                        "Diversificar en mas activos",
+                        "Diversificar en más activos",
                         "Reducir posiciones grandes",
-                        "Invertir en ETFs para mayor diversificacion",
+                        "Invertir en ETFs para mayor diversificación",
                     ],
-                    "impacto_esperado": "Reduccion de riesgo de concentracion",
+                    "impacto_esperado": "Reducción de riesgo de concentración",
                 }
             if herfindahl > 0.3:
                 return {
                     "tipo": "riesgo_concentracion_media",
                     "prioridad": "media",
-                    "titulo": "Concentracion de Riesgo Media",
-                    "descripcion": f"Indice de concentracion en zona media ({herfindahl:.3f}). Conviene diversificar gradualmente sin forzar rebalanceos abruptos.",
+                    "titulo": "Concentración de Riesgo Media",
+                    "descripcion": f"Índice de concentración en zona media ({herfindahl:.3f}). Conviene diversificar gradualmente sin forzar rebalanceos abruptos.",
                     "acciones_sugeridas": [
-                        "Canalizar nuevos aportes a sectores o geografias subrepresentadas",
+                        "Canalizar nuevos aportes a sectores o geografías subrepresentadas",
                         "Reducir dependencia de uno o dos bloques dominantes",
                     ],
                     "impacto_esperado": "Mejor equilibrio de riesgo sin sobreoperar",
@@ -305,10 +305,10 @@ class RecommendationEngine:
                 return {
                     "tipo": "diversificacion_excelente",
                     "prioridad": "baja",
-                    "titulo": "Diversificacion Excelente",
-                    "descripcion": f"Buena diversificacion (indice: {herfindahl:.3f}). Mantener estrategia.",
+                    "titulo": "Diversificación Excelente",
+                    "descripcion": f"Buena diversificación (índice: {herfindahl:.3f}). Mantener estrategia.",
                     "acciones_sugeridas": [
-                        "Mantener asignacion actual",
+                        "Mantener asignación actual",
                         "Monitorear cambios en correlaciones",
                     ],
                     "impacto_esperado": "Estabilidad del portafolio",
@@ -340,14 +340,14 @@ class RecommendationEngine:
             return {
                 "tipo": "revision_rendimiento",
                 "prioridad": "baja",
-                "titulo": "Revision de Rendimiento",
-                "descripcion": "Considera revisar el rendimiento relativo vs benchmarks.",
+                "titulo": "Revisión de Rendimiento",
+                "descripcion": "Considerá revisar el rendimiento relativo vs benchmarks.",
                 "acciones_sugeridas": [
-                    "Comparar con indices de referencia",
+                    "Comparar con índices de referencia",
                     "Evaluar costo de transacciones",
                     "Considerar rebalanceo si desviaciones son grandes",
                 ],
-                "impacto_esperado": "Optimizacion de retorno ajustado por riesgo",
+                "impacto_esperado": "Optimización de retorno ajustado por riesgo",
             }
 
         except Exception as e:
@@ -380,14 +380,14 @@ class RecommendationEngine:
                     {
                         "tipo": "finviz_external_opportunity",
                         "prioridad": "media",
-                        "titulo": "Oportunidad externa con conviccion Finviz",
+                        "titulo": "Oportunidad externa con convicción Finviz",
                         "descripcion": (
                             f"{external['internal_symbol']} aparece bien rankeado fuera de cartera. "
                             f"{external.get('overlay_catalyst_summary') or external.get('analyst_signal_label_text')}"
                         ),
                         "acciones_sugeridas": [
-                            "Usar la shortlist externa como contraste antes de comprar",
-                            "Validar encaje con el bloque estrategico y la liquidez disponible",
+                            "Usar la lista corta externa como contraste antes de comprar",
+                            "Validar encaje con el bloque estratégico y la liquidez disponible",
                         ],
                         "activos_sugeridos": [external["internal_symbol"]],
                         "impacto_esperado": "Mejor filtrado de ideas nuevas sin sumar ruido operativo",
@@ -407,7 +407,7 @@ class RecommendationEngine:
                             f"{reinforce.get('overlay_risk_summary') or reinforce.get('analyst_signal_label_text')}"
                         ),
                         "acciones_sugeridas": [
-                            "Considerar refuerzo solo si no empeora concentracion ni liquidez",
+                            "Considerar refuerzo solo si no empeora concentración ni liquidez",
                             "Comparar contra oportunidades externas antes de reasignar capital",
                         ],
                         "activos_sugeridos": [reinforce["internal_symbol"]],

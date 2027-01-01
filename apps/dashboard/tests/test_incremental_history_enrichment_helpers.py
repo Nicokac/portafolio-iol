@@ -17,7 +17,7 @@ def test_build_incremental_tactical_trace_detects_alternative_promotion():
     )
 
     assert trace["has_trace"] is True
-    assert trace["headline"] == "Se promovio una alternativa mas limpia por liquidez reciente."
+    assert trace["headline"] == "Se promovió una alternativa más limpia por liquidez reciente."
     assert any(badge["key"] == "alternative_promoted" for badge in trace["badges"])
 
 
@@ -28,7 +28,7 @@ def test_build_incremental_future_purchase_source_summary_respects_active_filter
     )
 
     assert summary["dominant_source"] == "backlog_nuevo"
-    assert summary["dominant_label"] == "Domina backlog nuevo"
+    assert summary["dominant_label"] == "Dominan las ideas nuevas"
 
 
 def test_build_incremental_history_baseline_trace_marks_better_than_baseline():
@@ -55,8 +55,8 @@ def test_build_incremental_history_baseline_trace_marks_better_than_baseline():
     )
 
     assert trace["has_trace"] is True
-    assert trace["headline"] == "Supera al baseline en rentabilidad esperada y balance global."
-    assert trace["badges"][0]["label"] == "Mejor que baseline"
+    assert trace["headline"] == "Supera al plan de referencia en rentabilidad esperada y balance global."
+    assert trace["badges"][0]["label"] == "Mejor que la referencia"
 
 
 def test_sort_incremental_history_items_respects_future_purchase_preferred_source():

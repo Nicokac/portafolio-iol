@@ -49,7 +49,7 @@ def test_expected_return_service_builds_weighted_bucket_baseline_with_fallbacks(
         _make_position("ADBAICA", 100, asset_type="fci", sector="Cash Mgmt", bucket="Liquidez", patrimonial_type="FCI"),
     ]
     benchmark_service = SimpleNamespace(
-        build_daily_returns=lambda key, dates: pd.Series([0.001] * 60) if key == "cedear_usa" else pd.Series(dtype=float),
+        build_daily_returns=lambda key, dates: pd.Series([0.001] * 210) if key == "cedear_usa" else pd.Series(dtype=float),
         build_weekly_returns=lambda key, dates: pd.Series(dtype=float),
     )
     macro_service = SimpleNamespace(
@@ -72,7 +72,7 @@ def test_expected_return_service_builds_weighted_bucket_baseline_with_fallbacks(
     assert buckets["fixed_income_ar"]["weight_pct"] == 30.0
     assert buckets["liquidity_ars"]["weight_pct"] == 10.0
     assert buckets["equity_beta"]["basis_reference"].startswith("benchmark:cedear_usa")
-    assert buckets["fixed_income_ar"]["basis_reference"] == "static:cer_embi_proxy"
+    assert buckets["fixed_income_ar"]["basis_reference"] == "static:bonos_ar_usd"
     assert buckets["liquidity_ars"]["basis_reference"] == "macro:badlar_privada_latest_annual_rate"
     assert result["expected_return_pct"] is not None
     assert result["real_expected_return_pct"] is not None
@@ -83,7 +83,7 @@ def test_expected_return_service_builds_weighted_bucket_baseline_with_fallbacks(
 def test_expected_return_service_warns_when_inflation_reference_is_missing():
     positions = [_make_position("SPY", 1000, asset_type="equity")]
     benchmark_service = SimpleNamespace(
-        build_daily_returns=lambda key, dates: pd.Series([0.001] * 40),
+        build_daily_returns=lambda key, dates: pd.Series([0.001] * 210),
         build_weekly_returns=lambda key, dates: pd.Series(dtype=float),
     )
     service = ExpectedReturnService(
@@ -103,7 +103,7 @@ def test_expected_return_service_warns_when_inflation_reference_is_missing():
 def test_expected_return_service_prefers_uva_for_real_return_reference():
     positions = [_make_position("SPY", 1000, asset_type="equity")]
     benchmark_service = SimpleNamespace(
-        build_daily_returns=lambda key, dates: pd.Series([0.001] * 40),
+        build_daily_returns=lambda key, dates: pd.Series([0.001] * 210),
         build_weekly_returns=lambda key, dates: pd.Series(dtype=float),
     )
     service = ExpectedReturnService(
@@ -128,7 +128,7 @@ def test_expected_return_service_uses_weekly_benchmark_when_daily_is_short():
     positions = [_make_position("SPY", 1000, asset_type="equity")]
     benchmark_service = SimpleNamespace(
         build_daily_returns=lambda key, dates: pd.Series([0.001] * 10),
-        build_weekly_returns=lambda key, dates: pd.Series([0.01] * 12),
+        build_weekly_returns=lambda key, dates: pd.Series([0.01] * 45),
     )
     service = ExpectedReturnService(
         positions_loader=SimpleNamespace(_load_current_positions=lambda: positions),
@@ -142,7 +142,7 @@ def test_expected_return_service_uses_weekly_benchmark_when_daily_is_short():
 
     result = service.calculate()
 
-    assert result["by_bucket"][0]["basis_reference"].startswith("benchmark:cedear_usa:weekly_trailing_12")
+    assert result["by_bucket"][0]["basis_reference"].startswith("benchmark:cedear_usa:weekly_trailing_45")
     assert result["metadata"]["confidence"] == "high"
 
 
@@ -152,7 +152,7 @@ def test_expected_return_service_returns_high_confidence_without_fallbacks():
         _make_position("ADBAICA", 300, asset_type="fci", sector="Cash Mgmt", bucket="Liquidez", patrimonial_type="FCI"),
     ]
     benchmark_service = SimpleNamespace(
-        build_daily_returns=lambda key, dates: pd.Series([0.001] * 50),
+        build_daily_returns=lambda key, dates: pd.Series([0.001] * 210),
         build_weekly_returns=lambda key, dates: pd.Series(dtype=float),
     )
     macro_service = SimpleNamespace(
@@ -170,7 +170,7 @@ def test_expected_return_service_returns_high_confidence_without_fallbacks():
     result = service.calculate()
     buckets = {item["bucket_key"]: item for item in result["by_bucket"]}
 
-    assert buckets["equity_beta"]["basis_reference"].startswith("benchmark:cedear_usa:daily_trailing_50")
+    assert buckets["equity_beta"]["basis_reference"].startswith("benchmark:cedear_usa:daily_trailing_210")
     assert buckets["liquidity_ars"]["basis_reference"] == "macro:badlar_privada_latest_annual_rate"
     assert sum(item["weight_pct"] for item in result["by_bucket"]) == 100.0
     assert result["metadata"]["confidence"] == "high"

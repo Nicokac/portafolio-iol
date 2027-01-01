@@ -172,7 +172,7 @@ class TestDashboardSelectors(TestCase):
         assert context["execution_analytics"]["fragmented_count"] == 1
         assert context["rows"][0]["simbolo"] == "KO"
         assert context["rows"][0]["is_fragmented"] is True
-        assert "sin huella reciente" in context["summary"].lower() or "sin una ejecucion comparable visible" in context["summary"].lower()
+        assert "sin huella reciente" in context["summary"].lower() or "sin una ejecución comparable visible" in context["summary"].lower()
 
     def test_get_operation_execution_feature_context_surfaces_high_observed_cost(self):
         now = timezone.now()
@@ -346,7 +346,7 @@ class TestDashboardSelectors(TestCase):
                 "apps.dashboard.incremental_planeacion.get_monthly_allocation_plan",
                 return_value={
                     "recommended_blocks": [
-                        {"label": "Defensive / resiliente", "suggested_amount": 600000, "reason": "Se prioriza resiliencia."}
+                        {"label": "Defensivo / resiliente", "suggested_amount": 600000, "reason": "Se prioriza resiliencia."}
                     ]
                 },
             ),
@@ -358,7 +358,7 @@ class TestDashboardSelectors(TestCase):
                 return_value={
                     "has_visible_parking": True,
                     "summary": {"parking_count": 1, "parking_value_total": Decimal("120000")},
-                    "parking_blocks": [{"label": "Defensive / resiliente", "value_total": Decimal("120000")}],
+                    "parking_blocks": [{"label": "Defensivo / resiliente", "value_total": Decimal("120000")}],
                     "top_rows": [],
                     "alerts": [],
                 },
@@ -424,7 +424,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["recommendation"]["is_conditioned_by_parking"] is False
         assert detail["recommendation"]["is_conditioned_by_market_history"] is True
         assert detail["recommendation"]["priority_label"] == "Condicionada"
-        assert "liquidez reciente de este bloque viene debil" in detail["recommendation"]["reason"].lower()
+        assert "liquidez reciente de este bloque viene débil" in detail["recommendation"]["reason"].lower()
 
     def test_get_decision_engine_summary_promotes_clean_recommendation_when_primary_block_has_weak_liquidity(self):
         class DummyUser:
@@ -441,7 +441,7 @@ class TestDashboardSelectors(TestCase):
                 return_value={
                     "recommended_blocks": [
                         {"label": "Growth USA", "suggested_amount": 350000, "reason": "Se prioriza crecimiento."},
-                        {"label": "Indice global", "suggested_amount": 250000, "reason": "Mantiene beta amplia y liquidez mas limpia."},
+                        {"label": "Índice global", "suggested_amount": 250000, "reason": "Mantiene beta amplia y liquidez mas limpia."},
                     ]
                 },
             ),
@@ -476,7 +476,7 @@ class TestDashboardSelectors(TestCase):
         ):
             detail = get_decision_engine_summary(DummyUser(), query_params={}, capital_amount=600000)
 
-        assert detail["recommendation"]["block"] == "Indice global"
+        assert detail["recommendation"]["block"] == "Índice global"
         assert detail["recommendation"]["priority_label"] == "Repriorizada por liquidez reciente"
         assert detail["recommendation"]["was_reprioritized_by_market_history"] is True
         assert detail["recommendation"]["original_block_label"] == "Growth USA"
@@ -497,8 +497,8 @@ class TestDashboardSelectors(TestCase):
                 "apps.dashboard.incremental_planeacion.get_candidate_asset_ranking",
                 return_value={
                     "candidate_assets": [
-                        {"asset": "KO", "block_label": "Defensive / resiliente", "score": 8.4, "main_reason": "defensive_sector_match"},
-                        {"asset": "SPY", "block_label": "Indice global", "score": 7.2, "main_reason": "stable_global_exposure"},
+                        {"asset": "KO", "block_label": "Defensivo / resiliente", "score": 8.4, "main_reason": "defensive_sector_match"},
+                        {"asset": "SPY", "block_label": "Índice global", "score": 7.2, "main_reason": "stable_global_exposure"},
                     ]
                 },
             ),
@@ -509,7 +509,7 @@ class TestDashboardSelectors(TestCase):
                 return_value={
                     "has_visible_parking": True,
                     "summary": {"parking_count": 1, "parking_value_total": Decimal("120000")},
-                    "parking_blocks": [{"label": "Defensive / resiliente", "value_total": Decimal("120000")}],
+                    "parking_blocks": [{"label": "Defensivo / resiliente", "value_total": Decimal("120000")}],
                     "top_rows": [],
                     "alerts": [],
                 },
@@ -531,7 +531,7 @@ class TestDashboardSelectors(TestCase):
         ParametroActivo.objects.create(
             simbolo="KO",
             sector="Consumo",
-            bloque_estrategico="Defensive / resiliente",
+            bloque_estrategico="Defensivo / resiliente",
             pais_exposicion="USA",
             tipo_patrimonial="Equity",
         )
@@ -558,7 +558,7 @@ class TestDashboardSelectors(TestCase):
                 return_value={
                     "has_visible_parking": True,
                     "summary": {"parking_count": 1, "parking_value_total": Decimal("120000")},
-                    "parking_blocks": [{"label": "Defensive / resiliente", "value_total": Decimal("120000")}],
+                    "parking_blocks": [{"label": "Defensivo / resiliente", "value_total": Decimal("120000")}],
                     "top_rows": [],
                     "alerts": [],
                 },
@@ -615,9 +615,9 @@ class TestDashboardSelectors(TestCase):
         assert detail["operation_execution_signal"]["status"] == "missing"
         assert detail["execution_gate"]["has_blocker"] is True
         assert detail["execution_gate"]["status"] == "review_execution"
-        assert detail["execution_gate"]["primary_cta_label"] == "Validar ejecucion antes de comprar"
+        assert detail["execution_gate"]["primary_cta_label"] == "Revisar antes de comprar"
         assert any(item["type"] == "operation_execution" for item in detail["action_suggestions"])
-        assert any("huella operativa comparable" in bullet.lower() for bullet in detail["explanation"])
+        assert any("operaciones recientes" in bullet.lower() for bullet in detail["explanation"])
         assert detail["tracking_payload"]["governance"]["operation_execution_signal_status"] == "missing"
 
     def test_get_decision_engine_summary_degrades_confidence_when_operation_execution_is_fragmented(self):
@@ -664,7 +664,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["operation_execution_signal"]["status"] == "fragmented"
         assert detail["execution_gate"]["status"] == "ready"
         assert detail["confidence"] == "Baja"
-        assert any("fragmentacion" in bullet.lower() for bullet in detail["explanation"])
+        assert any("fragmentación" in bullet.lower() for bullet in detail["explanation"])
 
     def test_get_decision_engine_summary_flags_high_observed_operation_cost(self):
         class DummyUser:
@@ -725,14 +725,14 @@ class TestDashboardSelectors(TestCase):
         ParametroActivo.objects.create(
             simbolo="KO",
             sector="Consumo",
-            bloque_estrategico="Defensive / resiliente",
+            bloque_estrategico="Defensivo / resiliente",
             pais_exposicion="USA",
             tipo_patrimonial="Equity",
         )
         ParametroActivo.objects.create(
             simbolo="SPY",
             sector="Indice",
-            bloque_estrategico="Indice global",
+            bloque_estrategico="Índice global",
             pais_exposicion="USA",
             tipo_patrimonial="ETF",
         )
@@ -780,7 +780,7 @@ class TestDashboardSelectors(TestCase):
                 return_value={
                     "has_visible_parking": True,
                     "summary": {"parking_count": 1, "parking_value_total": Decimal("120000")},
-                    "parking_blocks": [{"label": "Defensive / resiliente", "value_total": Decimal("120000")}],
+                    "parking_blocks": [{"label": "Defensivo / resiliente", "value_total": Decimal("120000")}],
                     "top_rows": [],
                     "alerts": [],
                 },
@@ -792,7 +792,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["preferred_proposal"]["is_conditioned_by_parking"] is False
         assert detail["preferred_proposal"]["was_reprioritized_by_parking"] is True
         assert detail["preferred_proposal"]["priority_label"] == "Repriorizada por parking"
-        assert "se promovio esta alternativa" in detail["preferred_proposal"]["parking_note"].lower()
+        assert "se promovió esta alternativa" in detail["preferred_proposal"]["parking_note"].lower()
 
     def test_get_decision_engine_summary_degrades_score_and_confidence_when_parking_is_visible(self):
         class DummyUser:
@@ -802,7 +802,7 @@ class TestDashboardSelectors(TestCase):
         ParametroActivo.objects.create(
             simbolo="SPY",
             sector="Indice",
-            bloque_estrategico="Indice global",
+            bloque_estrategico="Índice global",
             pais_exposicion="USA",
             tipo_patrimonial="ETF",
         )
@@ -821,14 +821,14 @@ class TestDashboardSelectors(TestCase):
             patch(
                 "apps.dashboard.incremental_planeacion.get_monthly_allocation_plan",
                 return_value={
-                    "recommended_blocks": [{"label": "Indice global", "suggested_amount": 600000, "reason": "prioridad limpia"}]
+                    "recommended_blocks": [{"label": "Índice global", "suggested_amount": 600000, "reason": "prioridad limpia"}]
                 },
             ),
             patch(
                 "apps.dashboard.incremental_planeacion.get_candidate_asset_ranking",
                 return_value={
                     "candidate_assets": [
-                        {"asset": "SPY", "block_label": "Indice global", "score": 7.0, "main_reason": "stable_global_exposure"},
+                        {"asset": "SPY", "block_label": "Índice global", "score": 7.0, "main_reason": "stable_global_exposure"},
                     ]
                 },
             ),
@@ -871,7 +871,7 @@ class TestDashboardSelectors(TestCase):
                 return_value={
                     "has_visible_parking": True,
                     "summary": {"parking_count": 1, "parking_value_total": Decimal("100000")},
-                    "parking_blocks": [{"label": "Defensive / resiliente", "value_total": Decimal("100000")}],
+                    "parking_blocks": [{"label": "Defensivo / resiliente", "value_total": Decimal("100000")}],
                     "top_rows": [],
                     "alerts": [],
                 },
@@ -976,7 +976,7 @@ class TestDashboardSelectors(TestCase):
         assert context["has_cached_snapshot"] is False
         assert context["summary"]["total_symbols"] == 0
         assert context["top_rows"] == []
-        assert context["alerts"][0]["title"] == "Snapshot puntual pendiente"
+        assert context["alerts"][0]["title"] == "Cotizaciones del día sin cargar"
 
     def test_get_market_snapshot_history_feature_context_summarizes_recent_execution_quality(self):
         cache.clear()
@@ -1089,7 +1089,7 @@ class TestDashboardSelectors(TestCase):
                 return_value={
                     "candidate_assets": [
                         {"asset": "MELI", "block_label": "Growth USA", "score": 8.4, "main_reason": "growth_quality"},
-                        {"asset": "SPY", "block_label": "Indice global", "score": 7.2, "main_reason": "stable_global_exposure"},
+                        {"asset": "SPY", "block_label": "Índice global", "score": 7.2, "main_reason": "stable_global_exposure"},
                     ]
                 },
             ),
@@ -1163,7 +1163,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["preferred_proposal"]["is_conditioned_by_parking"] is False
         assert detail["preferred_proposal"]["is_conditioned_by_market_history"] is True
         assert detail["preferred_proposal"]["priority_label"] == "Condicionada por liquidez reciente"
-        assert "liquidez reciente debil" in detail["preferred_proposal"]["parking_note"].lower()
+        assert "liquidez reciente débil" in detail["preferred_proposal"]["parking_note"].lower()
 
     def test_get_decision_engine_summary_promotes_clean_preferred_alternative_when_market_history_conditioned_one_is_close(self):
         class DummyUser:
@@ -1180,7 +1180,7 @@ class TestDashboardSelectors(TestCase):
         ParametroActivo.objects.create(
             simbolo="SPY",
             sector="Indice",
-            bloque_estrategico="Indice global",
+            bloque_estrategico="Índice global",
             pais_exposicion="USA",
             tipo_patrimonial="ETF",
         )
@@ -1255,7 +1255,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["preferred_proposal"]["is_conditioned_by_market_history"] is False
         assert detail["preferred_proposal"]["was_reprioritized_by_market_history"] is True
         assert detail["preferred_proposal"]["priority_label"] == "Repriorizada por liquidez reciente"
-        assert "liquidez reciente debil" in detail["preferred_proposal"]["parking_note"].lower()
+        assert "liquidez reciente débil" in detail["preferred_proposal"]["parking_note"].lower()
 
     def test_get_decision_engine_summary_tracks_tactical_governance_in_tracking_payload(self):
         class DummyUser:
@@ -1272,7 +1272,7 @@ class TestDashboardSelectors(TestCase):
         ParametroActivo.objects.create(
             simbolo="SPY",
             sector="Indice",
-            bloque_estrategico="Indice global",
+            bloque_estrategico="Índice global",
             pais_exposicion="USA",
             tipo_patrimonial="ETF",
         )
@@ -1286,7 +1286,7 @@ class TestDashboardSelectors(TestCase):
                 return_value={
                     "recommended_blocks": [
                         {"label": "Growth USA", "suggested_amount": 350000, "reason": "Se prioriza crecimiento."},
-                        {"label": "Indice global", "suggested_amount": 250000, "reason": "Mantiene liquidez mas limpia."},
+                        {"label": "Índice global", "suggested_amount": 250000, "reason": "Mantiene liquidez mas limpia."},
                     ]
                 },
             ),
@@ -1371,8 +1371,8 @@ class TestDashboardSelectors(TestCase):
                         "proposal_label": "Plan SPY",
                         "purchase_plan": [{"symbol": "SPY", "amount": 600000}],
                         "decision_explanation": [
-                            "La liquidez reciente observada por IOL pide revisar la ejecucion antes de comprar.",
-                            "La propuesta preferida fue reemplazada por una alternativa con liquidez reciente mas limpia frente a Plan MELI.",
+                            "La liquidez reciente observada por IOL pide revisar la ejecución antes de comprar.",
+                            "La propuesta preferida fue reemplazada por una alternativa con liquidez reciente más limpia frente a Plan MELI.",
                         ],
                         "manual_decision_status": "pending",
                         "is_backlog_front": False,
@@ -1389,7 +1389,7 @@ class TestDashboardSelectors(TestCase):
 
         trace = history["items"][0]["tactical_trace"]
         assert trace["has_trace"] is True
-        assert trace["headline"] == "Se promovio una alternativa mas limpia por liquidez reciente."
+        assert trace["headline"] == "Se promovió una alternativa más limpia por liquidez reciente."
         assert [badge["label"] for badge in trace["badges"]] == ["Liquidez reciente", "Alternativa promovida"]
 
     def test_get_incremental_proposal_history_builds_baseline_trace_for_saved_snapshot(self):
@@ -1411,7 +1411,7 @@ class TestDashboardSelectors(TestCase):
                             "scenario_loss_change": 0.4,
                         },
                         "decision_explanation": [
-                            "La liquidez reciente observada por IOL pide revisar la ejecucion antes de comprar.",
+                            "La liquidez reciente observada por IOL pide revisar la ejecución antes de comprar.",
                         ],
                         "manual_decision_status": "pending",
                         "is_backlog_front": False,
@@ -1445,8 +1445,8 @@ class TestDashboardSelectors(TestCase):
 
         baseline_trace = history["items"][0]["baseline_trace"]
         assert baseline_trace["has_trace"] is True
-        assert baseline_trace["headline"] == "Supera al baseline en rentabilidad esperada y balance global."
-        assert [badge["label"] for badge in baseline_trace["badges"][:2]] == ["Mejor que baseline", "Mejor retorno"]
+        assert baseline_trace["headline"] == "Supera al plan de referencia en rentabilidad esperada y balance global."
+        assert [badge["label"] for badge in baseline_trace["badges"][:2]] == ["Mejor que la referencia", "Mejor retorno"]
         assert history["items"][0]["history_priority"]["priority"] == "medium"
         assert history["items"][0]["history_priority"]["priority_label"] == "Recuperable"
 
@@ -1469,7 +1469,7 @@ class TestDashboardSelectors(TestCase):
                             "scenario_loss_change": 0.2,
                         },
                         "decision_explanation": [
-                            "La liquidez reciente observada por IOL pide revisar la ejecucion antes de comprar.",
+                            "La liquidez reciente observada por IOL pide revisar la ejecución antes de comprar.",
                         ],
                         "manual_decision_status": "pending",
                         "is_backlog_front": False,
@@ -1486,7 +1486,7 @@ class TestDashboardSelectors(TestCase):
                 return_value={
                     "item": {
                         "id": 1,
-                        "proposal_label": "Baseline activo",
+                        "proposal_label": "Plan de referencia",
                         "comparison_score": 4.0,
                         "purchase_plan": [{"symbol": "KO", "amount": 600000}],
                         "simulation_delta": {
@@ -2639,7 +2639,7 @@ class TestDashboardSelectors(TestCase):
         cache.clear()
 
         expected_plan = {
-            "capital_total": 600000,
+            "capital_total": 400000,
             "recommended_blocks_count": 2,
             "criterion": "rules_based_analytics_v2_mvp",
             "recommended_blocks": [
@@ -2660,13 +2660,13 @@ class TestDashboardSelectors(TestCase):
 
         class DummyMonthlyAllocationService:
             def build_plan(self, capital_amount):
-                assert capital_amount == 600000
+                assert capital_amount == 400000
                 return expected_plan
 
         with patch("apps.dashboard.incremental_simulation.MonthlyAllocationService", DummyMonthlyAllocationService):
             detail = get_monthly_allocation_plan()
 
-        assert detail["capital_total"] == 600000
+        assert detail["capital_total"] == 400000
         assert detail["recommended_blocks_count"] == 2
         assert detail["recommended_blocks"][0]["bucket"] == "defensive"
         assert "score_breakdown" in detail["recommended_blocks"][0]
@@ -2676,13 +2676,13 @@ class TestDashboardSelectors(TestCase):
         cache.clear()
 
         expected_ranking = {
-            "capital_total": 600000,
+            "capital_total": 400000,
             "candidate_assets_count": 2,
             "candidate_assets": [
                 {
                     "asset": "KO",
                     "block": "defensive",
-                    "block_label": "Defensive / resiliente",
+                    "block_label": "Defensivo / resiliente",
                     "score": 8.4,
                     "rank": 1,
                     "reasons": ["defensive_sector_match"],
@@ -2691,7 +2691,7 @@ class TestDashboardSelectors(TestCase):
                 {
                     "asset": "SPY",
                     "block": "global_index",
-                    "block_label": "Indice global",
+                    "block_label": "Índice global",
                     "score": 6.8,
                     "rank": 1,
                     "reasons": ["stable_global_exposure"],
@@ -2703,14 +2703,17 @@ class TestDashboardSelectors(TestCase):
         }
 
         class DummyCandidateAssetRankingService:
+            def __init__(self, **kwargs):
+                pass
+
             def build_ranking(self, capital_amount):
-                assert capital_amount == 600000
+                assert capital_amount == 400000
                 return expected_ranking
 
         with patch("apps.dashboard.incremental_simulation.CandidateAssetRankingService", DummyCandidateAssetRankingService):
             detail = get_candidate_asset_ranking()
 
-        assert detail["capital_total"] == 600000
+        assert detail["capital_total"] == 400000
         assert detail["candidate_assets_count"] == 2
         assert detail["candidate_assets"][0]["asset"] == "KO"
         assert detail["candidate_assets"][0]["main_reason"] == "defensive_sector_match"
@@ -2719,10 +2722,10 @@ class TestDashboardSelectors(TestCase):
         cache.clear()
 
         monthly_plan = {
-            "capital_total": 600000,
+            "capital_total": 400000,
             "recommended_blocks": [
-                {"bucket": "defensive", "label": "Defensive / resiliente", "suggested_amount": 350000},
-                {"bucket": "global_index", "label": "Indice global", "suggested_amount": 250000},
+                {"bucket": "defensive", "label": "Defensivo / resiliente", "suggested_amount": 250000},
+                {"bucket": "global_index", "label": "Índice global", "suggested_amount": 150000},
             ],
         }
         candidate_ranking = {
@@ -2738,10 +2741,10 @@ class TestDashboardSelectors(TestCase):
             ]
         }
         simulator_result = {
-            "capital_amount": 600000.0,
+            "capital_amount": 400000.0,
             "purchase_plan": [
-                {"symbol": "KO", "amount": 350000.0},
-                {"symbol": "SPY", "amount": 250000.0},
+                {"symbol": "KO", "amount": 250000.0},
+                {"symbol": "SPY", "amount": 150000.0},
             ],
             "before": {"expected_return_pct": 8.0},
             "after": {"expected_return_pct": 8.6},
@@ -2758,16 +2761,16 @@ class TestDashboardSelectors(TestCase):
 
         class DummyIncrementalPortfolioSimulator:
             def simulate(self, proposal):
-                assert proposal["capital_amount"] == 600000
+                assert proposal["capital_amount"] == 400000
                 assert proposal["purchase_plan"] == [
-                    {"symbol": "KO", "amount": 350000.0},
-                    {"symbol": "SPY", "amount": 250000.0},
+                    {"symbol": "KO", "amount": 250000.0},
+                    {"symbol": "SPY", "amount": 150000.0},
                 ]
                 return simulator_result
 
         with (
-            patch("apps.dashboard.incremental_simulation.get_monthly_allocation_plan", lambda capital_amount=600000: monthly_plan),
-            patch("apps.dashboard.incremental_simulation.get_candidate_asset_ranking", lambda capital_amount=600000: candidate_ranking),
+            patch("apps.dashboard.incremental_simulation.get_monthly_allocation_plan", lambda capital_amount=400000: monthly_plan),
+            patch("apps.dashboard.incremental_simulation.get_candidate_asset_ranking", lambda capital_amount=400000: candidate_ranking),
             patch("apps.dashboard.incremental_simulation.IncrementalPortfolioSimulator", DummyIncrementalPortfolioSimulator),
         ):
             detail = get_incremental_portfolio_simulation()
@@ -2783,8 +2786,8 @@ class TestDashboardSelectors(TestCase):
         monthly_plan = {
             "capital_total": 600000,
             "recommended_blocks": [
-                {"bucket": "defensive", "label": "Defensive / resiliente", "suggested_amount": 400000},
-                {"bucket": "global_index", "label": "Indice global", "suggested_amount": 200000},
+                {"bucket": "defensive", "label": "Defensivo / resiliente", "suggested_amount": 400000},
+                {"bucket": "global_index", "label": "Índice global", "suggested_amount": 200000},
             ],
         }
         candidate_ranking = {
@@ -2868,8 +2871,8 @@ class TestDashboardSelectors(TestCase):
         monthly_plan = {
             "capital_total": 600000,
             "recommended_blocks": [
-                {"bucket": "defensive", "label": "Defensive / resiliente", "suggested_amount": 400000},
-                {"bucket": "global_index", "label": "Indice global", "suggested_amount": 200000},
+                {"bucket": "defensive", "label": "Defensivo / resiliente", "suggested_amount": 400000},
+                {"bucket": "global_index", "label": "Índice global", "suggested_amount": 200000},
             ],
         }
         candidate_ranking = {
@@ -2939,7 +2942,7 @@ class TestDashboardSelectors(TestCase):
         ready_item = next(item for item in detail["proposals"] if item["proposal_key"] == "top_candidate_per_block")
         warning_item = next(item for item in detail["proposals"] if item["proposal_key"] == "runner_up_when_available")
         assert ready_item["execution_readiness"]["label"] == "Listo para ejecutar"
-        assert warning_item["execution_readiness"]["label"] == "Validar ejecucion"
+        assert warning_item["execution_readiness"]["label"] == "Revisar antes de comprar"
         assert detail["display_summary"]["has_best_label"] is True
         assert detail["display_summary"]["best_label"] == detail["best_label"]
         assert detail["display_summary"]["has_execution_summary"] is True
@@ -2950,8 +2953,8 @@ class TestDashboardSelectors(TestCase):
         monthly_plan = {
             "capital_total": 600000,
             "recommended_blocks": [
-                {"bucket": "defensive", "label": "Defensive / resiliente", "suggested_amount": 400000},
-                {"bucket": "global_index", "label": "Indice global", "suggested_amount": 200000},
+                {"bucket": "defensive", "label": "Defensivo / resiliente", "suggested_amount": 400000},
+                {"bucket": "global_index", "label": "Índice global", "suggested_amount": 200000},
             ],
         }
         candidate_ranking = {
@@ -3024,7 +3027,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["visible_count"] == 1
         assert detail["total_count"] == 3
         assert detail["proposals"][0]["proposal_key"] == "top_candidate_per_block"
-        assert detail["best_label"] == "Top candidato por bloque"
+        assert detail["best_label"] == "Mejor candidato de cada bloque"
 
     def test_get_manual_incremental_portfolio_simulation_comparison_ranks_manual_plans(self):
         cache.clear()
@@ -3110,7 +3113,7 @@ class TestDashboardSelectors(TestCase):
             "plan_a_symbol_2": "MCD",
             "plan_a_amount_2": "300000",
             "plan_a_execution_order_label": "Ejecutar primero",
-            "plan_a_execution_order_summary": "Arrancar por KO y dejar MCD para una validacion adicional.",
+            "plan_a_execution_order_summary": "Arrancar por KO y dejar MCD para una validación adicional.",
         }
 
         with patch("apps.dashboard.selectors.IncrementalPortfolioSimulator", DummyIncrementalPortfolioSimulator):
@@ -3200,8 +3203,8 @@ class TestDashboardSelectors(TestCase):
 
         assert detail["best_execution_readiness"]["has_summary"] is True
         assert detail["best_execution_readiness"]["status"] == "review_execution"
-        assert detail["best_execution_readiness"]["label"] == "Validar ejecucion"
-        assert "lidera el comparador manual" in detail["best_execution_readiness"]["headline"]
+        assert detail["best_execution_readiness"]["label"] == "Revisar antes de comprar"
+        assert "tiene el mejor puntaje" in detail["best_execution_readiness"]["headline"]
         assert detail["display_summary"]["headline"] == "Mejor balance manual: Plan manual A"
         assert detail["display_summary"]["has_execution_summary"] is True
 
@@ -3388,8 +3391,8 @@ class TestDashboardSelectors(TestCase):
         monthly_plan = {
             "capital_total": 600000,
             "recommended_blocks": [
-                {"bucket": "defensive", "label": "Defensive / resiliente", "suggested_amount": 300000},
-                {"bucket": "global_index", "label": "Indice global", "suggested_amount": 300000},
+                {"bucket": "defensive", "label": "Defensivo / resiliente", "suggested_amount": 300000},
+                {"bucket": "global_index", "label": "Índice global", "suggested_amount": 300000},
             ],
         }
         candidate_ranking = {
@@ -3479,7 +3482,7 @@ class TestDashboardSelectors(TestCase):
         monthly_plan = {
             "capital_total": 600000,
             "recommended_blocks": [
-                {"bucket": "defensive", "label": "Defensive / resiliente", "suggested_amount": 300000},
+                {"bucket": "defensive", "label": "Defensivo / resiliente", "suggested_amount": 300000},
             ],
         }
         candidate_ranking = {
@@ -3578,7 +3581,7 @@ class TestDashboardSelectors(TestCase):
         monthly_plan = {
             "capital_total": 600000,
             "recommended_blocks": [
-                {"bucket": "defensive", "label": "Defensive / resiliente", "suggested_amount": 300000},
+                {"bucket": "defensive", "label": "Defensivo / resiliente", "suggested_amount": 300000},
             ],
         }
         candidate_ranking = {
@@ -3665,7 +3668,7 @@ class TestDashboardSelectors(TestCase):
         monthly_plan = {
             "capital_total": 600000,
             "recommended_blocks": [
-                {"bucket": "defensive", "label": "Defensive / resiliente", "suggested_amount": 300000},
+                {"bucket": "defensive", "label": "Defensivo / resiliente", "suggested_amount": 300000},
             ],
         }
         candidate_ranking = {
@@ -3733,7 +3736,7 @@ class TestDashboardSelectors(TestCase):
         monthly_plan = {
             "capital_total": 600000,
             "recommended_blocks": [
-                {"bucket": "defensive", "label": "Defensive / resiliente", "suggested_amount": 300000},
+                {"bucket": "defensive", "label": "Defensivo / resiliente", "suggested_amount": 300000},
             ],
         }
         candidate_ranking = {
@@ -3842,7 +3845,7 @@ class TestDashboardSelectors(TestCase):
         monthly_plan = {
             "capital_total": 600000,
             "recommended_blocks": [
-                {"bucket": "defensive", "label": "Defensive / resiliente", "suggested_amount": 300000},
+                {"bucket": "defensive", "label": "Defensivo / resiliente", "suggested_amount": 300000},
             ],
         }
         candidate_ranking = {
@@ -3934,7 +3937,7 @@ class TestDashboardSelectors(TestCase):
                 "proposals": [
                     {
                         "proposal_key": "auto",
-                        "label": "Top candidato por bloque",
+                        "label": "Mejor candidato de cada bloque",
                         "purchase_plan": [{"symbol": "KO", "amount": 300000}],
                         "simulation": {"delta": {}, "interpretation": "Auto."},
                         "comparison_score": 4.0,
@@ -3943,7 +3946,7 @@ class TestDashboardSelectors(TestCase):
             }),
             patch("apps.dashboard.incremental_simulation.get_candidate_incremental_portfolio_comparison", lambda query_params, capital_amount=600000: {
                 "best_proposal_key": "KO",
-                "selected_label": "Defensive / resiliente",
+                "selected_label": "Defensivo / resiliente",
                 "proposals": [
                     {
                         "proposal_key": "KO",
@@ -3956,7 +3959,7 @@ class TestDashboardSelectors(TestCase):
             }),
             patch("apps.dashboard.incremental_simulation.get_candidate_split_incremental_portfolio_comparison", lambda query_params, capital_amount=600000: {
                 "best_proposal_key": "split_top_two",
-                "selected_label": "Defensive / resiliente",
+                "selected_label": "Defensivo / resiliente",
                 "proposals": [
                     {
                         "proposal_key": "split_top_two",
@@ -3988,7 +3991,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["has_manual_override"] is True
         assert detail["preferred"]["label"] == "Plan manual A"
         assert detail["preferred"]["simulation_delta"] == {}
-        assert detail["preferred"]["purchase_summary"] == "SPY (600000)"
+        assert detail["preferred"]["purchase_summary"] == "SPY $600.000"
 
     def test_get_preferred_incremental_portfolio_proposal_handles_no_candidates(self):
         cache.clear()
@@ -4021,7 +4024,7 @@ class TestDashboardSelectors(TestCase):
                     ],
                     "execution_quality": {
                         "execution_order_label": "Ejecutar primero",
-                        "execution_order_summary": "Arrancar por KO y dejar MCD para una validacion adicional.",
+                        "execution_order_summary": "Arrancar por KO y dejar MCD para una validación adicional.",
                     },
                 },
                 {"proposal_label": "Split KO + MCD", "capital_amount": 300000, "purchase_plan": []},
@@ -4038,7 +4041,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["active_filter"] == "all"
         assert detail["items"][0]["proposal_label"] == "Plan manual A"
         assert detail["items"][0]["label"] == "Plan manual A"
-        assert detail["items"][0]["purchase_summary"] == "ko (200000), mcd (200000), xlu (200000)"
+        assert detail["items"][0]["purchase_summary"] == "ko $200.000, mcd $200.000, xlu $200.000"
         assert detail["items"][0]["simulation_delta"] == {}
         assert "manual_compare=1" in detail["items"][0]["reapply_querystring"]
         assert "plan_a_symbol_1=KO" in detail["items"][0]["reapply_querystring"]
@@ -4071,7 +4074,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["active_filter"] == "accepted"
         assert detail["active_filter_label"] == "Aceptada"
         assert detail["decision_counts"]["accepted"] == 1
-        assert "decision aceptada" in detail["headline"].lower()
+        assert "decisión aceptada" in detail["headline"].lower()
 
     def test_get_incremental_proposal_history_supports_priority_filter_and_sort(self):
         class DummyUser:
@@ -4084,7 +4087,7 @@ class TestDashboardSelectors(TestCase):
             return_value=[
                 {
                     "id": 1,
-                    "proposal_label": "Observacion",
+                    "proposal_label": "Observación",
                     "comparison_score": 3.9,
                     "purchase_plan": [{"symbol": "KO", "amount": 400000}],
                     "simulation_delta": {
@@ -4115,7 +4118,7 @@ class TestDashboardSelectors(TestCase):
             return_value={
                 "item": {
                     "id": 10,
-                    "proposal_label": "Baseline activo",
+                    "proposal_label": "Plan de referencia",
                     "comparison_score": 4.0,
                     "purchase_plan": [{"symbol": "SPY", "amount": 400000}],
                     "simulation_delta": {
@@ -4185,7 +4188,7 @@ class TestDashboardSelectors(TestCase):
             return_value={
                 "item": {
                     "id": 10,
-                    "proposal_label": "Baseline activo",
+                    "proposal_label": "Plan de referencia",
                     "comparison_score": 4.0,
                     "purchase_plan": [{"symbol": "SPY", "amount": 400000}],
                     "simulation_delta": {
@@ -4209,7 +4212,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["active_sort_mode"] == "future_purchase"
         assert detail["active_sort_mode_label"] == "Futuras compras"
         assert detail["items"][0]["proposal_label"] == "Backlog nuevo fuerte"
-        assert detail["items"][0]["future_purchase_context"]["label"] == "Backlog nuevo"
+        assert detail["items"][0]["future_purchase_context"]["label"] == "Ideas nuevas"
         assert detail["items"][1]["future_purchase_context"]["label"] == "Reactivada"
         assert "ordenados para futuras compras" in detail["headline"].lower()
 
@@ -4331,8 +4334,8 @@ class TestDashboardSelectors(TestCase):
         assert detail["future_purchase_source_summary"]["backlog_nuevo_count"] == 2
         assert detail["future_purchase_source_summary"]["reactivadas_count"] == 1
         assert detail["future_purchase_source_summary"]["dominant_source"] == "backlog_nuevo"
-        assert detail["future_purchase_source_summary"]["dominant_label"] == "Domina backlog nuevo"
-        assert "2 provienen de backlog nuevo y 1 de reactivadas" in detail["future_purchase_source_summary"]["summary"]
+        assert detail["future_purchase_source_summary"]["dominant_label"] == "Dominan las ideas nuevas"
+        assert "2 son ideas nuevas y 1 reactivadas" in detail["future_purchase_source_summary"]["summary"]
 
     def test_get_incremental_proposal_history_builds_future_purchase_source_quality_summary(self):
         class DummyUser:
@@ -4391,7 +4394,7 @@ class TestDashboardSelectors(TestCase):
             return_value={
                 "item": {
                     "id": 10,
-                    "proposal_label": "Baseline activo",
+                    "proposal_label": "Plan de referencia",
                     "comparison_score": 4.0,
                     "purchase_plan": [{"symbol": "SPY", "amount": 400000}],
                     "simulation_delta": {
@@ -4415,7 +4418,7 @@ class TestDashboardSelectors(TestCase):
         assert quality_summary["backlog_nuevo"]["tactical_clean_pct"] == 100.0
         assert quality_summary["reactivadas"]["tactical_clean_pct"] == 0.0
         assert quality_summary["dominant_source"] == "backlog_nuevo"
-        assert quality_summary["dominant_label"] == "Mejor calidad promedio: Backlog nuevo"
+        assert quality_summary["dominant_label"] == "Mejor calidad promedio: Ideas nuevas"
 
     def test_get_incremental_proposal_history_supports_deferred_fit_filter(self):
         class DummyUser:
@@ -4459,7 +4462,7 @@ class TestDashboardSelectors(TestCase):
             return_value={
                 "item": {
                     "id": 10,
-                    "proposal_label": "Baseline activo",
+                    "proposal_label": "Plan de referencia",
                     "comparison_score": 4.0,
                     "purchase_plan": [{"symbol": "SPY", "amount": 400000}],
                     "simulation_delta": {
@@ -4551,13 +4554,13 @@ class TestDashboardSelectors(TestCase):
         assert detail["summary"]["unfavorable_count"] == 2
         assert detail["has_alerts"] is True
         assert detail["alerts"][0]["severity"] == "warning"
-        assert "drift mixto" in detail["alerts"][0]["title"].lower()
+        assert "desvío mixto" in detail["alerts"][0]["title"].lower()
         assert detail["comparison"]["winner"] == "current"
         directions = {item["key"]: item["direction"] for item in detail["summary"]["material_metrics"]}
         assert directions["expected_return_change"] == "favorable"
         assert directions["fragility_change"] == "favorable"
         assert directions["real_expected_return_change"] == "unfavorable"
-        assert "se desvia del baseline activo" in detail["explanation"]
+        assert "se desvía del plan de referencia" in detail["explanation"]
 
     def test_get_incremental_baseline_drift_handles_missing_baseline(self):
         class DummyUser:
@@ -4578,7 +4581,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["has_drift"] is False
         assert detail["summary"]["status"] == "unavailable"
         assert detail["alerts"] == []
-        assert "Todavia no hay un baseline incremental activo" in detail["explanation"]
+        assert "Todavía no hay un plan de referencia" in detail["explanation"]
 
     def test_get_incremental_followup_executive_summary_synthesizes_review_state(self):
         class DummyUser:
@@ -4622,9 +4625,9 @@ class TestDashboardSelectors(TestCase):
         assert "conviene revisarla" in detail["headline"]
         summary = {item["label"]: item["value"] for item in detail["summary_items"]}
         assert summary["Propuesta actual"] == "Propuesta actual"
-        assert summary["Baseline activo"] == "Baseline defensivo"
-        assert summary["Estado de drift"] == "Drift desfavorable"
-        assert summary["Score actual - baseline"] == -0.7
+        assert summary["Plan de referencia"] == "Baseline defensivo"
+        assert summary["Estado de desvío"] == "Desvío desfavorable"
+        assert summary["Puntaje actual - plan de referencia"] == -0.7
 
     def test_get_incremental_followup_executive_summary_handles_missing_preferred(self):
         class DummyUser:
@@ -4648,7 +4651,7 @@ class TestDashboardSelectors(TestCase):
 
         assert detail["status"] == "pending"
         assert detail["has_summary"] is False
-        assert "Todavia no hay una propuesta incremental preferida" in detail["headline"]
+        assert "Todavía no hay una propuesta preferida" in detail["headline"]
 
     def test_get_incremental_adoption_checklist_marks_review_when_drift_is_unfavorable(self):
         class DummyUser:
@@ -4666,7 +4669,7 @@ class TestDashboardSelectors(TestCase):
             ),
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_proposal_tracking_baseline",
-                return_value={"item": {"proposal_label": "Baseline activo"}, "has_baseline": True},
+                return_value={"item": {"proposal_label": "Plan de referencia"}, "has_baseline": True},
             ),
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_baseline_drift",
@@ -4707,13 +4710,13 @@ class TestDashboardSelectors(TestCase):
             ),
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_proposal_tracking_baseline",
-                return_value={"item": {"proposal_label": "Baseline activo"}, "has_baseline": True},
+                return_value={"item": {"proposal_label": "Plan de referencia"}, "has_baseline": True},
             ),
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_baseline_drift",
                 return_value={
                     "summary": {"status": "favorable"},
-                    "alerts": [{"severity": "info", "title": "Sin drift material"}],
+                    "alerts": [{"severity": "info", "title": "Sin desvío material"}],
                 },
             ),
             patch(
@@ -4726,7 +4729,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["status"] == "ready"
         assert detail["adoption_ready"] is True
         assert detail["passed_count"] == 5
-        assert "puede pasar a decision manual" in detail["headline"]
+        assert "puede pasar a decisión manual" in detail["headline"]
 
     def test_get_incremental_manual_decision_summary_returns_latest_decision(self):
         class DummyUser:
@@ -4760,7 +4763,7 @@ class TestDashboardSelectors(TestCase):
 
         assert detail["has_decision"] is False
         assert detail["status"] == "pending"
-        assert "Todavia no registraste" in detail["headline"]
+        assert "Todavía no registraste" in detail["headline"]
 
     def test_get_incremental_reactivation_summary_marks_still_active_and_front(self):
         user = User.objects.create_user(username="reactivation-summary", password="testpass123")
@@ -4823,7 +4826,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["deferred_count"] == 0
         assert detail["rejected_count"] == 0
         assert detail["items"][0]["is_accepted"] is True
-        assert detail["items"][0]["current_summary"] == "Termino aceptada despues de reactivarse."
+        assert detail["items"][0]["current_summary"] == "Terminó aceptada después de reactivarse."
         assert detail["acceptance_rate"] == 100.0
         assert detail["redeferral_rate"] == 0.0
         assert detail["rejection_rate"] == 0.0
@@ -4838,7 +4841,7 @@ class TestDashboardSelectors(TestCase):
                 "apps.dashboard.incremental_backlog.get_incremental_proposal_tracking_baseline",
                 return_value={
                     "item": {
-                        "proposal_label": "Baseline activo",
+                        "proposal_label": "Plan de referencia",
                         "comparison_score": 4.0,
                         "simulation_delta": {
                             "expected_return_change": 0.4,
@@ -4857,7 +4860,7 @@ class TestDashboardSelectors(TestCase):
                     "items": [
                         {
                             "proposal_label": "Pendiente A",
-                            "selected_context": "Defensive / resiliente",
+                            "selected_context": "Defensivo / resiliente",
                             "comparison_score": 5.1,
                             "simulation_delta": {
                                 "expected_return_change": 0.7,
@@ -4892,7 +4895,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["worse_count"] == 1
         assert detail["tie_count"] == 0
         assert detail["best_candidate"]["snapshot"]["proposal_label"] == "Pendiente A"
-        assert "superan el baseline" in detail["headline"]
+        assert "superan el plan de referencia" in detail["headline"]
         assert "alternativa superior" in detail["explanation"]
 
     def test_get_incremental_pending_backlog_vs_baseline_handles_missing_baseline(self):
@@ -4919,8 +4922,8 @@ class TestDashboardSelectors(TestCase):
         assert detail["has_pending_backlog"] is True
         assert detail["has_comparable_items"] is False
         assert detail["better_count"] == 0
-        assert "todavia no existe baseline activo" in detail["headline"].lower()
-        assert "Conviene fijar un baseline" in detail["explanation"]
+        assert "todavía no existe plan de referencia" in detail["headline"].lower()
+        assert "Conviene fijar un plan de referencia" in detail["explanation"]
 
     def test_get_incremental_backlog_prioritization_orders_items_by_priority(self):
         class DummyUser:
@@ -4930,7 +4933,7 @@ class TestDashboardSelectors(TestCase):
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_pending_backlog_vs_baseline",
                 return_value={
-                    "baseline": {"proposal_label": "Baseline activo"},
+                    "baseline": {"proposal_label": "Plan de referencia"},
                     "items": [
                         {
                             "snapshot": {"proposal_label": "Pendiente baja", "is_backlog_front": False},
@@ -5006,7 +5009,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["economic_leader"]["focus_label"] in {"Líder económico", "L?der econ?mico"}
         assert detail["tactical_leader"]["proposal_label"] == "Pendiente alta"
         assert detail["tactical_leader"]["focus_label"] in {"Líder táctico", "L?der t?ctico"}
-        assert "Backlog priorizado" in detail["headline"]
+        assert "Listado priorizado" in detail["headline"]
 
     def test_get_incremental_backlog_prioritization_marks_recoverable_when_beats_baseline_but_tactical_fit_is_weaker(self):
         class DummyUser:
@@ -5016,7 +5019,7 @@ class TestDashboardSelectors(TestCase):
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_pending_backlog_vs_baseline",
                 return_value={
-                    "baseline": {"proposal_label": "Baseline activo"},
+                    "baseline": {"proposal_label": "Plan de referencia"},
                     "items": [
                         {
                             "snapshot": {"proposal_label": "Pendiente recuperable", "is_backlog_front": False},
@@ -5057,7 +5060,7 @@ class TestDashboardSelectors(TestCase):
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_pending_backlog_vs_baseline",
                 return_value={
-                    "baseline": {"proposal_label": "Baseline activo"},
+                    "baseline": {"proposal_label": "Plan de referencia"},
                     "items": [
                         {
                             "snapshot": {"proposal_label": "Pendiente alta", "is_backlog_front": False},
@@ -5115,7 +5118,7 @@ class TestDashboardSelectors(TestCase):
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_pending_backlog_vs_baseline",
                 return_value={
-                    "baseline": {"proposal_label": "Baseline activo"},
+                    "baseline": {"proposal_label": "Plan de referencia"},
                     "items": [],
                     "decision_counts": {"total": 6, "pending": 2, "accepted": 1, "deferred": 2, "rejected": 1},
                     "has_baseline": True,
@@ -5167,8 +5170,8 @@ class TestDashboardSelectors(TestCase):
 
         assert detail["has_priorities"] is False
         assert detail["top_item"] is None
-        assert "Todavia no hay backlog pendiente priorizable" in detail["headline"]
-        assert "Todavia no hay insumos" in detail["explanation"]
+        assert "Todavía no hay ideas pendientes" in detail["headline"]
+        assert "Todavía no hay insumos" in detail["explanation"]
 
     def test_get_incremental_backlog_prioritization_prefers_manual_front_snapshot(self):
         class DummyUser:
@@ -5178,7 +5181,7 @@ class TestDashboardSelectors(TestCase):
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_pending_backlog_vs_baseline",
                 return_value={
-                    "baseline": {"proposal_label": "Baseline activo"},
+                    "baseline": {"proposal_label": "Plan de referencia"},
                     "items": [
                         {
                             "snapshot": {"proposal_label": "Pendiente alta", "is_backlog_front": False},
@@ -5209,7 +5212,7 @@ class TestDashboardSelectors(TestCase):
         assert detail["top_item"]["snapshot"]["proposal_label"] == "Pendiente manual"
         assert detail["items"][0]["priority"] == "watch"
         assert "frente manual" in detail["headline"].lower()
-        assert "promovido manualmente" in detail["explanation"].lower()
+        assert "pasó a mano" in detail["explanation"].lower()
 
     def test_get_incremental_backlog_front_summary_summarizes_baseline_and_front(self):
         class DummyUser:
@@ -5218,7 +5221,7 @@ class TestDashboardSelectors(TestCase):
         with (
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_proposal_tracking_baseline",
-                return_value={"item": {"proposal_label": "Baseline activo"}, "has_baseline": True},
+                return_value={"item": {"proposal_label": "Plan de referencia"}, "has_baseline": True},
             ),
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_backlog_prioritization",
@@ -5237,9 +5240,9 @@ class TestDashboardSelectors(TestCase):
 
         assert detail["status"] == "manual_front"
         assert detail["has_summary"] is True
-        assert detail["items"][0]["value"] == "Baseline activo"
+        assert detail["items"][0]["value"] == "Plan de referencia"
         assert detail["items"][1]["value"] == "Pendiente A"
-        assert "lidera el backlog" in detail["headline"].lower()
+        assert "lidera el listado" in detail["headline"].lower()
 
     def test_get_incremental_backlog_front_summary_handles_empty_state(self):
         class DummyUser:
@@ -5259,7 +5262,7 @@ class TestDashboardSelectors(TestCase):
 
         assert detail["status"] == "empty"
         assert detail["has_summary"] is False
-        assert "Todavia no hay baseline activo" in detail["headline"]
+        assert "Todavía no hay plan de referencia" in detail["headline"]
 
     def test_get_incremental_backlog_operational_semaphore_marks_red_with_unfavorable_drift(self):
         class DummyUser:
@@ -5271,12 +5274,12 @@ class TestDashboardSelectors(TestCase):
                 return_value={
                     "summary": {"status": "unfavorable"},
                     "has_baseline": True,
-                    "explanation": "La propuesta actual empeora frente al baseline.",
+                    "explanation": "La propuesta actual empeora frente al plan de referencia.",
                 },
             ),
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_backlog_front_summary",
-                return_value={"status": "baseline_only", "has_summary": True, "front_item": None, "headline": "Baseline activo sin backlog urgente."},
+                return_value={"status": "baseline_only", "has_summary": True, "front_item": None, "headline": "Plan de referencia sin backlog urgente."},
             ),
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_backlog_prioritization",
@@ -5299,7 +5302,7 @@ class TestDashboardSelectors(TestCase):
                 return_value={
                     "summary": {"status": "stable"},
                     "has_baseline": True,
-                    "explanation": "Sin drift material.",
+                    "explanation": "Sin desvío material.",
                 },
             ),
             patch(
@@ -5308,7 +5311,7 @@ class TestDashboardSelectors(TestCase):
                     "status": "candidate_over_baseline",
                     "has_summary": True,
                     "front_item": {"snapshot": {"proposal_label": "Pendiente A"}},
-                    "headline": "Pendiente A ya supera al baseline activo.",
+                    "headline": "Pendiente A ya supera al plan de referencia activo.",
                 },
             ),
             patch(
@@ -5337,7 +5340,7 @@ class TestDashboardSelectors(TestCase):
             ),
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_backlog_front_summary",
-                return_value={"status": "baseline_only", "has_summary": True, "front_item": None, "headline": "Baseline activo sin backlog urgente."},
+                return_value={"status": "baseline_only", "has_summary": True, "front_item": None, "headline": "Plan de referencia sin backlog urgente."},
             ),
             patch(
                 "apps.dashboard.incremental_backlog.get_incremental_backlog_prioritization",
@@ -5468,7 +5471,7 @@ class TestDashboardSelectors(TestCase):
             ) as simulation,
             patch(
                 "apps.dashboard.incremental_planeacion.get_incremental_portfolio_simulation_comparison",
-                return_value={"best_label": "Top candidato por bloque"},
+                return_value={"best_label": "Mejor candidato de cada bloque"},
             ) as simulation_comparison,
             patch(
                 "apps.dashboard.incremental_planeacion.get_candidate_incremental_portfolio_comparison",
@@ -5498,12 +5501,12 @@ class TestDashboardSelectors(TestCase):
                     "items": [
                         {
                             "proposal_label": "Pendiente A",
-                            "future_purchase_context": {"source": "backlog_nuevo", "label": "Backlog nuevo"},
+                            "future_purchase_context": {"source": "backlog_nuevo", "label": "Ideas nuevas"},
                         }
                     ],
                     "future_purchase_source_quality_summary": {
                         "dominant_source": "backlog_nuevo",
-                        "dominant_label": "Domina backlog nuevo",
+                        "dominant_label": "Dominan las ideas nuevas",
                         "headline": "Backlog nuevo hoy muestra mejor calidad promedio que la fuente alternativa.",
                     },
                 },
@@ -5526,7 +5529,7 @@ class TestDashboardSelectors(TestCase):
                             "priority": "high",
                             "priority_label": "Alta",
                             "next_action": "Revisar primero Pendiente A.",
-                            "selected_context": "Backlog nuevo",
+                            "selected_context": "Ideas nuevas",
                             "snapshot_id": 11,
                             "reapply_querystring": "manual_capital_amount=300000",
                             "reapply_truncated": False,
@@ -5580,8 +5583,8 @@ class TestDashboardSelectors(TestCase):
         assert detail["monthly_allocation_plan"]["capital_total"] == 600000
         assert detail["candidate_asset_ranking"]["candidate_assets_count"] == 2
         assert detail["incremental_portfolio_simulation"]["interpretation"] == "ok"
-        assert detail["incremental_portfolio_simulation_comparison"]["best_label"] == "Top candidato por bloque"
-        assert detail["incremental_portfolio_simulation_comparison"]["display_summary"]["headline"] == "Mejor balance actual: Top candidato por bloque"
+        assert detail["incremental_portfolio_simulation_comparison"]["best_label"] == "Mejor candidato de cada bloque"
+        assert detail["incremental_portfolio_simulation_comparison"]["display_summary"]["headline"] == "Mejor balance actual: Mejor candidato de cada bloque"
         assert detail["candidate_incremental_portfolio_comparison"]["display_summary"]["selected_label"] == "defensive" or detail["candidate_incremental_portfolio_comparison"]["selected_block"] == "defensive"
         assert detail["candidate_incremental_portfolio_comparison"]["selected_block"] == "defensive"
         assert detail["candidate_split_incremental_portfolio_comparison"]["selected_block"] == "defensive"
@@ -5599,14 +5602,14 @@ class TestDashboardSelectors(TestCase):
         assert detail["incremental_reactivation_summary"]["has_reactivations"] is True
         assert detail["incremental_reactivation_vs_backlog_summary"]["preferred_source"] == "backlog_nuevo"
         assert detail["incremental_future_purchase_shortlist"]["preferred_source"] == "backlog_nuevo"
-        assert detail["incremental_future_purchase_shortlist"]["preferred_label"] == "Domina backlog nuevo"
+        assert detail["incremental_future_purchase_shortlist"]["preferred_label"] == "Dominan las ideas nuevas"
         assert detail["incremental_future_purchase_shortlist"]["headline"] == "Backlog nuevo hoy muestra mejor calidad promedio que la fuente alternativa."
         assert detail["incremental_future_purchase_shortlist"]["quality_preferred_source"] == "backlog_nuevo"
-        assert detail["incremental_future_purchase_shortlist"]["quality_label"] == "Domina backlog nuevo"
+        assert detail["incremental_future_purchase_shortlist"]["quality_label"] == "Dominan las ideas nuevas"
         assert detail["incremental_future_purchase_source_guidance"]["source"] == "backlog_nuevo"
-        assert detail["incremental_future_purchase_source_guidance"]["label"] == "Salir desde backlog nuevo"
+        assert detail["incremental_future_purchase_source_guidance"]["label"] == "Empezar por las ideas nuevas"
         assert detail["incremental_future_purchase_shortlist"]["count"] == 2
-        assert detail["incremental_future_purchase_shortlist"]["items"][0]["source_label"] == "Backlog nuevo"
+        assert detail["incremental_future_purchase_shortlist"]["items"][0]["source_label"] == "Ideas nuevas"
         assert detail["incremental_future_purchase_shortlist"]["items"][0]["is_future_purchase_recommended"] is True
         assert detail["incremental_future_purchase_shortlist"]["items"][0]["future_purchase_recommendation_label"] == "Recomendada ahora"
         assert detail["incremental_future_purchase_shortlist"]["items"][0]["future_purchase_recommendation_actions"]["can_reapply"] is True

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Dict
 from urllib.parse import urlencode
+
+from django.utils import timezone
 
 from apps.dashboard.decision_engine_utils import _coerce_optional_float
 from apps.dashboard.decision_recommendation import (
@@ -39,41 +42,75 @@ def _build_decision_engine_query_stamp(query_params) -> str:
     return str(query_params)
 
 
-def _build_decision_macro_state(macro_local: Dict | None) -> Dict:
+MACRO_MAX_AGE_DAYS = 7
+
+
+def _build_decision_macro_state(macro_local: Dict | None, *, today: date | None = None) -> Dict:
     macro_local = macro_local or {}
+    today = today or timezone.localdate()
+    stale_dates = []
+
+    def is_current(date_key: str) -> bool:
+        latest_date = macro_local.get(date_key)
+        if latest_date is None or (today - latest_date).days <= MACRO_MAX_AGE_DAYS:
+            return True
+        stale_dates.append(latest_date)
+        return False
+
     fx_state = str(macro_local.get("fx_signal_state") or "").strip().lower()
+    if fx_state and not is_current("usdars_financial_date"):
+        fx_state = ""
     riesgo_pais = _coerce_optional_float(macro_local.get("riesgo_pais_arg"))
+    if riesgo_pais is not None and not is_current("riesgo_pais_arg_date"):
+        riesgo_pais = None
     uva_annualized = _coerce_optional_float(macro_local.get("uva_annualized_pct_30d"))
+    if uva_annualized is not None and not is_current("uva_date"):
+        uva_annualized = None
+
+    if stale_dates and not fx_state and riesgo_pais is None and uva_annualized is None:
+        return {
+            "key": "desactualizado",
+            "label": "Sin datos actuales",
+            "score_component": 12,
+            "summary": (
+                f"Los últimos datos macro son del {max(stale_dates):%d/%m/%Y}: no se usan para decidir. "
+                "Actualizalos desde Resumen."
+            ),
+        }
 
     if fx_state == "divergent" or (riesgo_pais is not None and riesgo_pais >= 900):
         return {
             "key": "crisis",
             "label": "Crisis",
             "score_component": 4,
-            "summary": "El contexto local exige maxima cautela antes de sumar riesgo.",
+            "summary": "El contexto local exige máxima cautela antes de sumar riesgo.",
         }
     if fx_state == "tensioned" or (riesgo_pais is not None and riesgo_pais >= 700) or (
         uva_annualized is not None and uva_annualized >= 35
     ):
         return {
             "key": "tension",
-            "label": "Tension",
+            "label": "Tensión",
             "score_component": 13,
-            "summary": "Hay tension local y conviene evitar decisiones agresivas.",
+            "summary": "Hay tensión local y conviene evitar decisiones agresivas.",
         }
     if fx_state or riesgo_pais is not None or uva_annualized is not None:
         return {
             "key": "normal",
             "label": "Normal",
             "score_component": 25,
-            "summary": "No hay una senal macro dominante que invalide el flujo principal.",
+            "summary": "No hay una señal macro dominante que invalide el flujo principal.",
         }
     return {
         "key": "indefinido",
         "label": "Indefinido",
         "score_component": 12,
-        "summary": "Falta contexto macro suficiente para una lectura mas firme.",
+        "summary": "Falta contexto macro suficiente para una lectura más firme.",
     }
+
+
+# `contribution_pct` viene en porcentaje: un solo activo explica mas de un cuarto del riesgo.
+TOP_ASSET_RISK_THRESHOLD_PCT = 25
 
 
 def _build_decision_portfolio_state(analytics: Dict | None) -> Dict:
@@ -98,13 +135,13 @@ def _build_decision_portfolio_state(analytics: Dict | None) -> Dict:
             "summary": "La cartera ya muestra fragilidad relevante y pide prudencia.",
         }
     if (real_expected_return_pct is not None and real_expected_return_pct < 0) or (
-        top_asset_contribution is not None and top_asset_contribution > 0.25
+        top_asset_contribution is not None and top_asset_contribution > TOP_ASSET_RISK_THRESHOLD_PCT
     ):
         return {
             "key": "desbalance",
             "label": "Desbalance",
             "score_component": 14,
-            "summary": "Hay senales de concentracion o retorno real debil a corregir.",
+            "summary": "Hay señales de concentración o retorno real débil a corregir.",
         }
     if (
         fragility_score is not None
@@ -116,7 +153,7 @@ def _build_decision_portfolio_state(analytics: Dict | None) -> Dict:
             "key": "ok",
             "label": "OK",
             "score_component": 25,
-            "summary": "La cartera admite un aporte incremental sin desviar el flujo principal.",
+            "summary": "No hay desequilibrios que corregir antes de invertir.",
         }
     return {
         "key": "indefinido",
@@ -171,6 +208,83 @@ def _build_decision_expected_impact(simulation: Dict | None) -> Dict:
         "score_component": score_component,
         "summary": str(simulation.get("interpretation") or "Impacto incremental no disponible."),
     }
+
+
+# Los cambios se redondean a 0,01: una mejora menor que esta no se distingue del redondeo.
+MIN_IMPROVEMENT_SCORE = 0.05
+
+
+def _build_decision_verdict(
+    preferred_proposal: Dict | None,
+    *,
+    capital_amount: int | float,
+    macro_state: Dict | None = None,
+) -> Dict:
+    """Comprar solo si, con datos actuales, la compra mejora la cartera frente a dejarla como esta (puntaje 0)."""
+    proposal = preferred_proposal or {}
+    score = _coerce_optional_float(proposal.get("comparison_score"))
+    purchase_plan = list(proposal.get("purchase_plan") or [])
+    spent = sum(float(item.get("amount") or 0) for item in purchase_plan)
+    verdict = {
+        "key": "no_buy",
+        "label": "No comprar este mes",
+        "capital_amount": capital_amount,
+        "next_step": "volvé a evaluarlo el mes próximo",
+        "alternative": {
+            "label": proposal.get("proposal_label") or "",
+            "purchase_plan": purchase_plan,
+            "score": score,
+            "reasons": _build_unfavorable_reasons(proposal.get("simulation_delta") or {}),
+        }
+        if proposal
+        else None,
+    }
+    if not proposal:
+        return {**verdict, "summary": "No hay ninguna compra para evaluar con los datos actuales."}
+    if score is not None and score <= MIN_IMPROVEMENT_SCORE:
+        return {
+            **verdict,
+            "summary": (
+                "La compra sugerida no mejora la cartera: es preferible dejar el aporte en liquidez."
+                if score <= 0
+                else "La compra sugerida casi no cambia la cartera: es preferible dejar el aporte en liquidez."
+            ),
+        }
+    if (macro_state or {}).get("key") == "desactualizado":
+        return {
+            **verdict,
+            "label": "No comprar todavía",
+            "summary": (
+                "La compra sugerida mejoraría la cartera, pero el cálculo usa datos macro viejos. "
+                f"{macro_state.get('summary') or ''}"
+            ).strip(),
+            "next_step": "volvé a mirar esta página después de actualizar los datos",
+        }
+    return {
+        **verdict,
+        "key": "buy",
+        "label": "Comprar",
+        "summary": "La compra sugerida mejora la cartera frente a no comprar.",
+        "next_step": "",
+        "alternative": None,
+        "purchase_plan": purchase_plan,
+        "leftover": max(float(capital_amount) - spent, 0.0),
+    }
+
+
+def _build_unfavorable_reasons(delta: Dict) -> list[str]:
+    checks = (
+        ("expected_return_change", -1, "baja el retorno esperado"),
+        ("fragility_change", 1, "sube la fragilidad"),
+        ("scenario_loss_change", -1, "empeora la pérdida en el peor escenario"),
+        ("risk_concentration_change", 1, "concentra más el riesgo"),
+    )
+    reasons = []
+    for key, bad_sign, text in checks:
+        value = _coerce_optional_float(delta.get(key))
+        if value is not None and value * bad_sign > 0:
+            reasons.append(f"{text} ({value:+.2f} puntos)".replace(".", ","))
+    return reasons
 
 
 def _compute_decision_score(
@@ -251,8 +365,8 @@ def _build_decision_finviz_support(
     if not external and not reinforce:
         return {
             "has_signal": False,
-            "title": "Apoyo Finviz para esta decision",
-            "summary": "Todavia no hay cobertura Finviz suficiente para sumar contraste externo a esta decision.",
+            "title": "Apoyo Finviz para esta decisión",
+            "summary": "Todavía no hay cobertura Finviz suficiente para sumar contraste externo a esta decisión.",
             "external_candidate": None,
             "reinforce_candidate": None,
         }
@@ -260,18 +374,18 @@ def _build_decision_finviz_support(
     summary_parts = []
     if external:
         summary_parts.append(
-            f"afuera lidera {external.get('internal_symbol')} con score "
+            f"afuera lidera {external.get('internal_symbol')} con puntaje "
             f"{float(external.get('composite_buy_score') or 0):.1f}"
         )
     if reinforce:
         summary_parts.append(
-            f"en cartera se sostiene {reinforce.get('internal_symbol')} con score "
+            f"en cartera se sostiene {reinforce.get('internal_symbol')} con puntaje "
             f"{float(reinforce.get('composite_buy_score') or 0):.1f}"
         )
 
     return {
         "has_signal": True,
-        "title": "Apoyo Finviz para esta decision",
+        "title": "Apoyo Finviz para esta decisión",
         "summary": " | ".join(summary_parts) if summary_parts else "Hay lectura Finviz disponible como contraste.",
         "external_candidate": external,
         "reinforce_candidate": reinforce,
@@ -304,9 +418,9 @@ def _build_manual_incremental_execution_readiness(
     if signal_status in {"missing", "partial"}:
         return {
             "status": "review_execution",
-            "label": "Validar ejecucion",
+            "label": "Revisar antes de comprar",
             "tone": "warning",
-            "summary": execution_order_summary or f"{proposal_label} necesita validar mejor su ejecucion real antes de pasar a compra.",
+            "summary": execution_order_summary or f"{proposal_label} necesita revisar precio y costos antes de comprar.",
         }
     if signal_status in {"fragmented", "costly", "watch_cost"}:
         return {
@@ -324,7 +438,7 @@ def _build_manual_incremental_execution_readiness(
             "status": "ready",
             "label": "Listo para ejecutar",
             "tone": "success",
-            "summary": execution_order_summary or f"{proposal_label} ya tiene fit operativo suficiente para ejecutarse como mejor plan manual.",
+            "summary": execution_order_summary or f"{proposal_label} ya tiene operaciones recientes suficientes para comprarse.",
         }
     return {
         "status": "pending",
@@ -349,11 +463,11 @@ def _build_manual_incremental_execution_readiness_summary(best_proposal: Dict | 
     proposal_label = str(best_proposal.get("proposal_label") or best_proposal.get("label") or "este plan").strip()
     status = str(readiness.get("status") or "pending")
     if status == "ready":
-        headline = f"{proposal_label} es el mejor plan manual y hoy queda listo para ejecutar."
+        headline = f"{proposal_label} tiene el mejor puntaje y está listo para comprar."
     elif status == "review_execution":
-        headline = f"{proposal_label} lidera el comparador manual, pero pide validar ejecucion antes de comprar."
+        headline = f"{proposal_label} tiene el mejor puntaje; revisá precio y costos antes de comprar."
     else:
-        headline = f"{proposal_label} lidera el comparador manual, pero por ahora conviene seguir observando su forma de entrada."
+        headline = f"{proposal_label} tiene el mejor puntaje, pero por ahora conviene seguir observando."
     return {
         "has_summary": True,
         "status": status,

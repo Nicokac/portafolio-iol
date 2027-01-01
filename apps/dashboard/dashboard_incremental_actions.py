@@ -3,6 +3,8 @@ from django.http import HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import redirect
 from django.urls import reverse
 
+from apps.dashboard.monthly_contribution import resolve_monthly_contribution
+
 
 def handle_save_preferred_incremental_proposal(
     *,
@@ -14,8 +16,9 @@ def handle_save_preferred_incremental_proposal(
 ) -> HttpResponse:
     source_query = request.POST.get("source_query", "")
     query_params = QueryDict(source_query, mutable=False)
-    detail = get_preferred_incremental_portfolio_proposal(query_params, capital_amount=600000)
-    decision = get_decision_engine_summary(request.user, query_params=query_params, capital_amount=600000)
+    capital_amount = resolve_monthly_contribution(query_params)["amount"]
+    detail = get_preferred_incremental_portfolio_proposal(query_params, capital_amount=capital_amount)
+    decision = get_decision_engine_summary(request.user, query_params=query_params, capital_amount=capital_amount)
     preferred = detail.get("preferred")
     redirect_url = reverse("dashboard:planeacion")
     redirect_url = f"{redirect_url}?{source_query}#planeacion-aportes" if source_query else f"{redirect_url}#planeacion-aportes"
@@ -27,7 +30,7 @@ def handle_save_preferred_incremental_proposal(
             status="denied",
             details={"reason": "missing_preferred_proposal"},
         )
-        messages.error(request, "No hay una propuesta incremental preferida construible para guardar.")
+        messages.error(request, "No hay una propuesta preferida construible para guardar.")
         return redirect(redirect_url)
 
     try:
@@ -36,7 +39,7 @@ def handle_save_preferred_incremental_proposal(
             preferred_payload=preferred,
             decision_payload=decision,
             explanation=detail.get("explanation", ""),
-            capital_amount=600000,
+            capital_amount=capital_amount,
         )
     except ValueError as exc:
         record_sensitive_action(
@@ -45,7 +48,7 @@ def handle_save_preferred_incremental_proposal(
             status="failed",
             details={"reason": str(exc)},
         )
-        messages.error(request, "No fue posible guardar la propuesta incremental actual.")
+        messages.error(request, "No fue posible guardar la propuesta actual.")
         return redirect(redirect_url)
 
     record_sensitive_action(
@@ -57,7 +60,7 @@ def handle_save_preferred_incremental_proposal(
             "source_key": saved["source_key"],
         },
     )
-    messages.success(request, f"Propuesta incremental guardada: {saved['proposal_label']}.")
+    messages.success(request, f"Propuesta guardada: {saved['proposal_label']}.")
     return redirect(redirect_url)
 
 
@@ -82,7 +85,7 @@ def handle_promote_incremental_baseline(
             status="failed",
             details={"reason": str(exc), "snapshot_id": snapshot_id},
         )
-        messages.error(request, "No fue posible promover el snapshot incremental a baseline de seguimiento.")
+        messages.error(request, "No fue posible usar la propuesta como plan de referencia.")
         return redirect(redirect_url)
 
     record_sensitive_action(
@@ -91,7 +94,7 @@ def handle_promote_incremental_baseline(
         status="success",
         details={"snapshot_id": saved["id"], "proposal_label": saved["proposal_label"]},
     )
-    messages.success(request, f"Baseline incremental activo: {saved['proposal_label']}.")
+    messages.success(request, f"Plan de referencia: {saved['proposal_label']}.")
     return redirect(redirect_url)
 
 
@@ -116,7 +119,7 @@ def handle_promote_incremental_backlog_front(
             status="failed",
             details={"reason": str(exc), "snapshot_id": snapshot_id},
         )
-        messages.error(request, "No fue posible promover el snapshot al frente del backlog incremental.")
+        messages.error(request, "No fue posible poner la propuesta al frente del listado.")
         return redirect(redirect_url)
 
     record_sensitive_action(
@@ -125,7 +128,7 @@ def handle_promote_incremental_backlog_front(
         status="success",
         details={"snapshot_id": promoted["id"], "proposal_label": promoted["proposal_label"]},
     )
-    messages.success(request, f"Snapshot al frente del backlog: {promoted['proposal_label']}.")
+    messages.success(request, f"Propuesta al frente del listado: {promoted['proposal_label']}.")
     return redirect(redirect_url)
 
 
@@ -150,7 +153,7 @@ def handle_reactivate_deferred_incremental_proposal(
             status="failed",
             details={"reason": str(exc), "snapshot_id": snapshot_id},
         )
-        messages.error(request, "No fue posible reactivar la propuesta diferida dentro del backlog incremental.")
+        messages.error(request, "No fue posible reactivar la propuesta diferida dentro del listado.")
         return redirect(redirect_url)
 
     record_sensitive_action(
@@ -161,7 +164,7 @@ def handle_reactivate_deferred_incremental_proposal(
     )
     messages.success(
         request,
-        f"Propuesta reactivada al backlog incremental: {reactivated['proposal_label']}.",
+        f"Propuesta reactivada al listado: {reactivated['proposal_label']}.",
     )
     return redirect(redirect_url)
 
@@ -191,7 +194,7 @@ def handle_decide_incremental_proposal(
             status="failed",
             details={"reason": str(exc), "snapshot_id": snapshot_id, "decision_status": decision_status},
         )
-        messages.error(request, "No fue posible registrar la decision manual sobre la propuesta incremental.")
+        messages.error(request, "No fue posible registrar la decisión manual sobre la propuesta.")
         return redirect(redirect_url)
 
     record_sensitive_action(
@@ -206,7 +209,7 @@ def handle_decide_incremental_proposal(
     )
     messages.success(
         request,
-        f"Decision manual registrada: {decided['proposal_label']} -> {decided['manual_decision_status']}.",
+        f"Decisión manual registrada: {decided['proposal_label']} -> {decided['manual_decision_status']}.",
     )
     return redirect(redirect_url)
 
@@ -257,7 +260,7 @@ def handle_bulk_decide_incremental_proposal(
                 "sort_mode": sort_mode or "newest",
             },
         )
-        messages.error(request, "No fue posible registrar la decision masiva sobre el historial incremental visible.")
+        messages.error(request, "No fue posible registrar la decisión masiva sobre el historial incremental visible.")
         return redirect(redirect_url)
 
     record_sensitive_action(
@@ -276,6 +279,6 @@ def handle_bulk_decide_incremental_proposal(
     )
     messages.success(
         request,
-        f"Decision masiva aplicada a {result['updated_count']} snapshot(s) visibles.",
+        f"Decisión masiva aplicada a {result['updated_count']} propuesta(s) visibles.",
     )
     return redirect(redirect_url)

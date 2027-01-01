@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import Dict
 
+from apps.core.services.incremental_portfolio_simulator import (  # noqa: F401 (lo usan otros modulos desde aca)
+    score_incremental_simulation as _score_incremental_simulation,
+)
 from apps.core.services.incremental_proposal_contracts import normalize_incremental_proposal_payload
 from apps.dashboard.decision_engine import _manual_execution_readiness_rank
 from apps.dashboard.incremental_comparator_ui import (
@@ -18,6 +21,7 @@ from apps.dashboard.incremental_comparator_ui import (
     _normalize_incremental_readiness_filter,
     _query_param_value,
 )
+from apps.dashboard.purchase_units import build_whole_unit_plan
 
 
 def _candidate_blocks_map(candidate_ranking: Dict) -> Dict[str, Dict]:
@@ -78,7 +82,7 @@ def _resolve_manual_incremental_operational_tiebreak(
         headline = "Desempate operativo aplicado"
         summary = (
             f"{selected.get('proposal_label') or selected.get('label') or 'El plan seleccionado'} queda primero porque "
-            "su ejecucion real reciente se ve mas limpia dentro de una brecha corta de score."
+            "sus operaciones recientes muestran mejores condiciones y la diferencia de puntaje es chica."
         )
         return reordered, selected, {
             "has_tiebreak": True,
@@ -94,7 +98,7 @@ def _resolve_manual_incremental_operational_tiebreak(
         "used_operational_tiebreak": False,
         "headline": "Empate corto sin cambio de liderazgo",
         "summary": (
-            f"{leader.get('proposal_label') or leader.get('label') or 'El plan lider'} sigue arriba por score y no necesit? desempate operativo adicional."
+            f"{leader.get('proposal_label') or leader.get('label') or 'El plan líder'} sigue arriba por puntaje y no necesitó desempate."
         ),
         "leader_label": leader.get("proposal_label") or leader.get("label") or "",
         "selected_label": leader.get("proposal_label") or leader.get("label") or "",
@@ -137,16 +141,16 @@ def _build_preferred_proposal_context(source_key: str, payload: Dict) -> str | N
 
 def _build_preferred_incremental_explanation(best: Dict | None, manual_payload: Dict) -> str:
     if best is None:
-        return "Todavia no hay una propuesta incremental preferida construible con los comparadores actuales."
+        return "Todavía no hay una propuesta preferida construible con los comparadores actuales."
     if best["source_key"] == "manual_plan" and manual_payload.get("submitted"):
         return (
             f"La propuesta preferida actual sale del comparador manual: {best['proposal_label']}. "
-            "Se prioriza porque refleja una intencion explicita del usuario y ademas lidera el score comparativo disponible."
+            "Se prioriza porque refleja una intención explícita del usuario y además lidera el puntaje comparativo disponible."
         )
     context = f" para {best['selected_context']}" if best.get("selected_context") else ""
     return (
         f"La propuesta preferida actual surge de {best['source_label']}{context}: {best['proposal_label']}. "
-        "Se selecciona por score comparativo y desempate de prioridad entre comparadores."
+        "Se selecciona por puntaje comparativo y desempate de prioridad entre comparadores."
     )
 
 
@@ -168,6 +172,7 @@ def _build_comparable_candidate_blocks(monthly_plan: Dict, candidate_ranking: Di
                         "asset": candidate.get("asset"),
                         "score": candidate.get("score"),
                         "main_reason": candidate.get("main_reason"),
+                        **({"unit_price": candidate["unit_price"]} if candidate.get("unit_price") else {}),
                     }
                     for candidate in candidates[:3]
                 ],
@@ -176,38 +181,50 @@ def _build_comparable_candidate_blocks(monthly_plan: Dict, candidate_ranking: Di
     return comparable_blocks
 
 
-def _build_purchase_plan_variant(monthly_plan: Dict, candidate_ranking: Dict, *, candidate_index: int) -> Dict:
-    by_block = _candidate_blocks_map(candidate_ranking)
-    purchase_amounts: Dict[str, float] = {}
-    selected_candidates = []
-    unmapped_blocks = []
+def _pick_block_candidate(candidates: list[Dict], *, amount: float, used: set[str], preferred_index: int = 0) -> Dict:
+    """Prefiere el candidato pedido, pero evita repetir activos entre bloques y los que no se llegan a comprar."""
+    index = preferred_index if len(candidates) > preferred_index else 0
+    ordered = candidates[index:] + candidates[:index]
+    affordable = [item for item in ordered if float(item.get("unit_price") or 0) <= amount]
+    return next(
+        (item for item in affordable if item.get("asset") not in used),
+        (affordable or ordered)[0],
+    )
 
-    for block in monthly_plan.get("recommended_blocks", []):
-        bucket = str(block.get("bucket") or "")
-        amount = float(block.get("suggested_amount") or 0.0)
-        block_candidates = by_block.get(bucket, {}).get("candidates", [])
-        if amount <= 0 or not block_candidates:
-            unmapped_blocks.append(block.get("label", bucket))
-            continue
-        idx = candidate_index if len(block_candidates) > candidate_index else 0
-        candidate = block_candidates[idx]
+
+def _assemble_purchase_plan(choices: list[tuple[Dict, Dict, float]], unmapped_blocks: list[str]) -> Dict:
+    """Une las compras elegidas `(bloque, candidato, monto)` y las lleva a unidades enteras."""
+    amounts: Dict[str, float] = {}
+    unit_prices: Dict[str, float] = {}
+    for _, candidate, amount in choices:
         symbol = candidate.get("asset")
-        purchase_amounts[symbol] = purchase_amounts.get(symbol, 0.0) + amount
+        amounts[symbol] = amounts.get(symbol, 0.0) + amount
+        if candidate.get("unit_price"):
+            unit_prices[symbol] = candidate["unit_price"]
+
+    purchase_plan = build_whole_unit_plan(
+        [
+            {"symbol": symbol, "amount": amount, "unit_price": unit_prices.get(symbol)}
+            for symbol, amount in amounts.items()
+        ]
+    )
+    final_amounts = {item["symbol"]: item["amount"] for item in purchase_plan}
+    selected_candidates = []
+    for block, candidate, amount in choices:
+        symbol = candidate.get("asset")
+        if symbol not in final_amounts:
+            continue
         selected_candidates.append(
             {
                 "symbol": symbol,
-                "block": bucket,
-                "block_label": block.get("label", bucket),
-                "amount": amount,
+                "block": str(block.get("bucket") or ""),
+                "block_label": block.get("label", block.get("bucket")),
+                # Si un activo cubre dos bloques, su total se reparte en proporcion a lo pedido por cada uno.
+                "amount": round(final_amounts[symbol] * amount / amounts[symbol], 2),
                 "candidate_score": candidate.get("score"),
                 "candidate_reason": candidate.get("main_reason"),
             }
         )
-
-    purchase_plan = [
-        {"symbol": symbol, "amount": round(amount, 2)}
-        for symbol, amount in purchase_amounts.items()
-    ]
     return {
         "purchase_plan": purchase_plan,
         "selected_candidates": selected_candidates,
@@ -215,31 +232,17 @@ def _build_purchase_plan_variant(monthly_plan: Dict, candidate_ranking: Dict, *,
     }
 
 
-def _build_top_candidate_purchase_plan(monthly_plan: Dict, candidate_ranking: Dict) -> Dict:
-    return _build_purchase_plan_variant(monthly_plan, candidate_ranking, candidate_index=0)
-
-
-def _build_runner_up_purchase_plan(monthly_plan: Dict, candidate_ranking: Dict) -> Dict:
-    return _build_purchase_plan_variant(monthly_plan, candidate_ranking, candidate_index=1)
-
-
-def _build_split_largest_block_purchase_plan(monthly_plan: Dict, candidate_ranking: Dict) -> Dict:
+def _build_purchase_plan(
+    monthly_plan: Dict,
+    candidate_ranking: Dict,
+    *,
+    candidate_index: int = 0,
+    split_bucket: str | None = None,
+) -> Dict:
     by_block = _candidate_blocks_map(candidate_ranking)
-    recommended_blocks = sorted(
-        monthly_plan.get("recommended_blocks", []),
-        key=lambda item: float(item.get("suggested_amount") or 0.0),
-        reverse=True,
-    )
-    purchase_amounts: Dict[str, float] = {}
-    selected_candidates = []
+    choices: list[tuple[Dict, Dict, float]] = []
     unmapped_blocks = []
-
-    split_bucket = None
-    for block in recommended_blocks:
-        bucket = str(block.get("bucket") or "")
-        if len(by_block.get(bucket, {}).get("candidates", [])) >= 2:
-            split_bucket = bucket
-            break
+    used: set[str] = set()
 
     for block in monthly_plan.get("recommended_blocks", []):
         bucket = str(block.get("bucket") or "")
@@ -249,57 +252,36 @@ def _build_split_largest_block_purchase_plan(monthly_plan: Dict, candidate_ranki
             unmapped_blocks.append(block.get("label", bucket))
             continue
 
+        parts = [amount]
         if bucket == split_bucket:
-            first = candidates[0]
-            second = candidates[1]
-            first_amount = round(amount / 2.0, 2)
-            second_amount = round(amount - first_amount, 2)
-            for candidate, candidate_amount in ((first, first_amount), (second, second_amount)):
-                symbol = candidate.get("asset")
-                purchase_amounts[symbol] = purchase_amounts.get(symbol, 0.0) + candidate_amount
-                selected_candidates.append(
-                    {
-                        "symbol": symbol,
-                        "block": bucket,
-                        "block_label": block.get("label", bucket),
-                        "amount": candidate_amount,
-                        "candidate_score": candidate.get("score"),
-                        "candidate_reason": candidate.get("main_reason"),
-                    }
-                )
-            continue
+            half = round(amount / 2.0, 2)
+            parts = [half, round(amount - half, 2)]
+        for part in parts:
+            candidate = _pick_block_candidate(candidates, amount=part, used=used, preferred_index=candidate_index)
+            used.add(candidate.get("asset"))
+            choices.append((block, candidate, part))
 
-        candidate = candidates[0]
-        symbol = candidate.get("asset")
-        purchase_amounts[symbol] = purchase_amounts.get(symbol, 0.0) + amount
-        selected_candidates.append(
-            {
-                "symbol": symbol,
-                "block": bucket,
-                "block_label": block.get("label", bucket),
-                "amount": amount,
-                "candidate_score": candidate.get("score"),
-                "candidate_reason": candidate.get("main_reason"),
-            }
-        )
+    return _assemble_purchase_plan(choices, unmapped_blocks)
 
-    purchase_plan = [
-        {"symbol": symbol, "amount": round(amount, 2)}
-        for symbol, amount in purchase_amounts.items()
+
+def _build_top_candidate_purchase_plan(monthly_plan: Dict, candidate_ranking: Dict) -> Dict:
+    return _build_purchase_plan(monthly_plan, candidate_ranking)
+
+
+def _build_runner_up_purchase_plan(monthly_plan: Dict, candidate_ranking: Dict) -> Dict:
+    return _build_purchase_plan(monthly_plan, candidate_ranking, candidate_index=1)
+
+
+def _build_split_largest_block_purchase_plan(monthly_plan: Dict, candidate_ranking: Dict) -> Dict:
+    by_block = _candidate_blocks_map(candidate_ranking)
+    splittable = [
+        block
+        for block in monthly_plan.get("recommended_blocks", [])
+        if len(by_block.get(str(block.get("bucket") or ""), {}).get("candidates", [])) >= 2
     ]
-    return {
-        "purchase_plan": purchase_plan,
-        "selected_candidates": selected_candidates,
-        "unmapped_blocks": unmapped_blocks,
-    }
-
-
-def _score_incremental_simulation(simulation: Dict) -> float:
-    delta = simulation.get("delta", {})
-    score = 0.0
-    score += float(delta.get("expected_return_change") or 0.0)
-    score += float(delta.get("real_expected_return_change") or 0.0) * 0.5
-    score += float(delta.get("scenario_loss_change") or 0.0) * 0.75
-    score -= float(delta.get("fragility_change") or 0.0)
-    score -= float(delta.get("risk_concentration_change") or 0.0) * 0.5
-    return round(score, 2)
+    largest = max(splittable, key=lambda item: float(item.get("suggested_amount") or 0.0), default=None)
+    return _build_purchase_plan(
+        monthly_plan,
+        candidate_ranking,
+        split_bucket=str(largest.get("bucket") or "") if largest else None,
+    )

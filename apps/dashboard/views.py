@@ -20,6 +20,8 @@ from apps.core.services.portfolio_snapshot_service import PortfolioSnapshotServi
 from apps.core.services.benchmark_series_service import BenchmarkSeriesService
 from apps.core.services.incremental_proposal_history_service import IncrementalProposalHistoryService
 from apps.core.services.security_audit import record_sensitive_action
+from apps.dashboard.monthly_contribution import resolve_monthly_contribution
+from apps.dashboard.selector_cache import invalidate_selector_cache
 from apps.dashboard.selectors import (
     get_analytics_v2_dashboard_summary,
     get_analytics_mensual,
@@ -328,11 +330,13 @@ class PlaneacionView(
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        monthly_contribution = resolve_monthly_contribution(self.request.GET)
+        context['monthly_contribution'] = monthly_contribution
         context.update(
             get_planeacion_incremental_context(
                 self.request.GET,
                 user=self.request.user,
-                capital_amount=600000,
+                capital_amount=monthly_contribution["amount"],
                 history_limit=5,
             )
         )
@@ -534,6 +538,7 @@ class RunSyncView(StaffRequiredMixin, View):
 
     def post(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         results = IOLSyncService().sync_all()
+        invalidate_selector_cache()
         success = bool(results.get('estado_cuenta') and results.get('portafolio_argentina'))
         record_sensitive_action(
             request,
@@ -559,6 +564,7 @@ class GenerateSnapshotView(StaffRequiredMixin, View):
 
     def post(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         snapshot = PortfolioSnapshotService().generate_daily_snapshot()
+        invalidate_selector_cache()
         record_sensitive_action(
             request,
             action='generate_snapshot',
@@ -582,6 +588,7 @@ class SyncBenchmarksView(StaffRequiredMixin, View):
     def post(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         try:
             result = BenchmarkSeriesService().sync_all(outputsize='compact')
+            invalidate_selector_cache()
             has_failures = any(not payload.get('success', True) for payload in result.values())
             record_sensitive_action(
                 request,
@@ -614,6 +621,7 @@ class SyncLocalMacroView(StaffRequiredMixin, View):
     def post(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         try:
             result = LocalMacroSeriesService().sync_all()
+            invalidate_selector_cache()
             summary = LocalMacroSeriesService.summarize_sync_result(result)
             record_state(summary['metric_name'], summary['state'], summary['extra'])
             has_failures = any(not payload.get('success', True) for payload in result.values())
@@ -623,18 +631,13 @@ class SyncLocalMacroView(StaffRequiredMixin, View):
                 status='failed' if has_failures else 'success',
                 details={'result': result},
             )
-            completed = ", ".join(
-                (
-                    f"{key}: skipped"
-                    if payload.get('skipped')
-                    else f"{key}: {payload['rows_received']} rows"
-                )
-                for key, payload in result.items()
-            )
             if has_failures:
-                messages.warning(request, f"Macro local sincronizada con fallos parciales. {completed}.")
+                failed = ", ".join(
+                    payload.get('title') or key for key, payload in result.items() if not payload.get('success', True)
+                )
+                messages.warning(request, f"Datos macro actualizados, salvo: {failed}.")
             else:
-                messages.success(request, f"Macro local sincronizada. {completed}.")
+                messages.success(request, "Datos macro actualizados.")
         except Exception as exc:
             record_sensitive_action(
                 request,

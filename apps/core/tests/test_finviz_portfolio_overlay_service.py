@@ -102,7 +102,7 @@ def test_build_current_portfolio_overlay_returns_empty_without_snapshots():
 
     assert payload["coverage"]["mapped_assets"] == 0
     assert payload["items"] == []
-    assert "sin base suficiente" in payload["summary"].lower() or "todavia no hay base" in payload["summary"].lower()
+    assert "sin base suficiente" in payload["summary"].lower() or "todavía no hay base" in payload["summary"].lower()
 
 
 @pytest.mark.django_db

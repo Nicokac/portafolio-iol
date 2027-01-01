@@ -8,6 +8,7 @@ importan de forma diferida (lazy) para evitar importaciones circulares.
 import hashlib
 from typing import Dict
 
+from apps.dashboard.monthly_contribution import MIN_MONTHLY_CONTRIBUTION
 from apps.dashboard.decision_engine import (
     _build_decision_finviz_support,
     _build_decision_engine_query_stamp,
@@ -16,6 +17,7 @@ from apps.dashboard.decision_engine import (
     _build_decision_portfolio_state,
     _build_decision_recommendation_context,
     _build_decision_strategy_bias,
+    _build_decision_verdict,
     _compute_decision_confidence,
     _compute_decision_score,
 )
@@ -98,7 +100,7 @@ def get_decision_engine_summary(
     user,
     *,
     query_params=None,
-    capital_amount: int | float = 600000,
+    capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
 ) -> Dict:
     """Compone una sintesis unica de decision mensual reutilizando selectors existentes."""
     # Lazy: estas funciones siguen en selectors.py
@@ -158,7 +160,20 @@ def get_decision_engine_summary(
             preferred_proposal,
             operation_execution_feature=operation_execution_feature,
         )
-        expected_impact = _build_decision_expected_impact(simulation)
+        # El impacto mostrado es el de la compra sugerida, no el del plan completo.
+        expected_impact = _build_decision_expected_impact(
+            {
+                "delta": preferred_proposal["simulation_delta"],
+                "interpretation": preferred_proposal.get("simulation_interpretation"),
+            }
+            if (preferred_proposal or {}).get("simulation_delta")
+            else simulation
+        )
+        verdict = _build_decision_verdict(
+            preferred_proposal,
+            capital_amount=capital_amount,
+            macro_state=macro_state,
+        )
         recommendation_context = _build_decision_recommendation_context(portfolio_scope)
         strategy_bias = _build_decision_strategy_bias(recommendation_context)
         parking_signal = _build_decision_parking_signal(parking_feature)
@@ -231,6 +246,7 @@ def get_decision_engine_summary(
         )
 
         return {
+            "verdict": verdict,
             "portfolio_scope": portfolio_scope,
             "recommendation_context": recommendation_context,
             "strategy_bias": strategy_bias,
@@ -259,7 +275,7 @@ def get_planeacion_incremental_context(
     query_params,
     *,
     user,
-    capital_amount: int | float = 600000,
+    capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
     history_limit: int = 5,
 ) -> Dict:
     """Concentra el contrato incremental consumido por Planeacion en una sola fachada."""
@@ -283,7 +299,7 @@ def get_planeacion_incremental_context(
             query_params,
             capital_amount=capital_amount,
         ),
-        lead_label="Mejor construccion actual",
+        lead_label="Mejor construcción actual",
     )
     manual_incremental_portfolio_simulation_comparison = _ensure_incremental_comparator_display_summary(
         get_manual_incremental_portfolio_simulation_comparison(

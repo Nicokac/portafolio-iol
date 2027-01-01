@@ -55,7 +55,7 @@ def _format_incremental_future_purchase_source_filter_label(source_filter: str |
     if not source_filter:
         return "Todas las fuentes"
     if source_filter == "backlog_nuevo":
-        return "Backlog nuevo"
+        return "Ideas nuevas"
     return "Reactivadas"
 
 
@@ -64,7 +64,7 @@ def _format_incremental_history_sort_mode_label(sort_mode: str | None) -> str:
         return "Futuras compras"
     if str(sort_mode or "").strip().lower() == "priority":
         return "Prioridad operativa"
-    return "Mas recientes"
+    return "Más recientes"
 
 
 def _format_incremental_manual_decision_status(status: str) -> str:
@@ -79,11 +79,11 @@ def _format_incremental_manual_decision_status(status: str) -> str:
 
 def _build_incremental_manual_decision_headline(item: Dict | None) -> str:
     if item is None:
-        return "Todavia no registraste una decision manual sobre snapshots incrementales guardados."
+        return "Todavía no registraste una decisión sobre propuestas guardadas."
 
     decision_label = _format_incremental_manual_decision_status(str(item.get("manual_decision_status") or "pending")).lower()
     note = str(item.get("manual_decision_note") or "").strip()
-    base = f"La ultima decision manual registrada es {decision_label} sobre {item.get('proposal_label') or 'la propuesta seleccionada'}."
+    base = f"La última decisión manual registrada es {decision_label} sobre {item.get('proposal_label') or 'la propuesta seleccionada'}."
     if note:
         return f"{base} Nota: {note}"
     return base
@@ -130,12 +130,12 @@ def _build_incremental_history_headline(
 ) -> str:
     total = int(counts.get("total", 0))
     if total == 0:
-        return "Todavia no guardaste propuestas incrementales para seguimiento manual."
+        return "Todavía no guardaste propuestas para seguimiento manual."
     if decision_status is None:
-        base = f"Se muestran {visible_count} snapshots recientes sobre un total de {total} propuestas guardadas."
+        base = f"Se muestran {visible_count} propuestas recientes de un total de {total} propuestas guardadas."
     else:
         label = _format_incremental_history_decision_filter_label(decision_status).lower()
-        base = f"Se muestran {visible_count} snapshots con decision {label}."
+        base = f"Se muestran {visible_count} propuestas con decisión {label}."
 
     suffix = []
     if priority_filter:
@@ -162,13 +162,13 @@ def _build_incremental_pending_backlog_headline(
 ) -> str:
     pending_count = int(pending_history.get("decision_counts", {}).get("pending", pending_history.get("count", 0)))
     if baseline_item is None and pending_count == 0:
-        return "No hay baseline activo ni backlog pendiente para seguimiento operativo."
+        return "No hay plan de referencia ni ideas pendientes para seguimiento operativo."
     if baseline_item is None:
-        return "Hay backlog incremental pendiente, pero todavia no existe baseline activo para compararlo."
+        return "Hay ideas pendientes, pero todavía no existe plan de referencia para compararlas."
     if pending_count == 0:
-        return "No hay snapshots pendientes en el backlog incremental contra el baseline activo."
+        return "No hay propuestas pendientes para comparar con el plan de referencia."
     return (
-        f"Hay {pending_count} snapshot(s) pendientes: {better_count} superan el baseline, "
+        f"Hay {pending_count} propuesta(s) pendientes: {better_count} superan el plan de referencia, "
         f"{worse_count} quedan por debajo y {tie_count} empatan."
     )
 
@@ -182,28 +182,28 @@ def _build_incremental_pending_backlog_explanation(
 ) -> str:
     pending_count = int(pending_history.get("decision_counts", {}).get("pending", pending_history.get("count", 0)))
     if baseline_item is None and pending_count == 0:
-        return "Todavia no hay baseline incremental activo ni snapshots pendientes para comparar."
+        return "Todavía no hay plan de referencia ni propuestas pendientes para comparar."
     if baseline_item is None:
-        return "Conviene fijar un baseline incremental activo antes de priorizar el backlog pendiente."
+        return "Conviene fijar un plan de referencia antes de priorizar el listado pendiente."
     if pending_count == 0:
         return (
-            f"El baseline activo ({baseline_item.get('proposal_label') or 'sin etiqueta'}) no tiene backlog pendiente "
+            f"El plan de referencia ({baseline_item.get('proposal_label') or 'sin etiqueta'}) no tiene ideas pendientes "
             "contra el cual compararse."
         )
     if best_candidate and best_candidate.get("beats_baseline"):
         snapshot = best_candidate["snapshot"]
         return (
-            f"El backlog pendiente ya contiene al menos una alternativa superior al baseline activo: "
-            f"{snapshot.get('proposal_label') or 'snapshot pendiente'}."
+            f"El listado pendiente ya contiene al menos una alternativa superior al plan de referencia: "
+            f"{snapshot.get('proposal_label') or 'propuesta pendiente'}."
         )
     if worse_count == pending_count:
         return (
-            f"Todas las propuestas pendientes quedan por debajo del baseline activo "
+            f"Todas las propuestas pendientes quedan por debajo del plan de referencia "
             f"({baseline_item.get('proposal_label') or 'sin etiqueta'})."
         )
     return (
-        f"El backlog pendiente frente al baseline activo ({baseline_item.get('proposal_label') or 'sin etiqueta'}) "
-        "muestra resultados mixtos y conviene revisar primero las alternativas con mejor score."
+        f"El listado pendiente frente al plan de referencia ({baseline_item.get('proposal_label') or 'sin etiqueta'}) "
+        "muestra resultados mixtos y conviene revisar primero las alternativas con mejor puntaje."
     )
 
 
@@ -228,92 +228,92 @@ def _incremental_backlog_priority_order(priority: str) -> int:
 
 
 def _build_incremental_backlog_next_action(priority: str, item: Dict) -> str:
-    proposal_label = item.get("snapshot", {}).get("proposal_label") or "este snapshot"
+    proposal_label = item.get("snapshot", {}).get("proposal_label") or "esta propuesta"
     if item.get("snapshot", {}).get("is_backlog_front"):
-        return f"{proposal_label} ya esta marcado al frente del backlog para revision prioritaria."
+        return f"{proposal_label} ya está al frente del listado para revisarse primero."
     if priority == "high":
-        return f"Revisar primero {proposal_label}: mejora baseline, cuida fragilidad y mantiene buena ejecutabilidad tactica."
+        return f"Revisar primero {proposal_label}: mejora el plan de referencia, cuida fragilidad y mantiene buena ejecutabilidad táctica."
     if priority == "medium":
-        return f"Revisar {proposal_label} como candidata recuperable: mejora baseline, pero todavia no es la opcion mas limpia."
+        return f"Revisar {proposal_label} como candidata recuperable: mejora el plan de referencia, pero todavía no es la opción más limpia."
     if priority == "watch":
-        return f"Mantener {proposal_label} en observacion; hoy empata con el baseline o mejora parcialmente."
-    return f"Dejar {proposal_label} al final del backlog operativo mientras no mejore su comparacion."
+        return f"Mantener {proposal_label} en observación; hoy empata con el plan de referencia o mejora parcialmente."
+    return f"Dejar {proposal_label} al final del listado operativo mientras no mejore su comparación."
 
 
 def _build_incremental_backlog_prioritization_headline(backlog_payload: Dict, counts: Dict, top_item: Dict | None) -> str:
     if not backlog_payload.get("has_baseline") and not backlog_payload.get("has_pending_backlog"):
-        return "Todavia no hay backlog pendiente priorizable ni baseline activo."
+        return "Todavía no hay ideas pendientes ni plan de referencia."
     if not backlog_payload.get("has_baseline"):
-        return "Hay backlog pendiente, pero falta baseline activo para priorizarlo con criterio comparativo."
+        return "Hay ideas pendientes, pero falta el plan de referencia para priorizarlas."
     if not backlog_payload.get("has_pending_backlog"):
-        return "No hay snapshots pendientes para priorizar contra el baseline activo."
+        return "No hay propuestas pendientes para priorizar frente al plan de referencia."
     if top_item is None:
-        return "No fue posible priorizar el backlog pendiente contra el baseline activo."
+        return "No fue posible priorizar el listado pendiente contra el plan de referencia."
     if top_item.get("snapshot", {}).get("is_backlog_front"):
         return (
-            f"Backlog priorizado con frente manual: {top_item.get('snapshot', {}).get('proposal_label') or 'snapshot al frente'} "
-            "queda primero para revision operativa."
+            f"Listado priorizado con frente manual: {top_item.get('snapshot', {}).get('proposal_label') or 'propuesta al frente'} "
+            "queda primero para revisión operativa."
         )
     return (
-        f"Backlog priorizado: {counts.get('high', 0)} alta, {counts.get('medium', 0)} media y "
-        f"{counts.get('low', 0)} baja. Primero revisar {top_item.get('snapshot', {}).get('proposal_label') or 'el snapshot prioritario'}."
+        f"Listado priorizado: {counts.get('high', 0)} alta, {counts.get('medium', 0)} media y "
+        f"{counts.get('low', 0)} baja. Primero revisar {top_item.get('snapshot', {}).get('proposal_label') or 'la propuesta prioritaria'}."
     )
 
 
 def _build_incremental_backlog_prioritization_explanation(backlog_payload: Dict, counts: Dict, top_item: Dict | None) -> str:
     if not backlog_payload.get("has_baseline") and not backlog_payload.get("has_pending_backlog"):
-        return "Todavia no hay insumos para una priorizacion operativa del backlog incremental."
+        return "Todavía no hay insumos para una priorización operativa del listado."
     if not backlog_payload.get("has_baseline"):
-        return "La priorizacion explicita del backlog requiere primero un baseline incremental activo."
+        return "La priorización explícita del listado requiere primero un plan de referencia."
     if not backlog_payload.get("has_pending_backlog"):
-        return "No hay backlog pendiente por ordenar en este momento."
+        return "No hay ideas pendientes por ordenar en este momento."
     if top_item is not None and top_item.get("snapshot", {}).get("is_backlog_front"):
         return (
-            f"{top_item.get('snapshot', {}).get('proposal_label') or 'El snapshot elegido'} fue promovido manualmente "
-            "al frente del backlog y queda primero en la lectura operativa."
+            f"{top_item.get('snapshot', {}).get('proposal_label') or 'La propuesta elegida'} pasó a mano "
+            "al frente del listado y queda primero en la lectura operativa."
         )
     if counts.get("high", 0) > 0 and top_item is not None:
         return (
-            f"El backlog ya contiene alternativas que superan el baseline activo con mejor retorno esperado, "
-            f"sin deterioro material de fragilidad y con buena ejecutabilidad tactica; "
-            f"{top_item.get('snapshot', {}).get('proposal_label') or 'la primera opcion'} queda arriba por prioridad."
+            f"El listado ya contiene alternativas que superan el plan de referencia con mejor retorno esperado, "
+            f"sin deterioro material de fragilidad y con buena ejecutabilidad táctica; "
+            f"{top_item.get('snapshot', {}).get('proposal_label') or 'la primera opción'} queda arriba por prioridad."
         )
     if counts.get("medium", 0) > 0:
-        return "El backlog incluye alternativas recuperables: mejoran baseline, pero todavia no muestran el balance tactico mas limpio."
+        return "El listado incluye alternativas recuperables: mejoran el plan de referencia, pero todavía no muestran el balance táctico más limpio."
     if counts.get("watch", 0) > 0:
-        return "El backlog muestra alternativas en observacion: empatan baseline o mejoran solo una parte de la ecuacion riesgo-retorno."
-    return "El backlog pendiente actual queda por debajo del baseline activo y puede revisarse al final."
+        return "El listado muestra alternativas en observación: empatan con el plan de referencia o mejoran solo una parte de la ecuación riesgo-retorno."
+    return "El listado pendiente actual queda por debajo del plan de referencia y puede revisarse al final."
 
 
 def _build_incremental_backlog_front_summary_headline(status: str, baseline: Dict | None, front_item: Dict | None) -> str:
     if status == "empty":
-        return "Todavia no hay baseline activo ni backlog incremental priorizable."
+        return "Todavía no hay plan de referencia ni ideas para priorizar."
     if status == "no_baseline":
         return (
-            f"El backlog incremental ya tiene un frente operativo ({front_item.get('snapshot', {}).get('proposal_label') or 'snapshot'}) "
-            "pero falta baseline activo."
+            f"El listado ya tiene un frente operativo ({front_item.get('snapshot', {}).get('proposal_label') or 'snapshot'}) "
+            "pero falta el plan de referencia."
         )
     if status == "baseline_only":
         return (
-            f"El baseline activo ({baseline.get('proposal_label') or 'sin etiqueta'}) no tiene backlog priorizable por delante."
+            f"El plan de referencia ({baseline.get('proposal_label') or 'sin etiqueta'}) no tiene ideas para priorizar por delante."
         )
     if status == "manual_front":
         return (
-            f"{front_item.get('snapshot', {}).get('proposal_label') or 'El snapshot al frente'} lidera el backlog por "
-            f"marcacion manual frente al baseline {baseline.get('proposal_label') or 'activo'}."
+            f"{front_item.get('snapshot', {}).get('proposal_label') or 'La propuesta al frente'} lidera el listado por "
+            f"marcación manual frente al plan de referencia {baseline.get('proposal_label') or 'activo'}."
         )
     if status == "candidate_over_baseline":
         return (
-            f"{front_item.get('snapshot', {}).get('proposal_label') or 'El frente del backlog'} ya supera al baseline "
+            f"{front_item.get('snapshot', {}).get('proposal_label') or 'El frente del listado'} ya supera al plan de referencia "
             f"{baseline.get('proposal_label') or 'activo'}."
         )
     if status == "watch":
         return (
-            f"El frente del backlog ({front_item.get('snapshot', {}).get('proposal_label') or 'snapshot'}) empata con el "
-            f"baseline {baseline.get('proposal_label') or 'activo'} y conviene seguirlo de cerca."
+            f"El frente del listado ({front_item.get('snapshot', {}).get('proposal_label') or 'snapshot'}) empata con el "
+            f"plan de referencia {baseline.get('proposal_label') or 'activo'} y conviene seguirlo de cerca."
         )
     return (
-        f"El baseline activo ({baseline.get('proposal_label') or 'sin etiqueta'}) sigue por delante del backlog incremental."
+        f"El plan de referencia ({baseline.get('proposal_label') or 'sin etiqueta'}) sigue por delante del listado."
     )
 
 
@@ -325,11 +325,11 @@ def _build_incremental_backlog_front_summary_items(
     snapshot = (front_item or {}).get("snapshot", {})
     return [
         {
-            "label": "Baseline activo",
+            "label": "Plan de referencia",
             "value": (baseline or {}).get("proposal_label") or "-",
         },
         {
-            "label": "Frente del backlog",
+            "label": "Frente del listado",
             "value": snapshot.get("proposal_label") or "-",
         },
         {
@@ -337,7 +337,7 @@ def _build_incremental_backlog_front_summary_items(
             "value": (front_item or {}).get("priority_label") or "-",
         },
         {
-            "label": "Score vs baseline",
+            "label": "Puntaje vs plan de referencia",
             "value": (front_item or {}).get("score_difference") if front_item is not None else "-",
         },
         {
@@ -359,11 +359,11 @@ def _format_incremental_operational_semaphore(status: str) -> str:
 
 def _build_incremental_operational_semaphore_headline(status: str, front_summary: Dict, drift_payload: Dict) -> str:
     if status == "red":
-        return "Semáforo rojo: la propuesta actual empeora frente al baseline y conviene frenar cambios."
+        return "Semáforo rojo: la propuesta actual empeora frente al plan de referencia y conviene frenar cambios."
     if status == "yellow":
-        return front_summary.get("headline") or "Semáforo amarillo: hay backlog incremental que merece revisión."
+        return front_summary.get("headline") or "Semáforo amarillo: hay ideas pendientes que merecen revisión."
     if status == "green":
-        return "Semáforo verde: el baseline actual se mantiene sólido y no hay backlog urgente por delante."
+        return "Semáforo verde: el plan de referencia actual se mantiene sólido y no hay ideas urgentes por delante."
     return drift_payload.get("explanation") or "Todavía no hay suficiente señal operativa incremental."
 
 
@@ -374,11 +374,11 @@ def _build_incremental_operational_semaphore_items(
 ) -> list[Dict]:
     return [
         {
-            "label": "Drift vs baseline",
+            "label": "Desvío vs plan de referencia",
             "value": _format_incremental_followup_status(drift_payload.get("summary", {}).get("status", "unavailable")),
         },
         {
-            "label": "Frente del backlog",
+            "label": "Frente del listado",
             "value": ((front_summary.get("front_item") or {}).get("snapshot") or {}).get("proposal_label") or "-",
         },
         {
@@ -396,11 +396,11 @@ def _build_incremental_decision_executive_headline(
     front_summary: Dict,
 ) -> str:
     if status == "adopt":
-        return "La propuesta incremental actual queda lista para adopción y el baseline no muestra presión operativa."
+        return "La propuesta actual queda lista para adopción y el plan de referencia no muestra presión operativa."
     if status == "hold":
-        return "Conviene sostener el baseline actual y frenar cambios hasta resolver el drift desfavorable."
+        return "Conviene sostener el plan de referencia actual y frenar cambios hasta resolver el desvío desfavorable."
     if status == "review_backlog":
-        return front_summary.get("headline") or "Hay backlog incremental que merece revisión antes de adoptar."
+        return front_summary.get("headline") or "Hay ideas pendientes que merecen revisión antes de adoptar."
     if status == "review_current":
         return checklist.get("headline") or "La propuesta actual todavía requiere revisión operativa."
     return followup.get("headline") or "Todavía no hay una señal ejecutiva suficiente para decidir."
@@ -426,7 +426,7 @@ def _build_incremental_decision_executive_items(
             "value": followup.get("status") or "-",
         },
         {
-            "label": "Frente del backlog",
+            "label": "Frente del listado",
             "value": ((front_summary.get("front_item") or {}).get("snapshot") or {}).get("proposal_label") or "-",
         },
     ]

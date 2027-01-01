@@ -191,7 +191,7 @@ class FinvizPortfolioOverlayService:
             "beta_profile": {"label": "Sin base suficiente", "level": "unknown"},
             "leaders": {"highest_weight": [], "highest_beta": [], "best_quality": []},
             "warnings": {"expensive_names": [], "fragile_balance": []},
-            "summary": summary or "Todavia no hay base suficiente de Finviz para leer el portafolio.",
+            "summary": summary or "Todavía no hay base suficiente de Finviz para leer el portafolio.",
             "items": [],
         }
 
@@ -227,10 +227,10 @@ class FinvizPortfolioOverlayService:
         quality = weighted_profiles.get("quality_score")
         valuation = weighted_profiles.get("valuation_score")
         if beta is None:
-            return "La cobertura Finviz del portafolio todavia es insuficiente para una lectura agregada."
+            return "La cobertura Finviz del portafolio todavía es insuficiente para una lectura agregada."
         return (
             f"Cobertura Finviz {coverage_pct:.1f}% del portafolio invertido. "
-            f"Beta ponderada {beta:.2f}, quality {quality:.1f}, valuation {valuation:.1f}."
+            f"Beta ponderada {beta:.2f}, calidad {quality:.1f}, valuación {valuation:.1f}."
         )
 
     def _build_unusable_summary(self, *, symbols: list[str]) -> str:
@@ -240,8 +240,8 @@ class FinvizPortfolioOverlayService:
             for item in latest_items
         )
         if dependency_error:
-            return "La ultima corrida Finviz fallo por dependencia faltante; todavia no hay datos utilizables para leer el portafolio."
-        return "Existe corrida Finviz reciente, pero no dejo datos utilizables para leer el portafolio."
+            return "La última corrida Finviz falló por dependencia faltante; todavía no hay datos utilizables para leer el portafolio."
+        return "Existe corrida Finviz reciente, pero no dejó datos utilizables para leer el portafolio."
 
     @staticmethod
     def _is_candidate_tipo(tipo: str) -> bool:

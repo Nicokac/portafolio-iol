@@ -37,23 +37,23 @@ def _build_incremental_future_purchase_source_summary(
         dominant_source = "none"
 
     if dominant_source == "backlog_nuevo":
-        headline = "Hoy domina backlog nuevo dentro del historial filtrado."
-        dominant_label = "Domina backlog nuevo"
+        headline = "Hoy dominan las ideas nuevas dentro del historial filtrado."
+        dominant_label = "Dominan las ideas nuevas"
     elif dominant_source == "reactivadas":
         headline = "Hoy dominan reactivadas dentro del historial filtrado."
         dominant_label = "Dominan reactivadas"
     elif dominant_source == "mixto":
-        headline = "El historial filtrado hoy queda equilibrado entre backlog nuevo y reactivadas."
+        headline = "El historial filtrado hoy queda equilibrado entre ideas nuevas y reactivadas."
         dominant_label = "Lectura mixta"
     else:
-        headline = "Todavia no hay futuras compras visibles para resumir por fuente."
+        headline = "Todavía no hay futuras compras visibles para resumir por fuente."
         dominant_label = "Sin futuras compras"
 
     if total == 0:
-        summary = "No hay snapshots visibles clasificados como backlog nuevo o reactivadas."
+        summary = "No hay propuestas visibles, ni nuevas ni reactivadas."
     else:
         summary = (
-            f"{backlog_count} provienen de backlog nuevo y {reactivated_count} de reactivadas dentro del historial filtrado."
+            f"{backlog_count} son ideas nuevas y {reactivated_count} reactivadas dentro del historial filtrado."
         )
 
     return {
@@ -85,7 +85,7 @@ def _build_incremental_future_purchase_source_quality_item(source: str, items: l
         if str((item.get("future_purchase_context") or {}).get("source") or "") == source
     ]
     count = len(relevant_items)
-    label = "Backlog nuevo" if source == "backlog_nuevo" else "Reactivadas"
+    label = "Ideas nuevas" if source == "backlog_nuevo" else "Reactivadas"
 
     if count == 0:
         return {
@@ -146,11 +146,11 @@ def _build_incremental_future_purchase_source_quality_summary(items: list[Dict])
     if not comparable:
         dominant_source = "none"
         dominant_label = "Sin calidad comparable"
-        headline = "Todavia no hay futuras compras visibles para comparar calidad promedio por fuente."
+        headline = "Todavía no hay futuras compras visibles para comparar calidad promedio por fuente."
     elif len(comparable) == 1:
         dominant_source = str(comparable[0].get("source") or "none")
         dominant_label = f"Mejor calidad promedio: {comparable[0].get('label')}"
-        headline = f"{comparable[0].get('label')} hoy concentra la mejor calidad promedio del historial visible."
+        headline = f"{comparable[0].get('label')} tienen hoy la mejor calidad promedio del historial visible."
     else:
         sorted_items = sorted(
             comparable,
@@ -165,7 +165,7 @@ def _build_incremental_future_purchase_source_quality_summary(items: list[Dict])
         if abs(float(top.get("quality_score") or 0.0) - float(second.get("quality_score") or 0.0)) < 0.1:
             dominant_source = "mixto"
             dominant_label = "Calidad pareja"
-            headline = "Backlog nuevo y reactivadas hoy muestran una calidad promedio muy similar."
+            headline = "Las ideas nuevas y las reactivadas muestran hoy una calidad promedio muy similar."
         else:
             dominant_source = str(top.get("source") or "none")
             dominant_label = f"Mejor calidad promedio: {top.get('label')}"
@@ -186,7 +186,7 @@ def _build_incremental_history_priority_filter_options(active_priority_filter: s
     for key, label in (
         ("high", "Alta"),
         ("medium", "Recuperable"),
-        ("watch", "Observacion"),
+        ("watch", "Observación"),
         ("low", "Baja"),
     ):
         options.append({"key": key, "label": label, "count": int(counts.get(key, 0))})
@@ -209,7 +209,7 @@ def _build_incremental_history_deferred_fit_filter_options(active_filter: str | 
 def _build_incremental_future_purchase_source_filter_options(active_filter: str | None, counts: Dict[str, int]) -> list[Dict]:
     options = [
         {"key": "all", "label": "Todas las fuentes", "count": sum(int(value or 0) for value in counts.values())},
-        {"key": "backlog_nuevo", "label": "Backlog nuevo", "count": int(counts.get("backlog_nuevo", 0))},
+        {"key": "backlog_nuevo", "label": "Ideas nuevas", "count": int(counts.get("backlog_nuevo", 0))},
         {"key": "reactivadas", "label": "Reactivadas", "count": int(counts.get("reactivadas", 0))},
     ]
     for option in options:
@@ -219,7 +219,7 @@ def _build_incremental_future_purchase_source_filter_options(active_filter: str 
 
 def _build_incremental_history_sort_options(active_sort_mode: str) -> list[Dict]:
     options = [
-        {"key": "newest", "label": "Mas recientes"},
+        {"key": "newest", "label": "Más recientes"},
         {"key": "priority", "label": "Prioridad operativa"},
         {"key": "future_purchase", "label": "Futuras compras"},
     ]
@@ -253,8 +253,8 @@ def _build_incremental_future_purchase_history_context(
     if is_pending:
         return {
             "source": "backlog_nuevo",
-            "label": "Backlog nuevo",
-            "summary": "Sigue pendiente como idea nueva dentro del backlog actual.",
+            "label": "Ideas nuevas",
+            "summary": "Sigue pendiente como idea nueva dentro del listado actual.",
             "is_relevant": True,
         }
     return {

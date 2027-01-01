@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from django.db.models import Max
 
+from apps.core.services.account_valuation import convert_latest_positions_to_ars
 from apps.core.services.fci_classification import CASH_MANAGEMENT_FCI_SYMBOLS
 from apps.core.services.analytics_v2.helpers import (
     aggregate_numeric_items,
@@ -233,9 +234,10 @@ class ScenarioAnalysisService:
         if not latest_date:
             return []
 
-        rows = list(
-            ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_date).order_by("-valorizado", "simbolo")
+        rows = convert_latest_positions_to_ars(
+            list(ActivoPortafolioSnapshot.objects.filter(fecha_extraccion=latest_date))
         )
+        rows.sort(key=lambda row: (-row.valorizado, row.simbolo))
         total_market_value = sum(float(row.valorizado) for row in rows)
         params = {
             row.simbolo: row

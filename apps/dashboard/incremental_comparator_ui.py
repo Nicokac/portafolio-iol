@@ -5,6 +5,8 @@ from urllib.parse import urlencode
 
 from django.urls import reverse
 
+from apps.dashboard.monthly_contribution import MIN_MONTHLY_CONTRIBUTION
+
 
 def _build_incremental_comparator_summary(
     *,
@@ -61,7 +63,7 @@ def _format_incremental_readiness_filter_label(value: str) -> str:
     labels = {
         "all": "Todas",
         "ready": "Listo para ejecutar",
-        "review_execution": "Validar ejecucion",
+        "review_execution": "Revisar antes de comprar",
         "monitor": "Seguir observando",
     }
     return labels.get(value or "all", "Todas")
@@ -121,6 +123,7 @@ def _query_param_value(query_params, key: str, default=""):
 def _build_incremental_comparator_hidden_inputs(query_params, *, exclude_keys: set[str] | None = None) -> List[Dict]:
     exclude_keys = set(exclude_keys or set())
     preserved_keys = [
+        "aporte",
         "comparison_readiness_filter",
         "candidate_compare",
         "candidate_compare_block",
@@ -206,7 +209,7 @@ def _build_incremental_comparator_activity_summary(
         items.append(
             {
                 "key": "split",
-                "label": "Comparador por split",
+                "label": "Comparador por reparto",
                 "summary": summary,
             }
         )
@@ -248,7 +251,7 @@ def _coerce_manual_amount(value) -> float:
 def _build_manual_incremental_comparison_form_state(
     query_params,
     *,
-    default_capital_amount: int | float = 600000,
+    default_capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION,
 ) -> Dict:
     submitted = str(_query_param_value(query_params, "manual_compare", "")).strip() == "1"
     plans = []

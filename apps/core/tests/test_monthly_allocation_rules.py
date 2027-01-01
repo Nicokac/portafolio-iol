@@ -32,7 +32,7 @@ def test_should_use_liquidity_fallback_requires_overload_and_no_positive_edges()
 
 
 def test_fallback_liquidity_candidate_preserves_expected_bucket():
-    candidate = fallback_liquidity_candidate(liquidity_label="Liquidez tactica ARS")
+    candidate = fallback_liquidity_candidate(liquidity_label="Liquidez táctica ARS")
 
     assert candidate["bucket"] == "liquidity_ars"
     assert candidate["score_breakdown"]["positive_signals"][0]["signal"] == "fallback_liquidity_preservation"

@@ -16,6 +16,14 @@ class ParametrosBenchmark:
         "caucion_rate": 0.22,
     }
 
+    # Retornos anuales en dolares para cuando SPY o EMB no tienen historia suficiente.
+    USD_ANNUAL_RETURNS = {
+        "cedear_usa": 0.10,
+        "bonos_ar": 0.07,
+    }
+    # Con dolar e inflacion local a la par, el dolar sube lo que la inflacion local supera a esta.
+    US_ANNUAL_INFLATION = 0.025
+
     DEFAULT_WEIGHTS = {
         "cedear_usa": 0.40,
         "bonos_ar": 0.35,

@@ -63,7 +63,7 @@ def test_build_incremental_snapshot_reapply_payload_truncates_after_three_lines_
             ],
             "execution_quality": {
                 "execution_order_label": "Ejecutar primero",
-                "execution_order_summary": "Arrancar por KO y dejar MCD para una validacion adicional.",
+                "execution_order_summary": "Arrancar por KO y dejar MCD para una validación adicional.",
             },
         }
     )
@@ -79,7 +79,7 @@ def test_build_incremental_adoption_checklist_headline_uses_ready_copy():
         "ready",
         {"headline": "fallback"},
         {"proposal_label": "Propuesta actual"},
-        {"proposal_label": "Baseline activo"},
+        {"proposal_label": "Plan de referencia"},
     )
 
     assert "supera el checklist operativo" in headline

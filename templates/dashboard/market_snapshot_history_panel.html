@@ -2,13 +2,13 @@
     <div class="card-body">
         <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
             <div>
-                <h3 class="h6 mb-1">{{ title|default:"Calidad reciente de ejecucion" }}</h3>
+                <h3 class="h6 mb-1">{{ title|default:"Calidad reciente de ejecución" }}</h3>
                 {% if subtitle %}
                 <div class="small text-muted">{{ subtitle }}</div>
                 {% endif %}
             </div>
             <div class="text-end small text-muted">
-                Ultimos {{ market_snapshot_history_feature.lookback_days }} dias
+                Últimos {{ market_snapshot_history_feature.lookback_days }} días
             </div>
         </div>
 
@@ -27,7 +27,7 @@
             </div>
             <div class="col-md-3 col-6">
                 <div class="border rounded p-2 h-100">
-                    <div class="small text-muted">Debiles</div>
+                    <div class="small text-muted">Débiles</div>
                     <div class="h5 mb-0">{{ market_snapshot_history_feature.summary.weak_count }}</div>
                 </div>
             </div>
@@ -55,7 +55,7 @@
             <table class="table table-sm align-middle mb-0">
                 <thead>
                     <tr class="text-muted small">
-                        <th>Simbolo</th>
+                        <th>Símbolo</th>
                         <th>Bloque</th>
                         <th>Lectura</th>
                         <th class="text-end">Spread medio</th>
@@ -90,7 +90,7 @@
             </table>
         </div>
         {% else %}
-        <div class="text-muted">Todavia no hay historial puntual persistido para evaluar la calidad reciente de ejecucion.</div>
+        <div class="text-muted">Todavía no hay historial puntual persistido para evaluar la calidad reciente de ejecución.</div>
         {% endif %}
     </div>
 </div>

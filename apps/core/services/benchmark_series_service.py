@@ -19,6 +19,10 @@ class BenchmarkSeriesService:
         "daily": "fetch_daily_adjusted",
         "weekly_adjusted": "fetch_weekly_adjusted",
     }
+    # Alpha Vantage rechaza mas de una consulta por segundo en el plan gratuito.
+    SECONDS_BETWEEN_REQUESTS = 1.1
+    # Un dato que tarda mas que esto en llegar no es un feriado: es un hueco en la serie.
+    MAX_GAP_DAYS = {"daily": 7, "weekly_adjusted": 11}
 
     def __init__(self, client: AlphaVantageClient | None = None):
         self.client = client or AlphaVantageClient()
@@ -40,7 +44,7 @@ class BenchmarkSeriesService:
                     "updated": 0,
                     "error": str(exc),
                 }
-            time.sleep(1.1)
+            time.sleep(self.SECONDS_BETWEEN_REQUESTS)
         return results
 
     def sync_benchmark(self, benchmark_key: str, outputsize: str = "compact") -> dict:
@@ -54,7 +58,9 @@ class BenchmarkSeriesService:
         rows_received = 0
         success = True
 
-        for interval in config.get("intervals", ["daily"]):
+        for position, interval in enumerate(config.get("intervals", ["daily"])):
+            if position:
+                time.sleep(self.SECONDS_BETWEEN_REQUESTS)
             try:
                 rows = self._fetch_rows(config["symbol"], interval, outputsize=outputsize)
                 created_for_interval = 0
@@ -130,7 +136,7 @@ class BenchmarkSeriesService:
             fecha__range=(
                 (
                     normalized_dates.min() -
-                    timedelta(days=7 if interval == "weekly_adjusted" else 1)
+                    timedelta(days=self.MAX_GAP_DAYS[interval])
                 ).date(),
                 normalized_dates.max().date(),
             ),
@@ -149,11 +155,33 @@ class BenchmarkSeriesService:
         if len(df.index) < 2:
             return pd.Series(dtype=float)
 
-        returns = df[field_name].pct_change().dropna()
+        returns = df[field_name].pct_change()
+        gap_days = df.index.to_series().diff().dt.days
+        returns = returns.where(gap_days <= self.MAX_GAP_DAYS[interval]).dropna()
         if returns.empty:
             return pd.Series(dtype=float)
 
-        return returns.reindex(normalized_dates).ffill()
+        return self._align_returns(returns, normalized_dates, interval=interval)
+
+    @staticmethod
+    def _align_returns(returns: pd.Series, dates: pd.DatetimeIndex, *, interval: str) -> pd.Series:
+        """Lleva los retornos a las fechas pedidas sin repetir ninguno; sin dato queda NaN."""
+        if interval == "weekly_adjusted":
+            # El cierre semanal puede tener fecha de jueves o miercoles: vale para el viernes de esa semana.
+            weekly = returns.groupby(returns.index.to_period("W-FRI")).last()
+            return pd.Series(weekly.reindex(dates.to_period("W-FRI")).to_numpy(), index=dates)
+
+        aligned = returns.reindex(dates)
+        # Un feriado entre dos ruedas con dato no mueve el precio.
+        next_gap = returns.index.to_series().shift(-1)
+        for date in aligned.index[aligned.isna()]:
+            position = returns.index.searchsorted(date) - 1
+            if position < 0:
+                continue
+            following = next_gap.iloc[position]
+            if pd.notna(following) and (following - returns.index[position]).days <= 7:
+                aligned.loc[date] = 0.0
+        return aligned
 
     def build_daily_returns(self, benchmark_key: str, dates: Iterable[pd.Timestamp]) -> pd.Series:
         return self.build_returns(benchmark_key, dates, interval="daily")

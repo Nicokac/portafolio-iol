@@ -55,8 +55,8 @@ def build_market_snapshot_feature_context(*, payload: Dict, relevant_positions: 
                 "snapshot_status_label": {
                     "available": "Disponible",
                     "unsupported": "No elegible",
-                    "missing": "Sin snapshot",
-                }.get(snapshot_status, "Sin snapshot"),
+                    "missing": "Sin cotización",
+                }.get(snapshot_status, "Sin cotización"),
                 "snapshot_source_key": (snapshot_row or {}).get("snapshot_source_key") or "",
                 "snapshot_source_label": (snapshot_row or {}).get("snapshot_source_label") or "",
                 "snapshot_reason": (snapshot_row or {}).get("snapshot_reason") or "",
@@ -88,8 +88,8 @@ def build_market_snapshot_feature_context(*, payload: Dict, relevant_positions: 
         alerts.append(
             {
                 "tone": "secondary",
-                "title": "Snapshot puntual pendiente",
-                "message": "Todavía no hay market snapshot IOL cacheado para enriquecer la lectura táctica de estas pantallas.",
+                "title": "Cotizaciones del día sin cargar",
+                "message": "Todavía no se cargaron las cotizaciones del día de IOL.",
             }
         )
     else:
@@ -98,7 +98,7 @@ def build_market_snapshot_feature_context(*, payload: Dict, relevant_positions: 
                 {
                     "tone": "warning",
                     "title": "Cobertura parcial en posiciones relevantes",
-                    "message": f"{top_missing_count} posicion(es) relevantes siguen sin snapshot puntual disponible.",
+                    "message": f"{top_missing_count} posición(es) relevantes siguen sin cotización del día.",
                 }
             )
         if wide_spread_rows:
@@ -113,8 +113,8 @@ def build_market_snapshot_feature_context(*, payload: Dict, relevant_positions: 
             alerts.append(
                 {
                     "tone": "info",
-                    "title": "Parte de la cobertura viene por fallback",
-                    "message": f"{summary['fallback_count']} simbolo(s) usan Cotizacion simple en lugar de CotizacionDetalle.",
+                    "title": "Parte de las cotizaciones son simples",
+                    "message": f"{summary['fallback_count']} símbolo(s) usan la cotización simple, sin puntas.",
                 }
             )
         if int(summary.get("order_book_count") or 0) == 0 and int(summary.get("available_count") or 0) > 0:
@@ -130,16 +130,16 @@ def build_market_snapshot_feature_context(*, payload: Dict, relevant_positions: 
                 alerts.append(
                     {
                         "tone": "info",
-                        "title": "En algunos simbolos conviene t0",
-                        "message": f"{plazo_comparison_summary['t0_preferred_count']} posicion(es) muestran mejor señal táctica en t0.",
+                        "title": "En algunos símbolos conviene t0",
+                        "message": f"{plazo_comparison_summary['t0_preferred_count']} posición(es) muestran mejor señal táctica en t0.",
                     }
                 )
             elif int(plazo_comparison_summary.get("t1_preferred_count") or 0) > 0:
                 alerts.append(
                     {
                         "tone": "info",
-                        "title": "En algunos simbolos conviene t1",
-                        "message": f"{plazo_comparison_summary['t1_preferred_count']} posicion(es) muestran mejor señal táctica en t1.",
+                        "title": "En algunos símbolos conviene t1",
+                        "message": f"{plazo_comparison_summary['t1_preferred_count']} posición(es) muestran mejor señal táctica en t1.",
                     }
                 )
 
@@ -222,16 +222,16 @@ def build_market_snapshot_history_feature_context(
         alerts.append(
             {
                 "tone": "warning",
-                "title": "Liquidez reciente debil en posiciones actuales",
-                "message": f"{summary['weak_count']} simbolo(s) muestran spread o actividad reciente debil para reforzar compras.",
+                "title": "Liquidez reciente débil en posiciones actuales",
+                "message": f"{summary['weak_count']} símbolo(s) muestran spread o actividad reciente débil para reforzar compras.",
             }
         )
     if int(summary.get("insufficient_count") or 0) > 0:
         alerts.append(
             {
                 "tone": "secondary",
-                "title": "Historial puntual todavia corto",
-                "message": f"{summary['insufficient_count']} simbolo(s) todavia no acumulan observaciones suficientes para lectura reciente.",
+                "title": "Historial puntual todavía corto",
+                "message": f"{summary['insufficient_count']} símbolo(s) todavía no acumulan observaciones suficientes para lectura reciente.",
             }
         )
 
@@ -273,7 +273,7 @@ def build_portfolio_parking_feature_context(*, portafolio: Dict, top_limit: int 
             {
                 "tone": "warning",
                 "title": "Parking visible en posiciones actuales",
-                "message": f"{parking_count} posicion(es) del portafolio invertido siguen mostrando parking visible en IOL.",
+                "message": f"{parking_count} posición(es) del portafolio invertido siguen mostrando parking visible en IOL.",
             }
         )
 

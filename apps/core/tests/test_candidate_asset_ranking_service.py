@@ -86,10 +86,10 @@ def build_service(
         or {
             "capital_total": int(capital_amount),
             "recommended_blocks": [
-                {"bucket": "defensive", "label": "Defensive / resiliente", "score": 4.8},
-                {"bucket": "global_index", "label": "Indice global", "score": 3.6},
+                {"bucket": "defensive", "label": "Defensivo / resiliente", "score": 4.8},
+                {"bucket": "global_index", "label": "Índice global", "score": 3.6},
             ],
-            "avoided_blocks": [{"bucket": "tech_growth", "label": "Tecnologia / growth"}],
+            "avoided_blocks": [{"bucket": "tech_growth", "label": "Tecnología / crecimiento"}],
         },
         positions_loader=lambda: positions
         if positions is not None
@@ -210,7 +210,7 @@ def test_build_ranking_handles_single_asset_portfolio():
     service = build_service(
         monthly_plan={
             "capital_total": 600000,
-            "recommended_blocks": [{"bucket": "defensive", "label": "Defensive / resiliente", "score": 4.8}],
+            "recommended_blocks": [{"bucket": "defensive", "label": "Defensivo / resiliente", "score": 4.8}],
             "avoided_blocks": [],
         },
         positions=[
@@ -248,7 +248,7 @@ def test_build_ranking_returns_empty_when_all_candidates_are_penalized():
     service = build_service(
         monthly_plan={
             "capital_total": 600000,
-            "recommended_blocks": [{"bucket": "defensive", "label": "Defensive / resiliente", "score": 4.8}],
+            "recommended_blocks": [{"bucket": "defensive", "label": "Defensivo / resiliente", "score": 4.8}],
             "avoided_blocks": [
                 {"bucket": "tech_growth"},
                 {"bucket": "argentina_local"},

@@ -31,12 +31,12 @@ class MonthlyAllocationService:
     DEFAULT_CRITERION = "rules_based_analytics_v2_mvp"
     MAX_RECOMMENDED_BLOCKS = 3
     CANDIDATE_BLOCKS = {
-        "defensive": {"label": "Defensive / resiliente"},
-        "dividend": {"label": "Dividend / ingresos pasivos"},
-        "global_index": {"label": "Indice global"},
+        "defensive": {"label": "Defensivo / resiliente"},
+        "dividend": {"label": "Dividendos / ingresos pasivos"},
+        "global_index": {"label": "Índice global"},
         "fixed_income_ar": {"label": "Renta fija AR"},
         "emerging": {"label": "Emergentes diversificados"},
-        "liquidity_ars": {"label": "Liquidez tactica ARS"},
+        "liquidity_ars": {"label": "Liquidez táctica ARS"},
     }
 
     def __init__(
@@ -88,7 +88,7 @@ class MonthlyAllocationService:
                 {
                     "bucket": "overloaded_portfolio",
                     "label": "Portafolio sobrecargado",
-                    "reason": "Todos los bloques de inversión quedaron penalizados; se usa liquidez táctica como fallback prudente.",
+                    "reason": "Todos los bloques de inversión quedaron penalizados; lo prudente es quedarse en liquidez.",
                 },
             )
 
@@ -218,7 +218,7 @@ class MonthlyAllocationService:
 
     def _build_explanation(self, allocations: list[dict], avoided_blocks: dict[str, dict]) -> str:
         if not allocations:
-            return "No hay bloques suficientes para construir una propuesta incremental."
+            return "No hay bloques suficientes para construir una propuesta."
 
         reinforced = ", ".join(item["label"] for item in allocations[:2])
         avoided = ", ".join(item["label"] for item in list(avoided_blocks.values())[:2])
@@ -230,7 +230,7 @@ class MonthlyAllocationService:
             )
         return (
             f"El aporte mensual se concentra en {reinforced} porque hoy combinan mejor diversificación, "
-            "retorno estructural y reducción de fragilidad dentro del MVP basado en reglas."
+            "retorno estructural y menor fragilidad."
         )
 
     def _fallback_liquidity_candidate(self) -> dict:

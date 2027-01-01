@@ -36,7 +36,7 @@ def test_build_incremental_future_purchase_source_quality_summary_detects_best_s
     )
 
     assert summary["dominant_source"] == "backlog_nuevo"
-    assert "Backlog nuevo" in summary["headline"]
+    assert "Ideas nuevas" in summary["headline"]
 
 
 def test_build_incremental_history_sort_options_marks_selected_option():

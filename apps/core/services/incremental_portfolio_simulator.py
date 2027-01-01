@@ -45,9 +45,10 @@ class _InMemoryScenarioAnalysisService(ScenarioAnalysisService):
 
 
 class _InMemoryRiskContributionService(RiskContributionService):
-    def __init__(self, positions: list[NormalizedPosition]):
+    def __init__(self, positions: list[NormalizedPosition], volatility_cache: dict | None = None):
         super().__init__()
         self._positions = positions
+        self._volatility_cache = {} if volatility_cache is None else volatility_cache
         self._params = {
             position.symbol: _SyntheticParametro(
                 simbolo=position.symbol,
@@ -58,6 +59,14 @@ class _InMemoryRiskContributionService(RiskContributionService):
             )
             for position in positions
         }
+
+    def _get_asset_historical_volatility(self, symbol: str, *, mercado: str | None, lookback_days: int) -> float | None:
+        key = (symbol, mercado, lookback_days)
+        if key not in self._volatility_cache:
+            self._volatility_cache[key] = super()._get_asset_historical_volatility(
+                symbol, mercado=mercado, lookback_days=lookback_days
+            )
+        return self._volatility_cache[key]
 
     def _load_current_invested_positions(self) -> list[_SyntheticSnapshotPosition]:
         rows: list[_SyntheticSnapshotPosition] = []
@@ -92,6 +101,18 @@ class _InMemoryRiskContributionService(RiskContributionService):
         }
 
 
+def score_incremental_simulation(simulation: dict) -> float:
+    """Resume una simulacion en un puntaje: 0 equivale a dejar la cartera como esta."""
+    delta = simulation.get("delta", {})
+    score = 0.0
+    score += float(delta.get("expected_return_change") or 0.0)
+    score += float(delta.get("real_expected_return_change") or 0.0) * 0.5
+    score += float(delta.get("scenario_loss_change") or 0.0) * 0.75
+    score -= float(delta.get("fragility_change") or 0.0)
+    score -= float(delta.get("risk_concentration_change") or 0.0) * 0.5
+    return round(score, 2)
+
+
 class IncrementalPortfolioSimulator:
     """Simula un plan incremental de compra y compara before/after con Analytics v2."""
 
@@ -106,6 +127,9 @@ class IncrementalPortfolioSimulator:
         self.current_positions_loader = current_positions_loader or self._scenario_service._load_current_positions  # noqa: SLF001
         self.asset_metadata_loader = asset_metadata_loader or self._load_asset_metadata
         self.analytics_runner = analytics_runner or self._run_analytics
+        self._before_cache: tuple[tuple, dict] | None = None
+        # La volatilidad historica de un activo no depende del plan simulado.
+        self._volatility_cache: dict = {}
 
     def simulate(self, proposal: dict) -> dict:
         capital_amount = self._coerce_amount(proposal.get("capital_amount"))
@@ -125,7 +149,7 @@ class IncrementalPortfolioSimulator:
             warnings.append("capital_plan_mismatch")
 
         after_positions = self._apply_purchase_plan(before_positions, applied_plan, warnings)
-        before_analytics = self.analytics_runner(before_positions)
+        before_analytics = self._run_before_analytics(before_positions)
         after_analytics = self.analytics_runner(after_positions)
         delta = self._build_delta(before_analytics, after_analytics)
 
@@ -142,6 +166,13 @@ class IncrementalPortfolioSimulator:
             "interpretation": self._build_interpretation(before_analytics, after_analytics, delta),
             "warnings": warnings,
         }
+
+    def _run_before_analytics(self, positions: list[NormalizedPosition]) -> dict:
+        """La cartera de partida es la misma para todos los planes que compara una instancia."""
+        key = tuple((position.symbol, position.market_value) for position in positions)
+        if self._before_cache is None or self._before_cache[0] != key:
+            self._before_cache = (key, self.analytics_runner(positions))
+        return self._before_cache[1]
 
     def _normalize_purchase_plan(self, purchase_plan: list[dict]) -> tuple[dict[str, Decimal], Decimal, list[str]]:
         normalized: dict[str, Decimal] = {}
@@ -211,7 +242,7 @@ class IncrementalPortfolioSimulator:
         expected_return_service = ExpectedReturnService(positions_loader=scenario_service)
         factor_exposure_service = FactorExposureService(positions_loader=scenario_service)
         stress_fragility_service = StressFragilityService(scenario_analysis_service=scenario_service)
-        risk_base_service = _InMemoryRiskContributionService(positions)
+        risk_base_service = _InMemoryRiskContributionService(positions, self._volatility_cache)
         covariance_service = CovarianceAwareRiskContributionService(base_service=risk_base_service)
 
         expected_return_result = expected_return_service.calculate()
@@ -344,7 +375,7 @@ class IncrementalPortfolioSimulator:
             messages.append("La compra refuerza el perfil de ingresos pasivos.")
 
         if not messages:
-            return "La compra propuesta no altera materialmente las métricas principales del portafolio en el MVP."
+            return "La compra propuesta casi no cambia las métricas principales del portafolio."
         return " ".join(messages)
 
     @staticmethod

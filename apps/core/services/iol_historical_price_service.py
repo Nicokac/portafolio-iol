@@ -902,10 +902,10 @@ class IOLHistoricalPriceService:
         labels = {
             "strong": "Favorable",
             "watch": "Mixta",
-            "weak": "Debil",
-            "insufficient": "Sin historico suficiente",
+            "weak": "Débil",
+            "insufficient": "Sin histórico suficiente",
         }
-        return labels.get(status, "Sin historico suficiente")
+        return labels.get(status, "Sin histórico suficiente")
 
     @staticmethod
     def _build_recent_market_quality_summary(
@@ -916,7 +916,7 @@ class IOLHistoricalPriceService:
         order_book_coverage_pct: Decimal,
     ) -> str:
         if quality_status == "insufficient":
-            return "Todavia no hay suficiente historial puntual para evaluar spread y actividad reciente."
+            return "Todavía no hay suficientes cotizaciones guardadas para evaluarla."
         spread_text = (
             f"spread medio {avg_spread_pct.quantize(Decimal('0.01'))}%"
             if avg_spread_pct is not None

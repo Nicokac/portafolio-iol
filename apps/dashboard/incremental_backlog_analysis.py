@@ -71,7 +71,7 @@ def build_incremental_proposal_history_payload(
         enriched["manual_decision_status_label"] = _format_incremental_manual_decision_status(
             str(item.get("manual_decision_status") or "pending")
         )
-        enriched["is_backlog_front_label"] = "Al frente del backlog" if item.get("is_backlog_front") else ""
+        enriched["is_backlog_front_label"] = "Al frente del listado" if item.get("is_backlog_front") else ""
         enriched["tactical_trace"] = _build_incremental_tactical_trace(item)
         enriched["baseline_trace"] = _build_incremental_history_baseline_trace(
             baseline_item,

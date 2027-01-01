@@ -68,9 +68,9 @@ def build_incremental_adoption_checklist(
     items = [
         _build_incremental_adoption_check_item(
             key="preferred_available",
-            label="Existe propuesta incremental preferida",
+            label="Hay una propuesta preferida",
             passed=preferred is not None,
-            detail=preferred.get("proposal_label") if preferred else "Todavia no hay propuesta incremental construible.",
+            detail=preferred.get("proposal_label") if preferred else "Todavía no hay propuesta construible.",
         ),
         _build_incremental_adoption_check_item(
             key="purchase_plan_available",
@@ -80,13 +80,13 @@ def build_incremental_adoption_checklist(
         ),
         _build_incremental_adoption_check_item(
             key="baseline_defined",
-            label="Existe baseline incremental activo",
+            label="Existe plan de referencia",
             passed=baseline is not None,
             detail=baseline.get("proposal_label") if baseline else "Conviene fijar una referencia antes de adoptar.",
         ),
         _build_incremental_adoption_check_item(
             key="drift_not_unfavorable",
-            label="El drift no es desfavorable frente al baseline",
+            label="El desvío no es desfavorable frente al plan de referencia",
             passed=drift_status != "unfavorable",
             detail=(
                 _summarize_incremental_drift_alerts(drift_alerts)
@@ -96,7 +96,7 @@ def build_incremental_adoption_checklist(
         ),
         _build_incremental_adoption_check_item(
             key="critical_drift_alerts",
-            label="No hay alertas criticas de drift",
+            label="No hay alertas críticas de desvío",
             passed=not any(str(alert.get("severity") or "") == "critical" for alert in drift_alerts),
             detail=_summarize_incremental_drift_alerts(drift_alerts),
         ),

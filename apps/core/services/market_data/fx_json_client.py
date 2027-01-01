@@ -28,7 +28,7 @@ class FXJSONClient:
         self.uva_date_path = settings.UVA_API_DATE_PATH
 
     def fetch_usdars_mep(self) -> list[dict]:
-        return self._fetch_configured_scalar(
+        return self._fetch_configured_scalar_or_series(
             url=self.mep_url,
             value_path=self.mep_value_path,
             date_path=self.mep_date_path,
@@ -37,7 +37,7 @@ class FXJSONClient:
         )
 
     def fetch_usdars_ccl(self) -> list[dict]:
-        return self._fetch_configured_scalar(
+        return self._fetch_configured_scalar_or_series(
             url=self.ccl_url,
             value_path=self.ccl_value_path,
             date_path=self.ccl_date_path,
@@ -92,35 +92,6 @@ class FXJSONClient:
             missing_value_error=f"Missing configured value path for UVA: {self.uva_value_path}",
         )
 
-    def _fetch_configured_scalar(
-        self,
-        *,
-        url: str,
-        value_path: str,
-        date_path: str,
-        missing_url_error: str,
-        missing_value_error: str,
-        headers: dict | None = None,
-    ) -> list[dict]:
-        if not url:
-            raise OptionalSourceUnavailableError(missing_url_error)
-
-        response = requests.get(url, timeout=30, **({"headers": headers} if headers else {}))
-        response.raise_for_status()
-        payload = response.json()
-
-        value = self._extract_path(payload, value_path)
-        if value is None:
-            raise ValueError(missing_value_error)
-
-        raw_date = self._extract_path(payload, date_path) if date_path else None
-        return [
-            {
-                "fecha": self._parse_date(raw_date),
-                "value": float(value),
-            }
-        ]
-
     def _fetch_configured_scalar_or_series(
         self,
         *,
@@ -144,7 +115,10 @@ class FXJSONClient:
                 value = self._extract_path(item, value_path)
                 if value is None:
                     raise ValueError(missing_value_error)
-                raw_date = self._extract_path(item, date_path) if date_path else None
+                # Las series historicas de ArgentinaDatos traen `fecha` en vez de `fechaActualizacion`.
+                raw_date = (self._extract_path(item, date_path) if date_path else None) or item.get("fecha")
+                if not raw_date:
+                    raise ValueError("Missing date in historical series")
                 rows.append(
                     {
                         "fecha": self._parse_date(raw_date),

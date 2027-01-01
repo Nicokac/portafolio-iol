@@ -28,7 +28,7 @@ def test_build_decision_operation_execution_signal_marks_high_observed_cost_as_c
                 "observed_cost_summary": "Costo observado alto en KO.",
             },
         },
-        preferred_proposal={"proposal_label": "Top candidato por bloque"},
+        preferred_proposal={"proposal_label": "Mejor candidato de cada bloque"},
     )
 
     assert signal["status"] == "costly"
@@ -51,8 +51,8 @@ def test_build_decision_action_suggestions_adds_operation_cost_message_for_costl
         },
         {
             "type": "operation_cost",
-            "message": "La huella reciente muestra friccion operativa visible",
-            "suggestion": "Conviene revisar aranceles observados y tamano de orden antes de priorizar esta compra.",
+            "message": "La huella reciente muestra fricción operativa visible",
+            "suggestion": "Conviene revisar aranceles observados y tamaño de orden antes de priorizar esta compra.",
         },
     ]
 

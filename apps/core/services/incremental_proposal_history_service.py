@@ -326,33 +326,33 @@ class IncrementalProposalHistoryService:
         items = []
 
         if governance.get("parking_signal_active"):
-            items.append("Hay parking visible en cartera y la decision quedo bajo revision tactica.")
+            items.append("Hay parking visible en cartera y la decisión quedó bajo revisión táctica.")
         if governance.get("market_history_signal_active"):
-            items.append("La liquidez reciente observada por IOL pide revisar la ejecucion antes de comprar.")
+            items.append("La liquidez reciente observada por IOL pide revisar la ejecución antes de comprar.")
 
         if recommendation.get("reprioritized_by_parking"):
             original_label = str(recommendation.get("original_block_label") or "el bloque original").strip()
-            items.append(f"La recomendacion principal fue repriorizada por parking visible sobre {original_label}.")
+            items.append(f"La recomendación principal fue repriorizada por parking visible sobre {original_label}.")
         elif recommendation.get("conditioned_by_parking"):
-            items.append("La recomendacion principal quedo condicionada por parking visible en el mismo bloque.")
+            items.append("La recomendación principal quedó condicionada por parking visible en el mismo bloque.")
 
         if recommendation.get("reprioritized_by_market_history"):
             original_label = str(recommendation.get("original_block_label") or "el bloque original").strip()
-            items.append(f"La recomendacion principal fue repriorizada por liquidez reciente debil en {original_label}.")
+            items.append(f"La recomendación principal fue repriorizada por liquidez reciente débil en {original_label}.")
         elif recommendation.get("conditioned_by_market_history"):
-            items.append("La recomendacion principal quedo condicionada por liquidez reciente debil.")
+            items.append("La recomendación principal quedó condicionada por liquidez reciente débil.")
 
         if preferred.get("reprioritized_by_parking"):
             proposal_label = str(preferred.get("proposal_label") or "la propuesta original").strip()
-            items.append(f"La propuesta preferida fue reemplazada por una alternativa mas limpia frente a parking visible sobre {proposal_label}.")
+            items.append(f"La propuesta preferida fue reemplazada por una alternativa más limpia frente a parking visible sobre {proposal_label}.")
         elif preferred.get("conditioned_by_parking"):
-            items.append("La propuesta preferida quedo condicionada por parking visible.")
+            items.append("La propuesta preferida quedó condicionada por parking visible.")
 
         if preferred.get("reprioritized_by_market_history"):
             proposal_label = str(preferred.get("proposal_label") or "la propuesta original").strip()
-            items.append(f"La propuesta preferida fue reemplazada por una alternativa con liquidez reciente mas limpia frente a {proposal_label}.")
+            items.append(f"La propuesta preferida fue reemplazada por una alternativa con liquidez reciente más limpia frente a {proposal_label}.")
         elif preferred.get("conditioned_by_market_history"):
-            items.append("La propuesta preferida quedo condicionada por liquidez reciente debil.")
+            items.append("La propuesta preferida quedó condicionada por liquidez reciente débil.")
 
         return items
 
