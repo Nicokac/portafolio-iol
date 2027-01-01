@@ -31,7 +31,7 @@ def test_build_current_enriched_portfolio_passes_fci_profiles_when_available(db)
             SimpleNamespace(simbolo="IOLCAMA", tipo="FondoComundeInversion"),
             SimpleNamespace(simbolo="AAPL", tipo="CEDEARS"),
         ],
-        build_portafolio_enriquecido_fn=lambda portafolio, parametros, fci_profiles=None: {
+        build_portafolio_enriquecido_fn=lambda portafolio, parametros, fci_profiles=None, mep_profiles=None: {
             "portafolio": portafolio,
             "parametros": parametros,
             "fci_profiles": fci_profiles,

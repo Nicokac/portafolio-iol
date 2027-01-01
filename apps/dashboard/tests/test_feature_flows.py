@@ -1,7 +1,14 @@
-﻿import pytest
+﻿from decimal import Decimal
+
+import pytest
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
+
+from apps.core.models import FinvizFundamentalsSnapshot
+from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
 
 @pytest.mark.django_db
@@ -12,6 +19,58 @@ class TestDashboardFeatureFlows:
         client = Client(raise_request_exception=False)
         client.force_login(user)
         return client
+
+    @pytest.fixture
+    def finviz_data(self):
+        """Carga una tenencia (MSFT) y una idea externa (NVDA) con cobertura Finviz."""
+        cache.clear()
+        now = timezone.now()
+        ActivoPortafolioSnapshot.objects.create(
+            fecha_extraccion=now,
+            pais_consulta="argentina",
+            simbolo="MSFT",
+            descripcion="Cedear Microsoft",
+            cantidad=1,
+            comprometido=0,
+            disponible_inmediato=1,
+            puntos_variacion=0,
+            variacion_diaria=0,
+            ultimo_precio=500,
+            ppc=450,
+            ganancia_porcentaje=0,
+            ganancia_dinero=0,
+            valorizado=500,
+            pais_titulo="argentina",
+            mercado="bcba",
+            tipo="CEDEARS",
+            plazo="t1",
+            moneda="peso_Argentino",
+        )
+        for symbol in ("MSFT", "NVDA"):
+            FinvizFundamentalsSnapshot.objects.create(
+                internal_symbol=symbol,
+                finviz_symbol=symbol,
+                captured_at=now,
+                captured_date=now.date(),
+                source_status="ok",
+                data_quality="full",
+                fwd_pe=Decimal("18"),
+                peg=Decimal("1.2"),
+                eps_next_y=Decimal("12"),
+                eps_next_5y=Decimal("11"),
+                sales_past_5y=Decimal("10"),
+                roic=Decimal("20"),
+                oper_m=Decimal("25"),
+                profit_m=Decimal("18"),
+                debt_eq=Decimal("0.4"),
+                quick_r=Decimal("1.4"),
+                curr_r=Decimal("1.8"),
+                beta=Decimal("1.1"),
+                change_pct=Decimal("2"),
+                volume=3000000,
+            )
+        yield
+        cache.clear()
 
     @pytest.mark.parametrize(
         ("route_name", "expected_template", "required_context_keys"),
@@ -62,7 +121,7 @@ class TestDashboardFeatureFlows:
         assert "alerts" not in estrategia.context
         assert "macro_local" not in estrategia.context
 
-    def test_analysis_center_absorbs_performance_and_metrics(self, auth_client):
+    def test_analysis_center_absorbs_performance_and_metrics(self, auth_client, finviz_data):
         response = auth_client.get(reverse("dashboard:analisis"))
         content = response.content.decode("utf-8")
 

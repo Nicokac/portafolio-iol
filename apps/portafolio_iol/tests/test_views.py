@@ -49,7 +49,7 @@ def test_portafolio_list_view_renders_template_and_context(client):
     assert "portafolio_summary" in response.context
     assert response.context["portafolio_summary"]["parking_count"] == 1
     body = response.content.decode()
-    assert "Hoja de portafolio" in body
+    assert "Cartera técnica" in body
     assert "Con parking" in body
     assert "Valorizado con parking" in body
     assert "Lectura de parking IOL" in body

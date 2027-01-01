@@ -5825,9 +5825,10 @@ class TestDashboardSelectors(TestCase):
         fecha = timezone.now()
 
         # Crear datos históricos para analytics
+        fecha_mes = fecha.replace(day=1)
         for i in range(3):
-            fecha_mes = fecha.replace(month=fecha.month - i, day=1)
             make_activo(fecha_mes, 'AAPL', valorizado=1000.00 + i * 100, tipo='CEDEARS', moneda='peso_Argentino')
+            fecha_mes = (fecha_mes - timedelta(days=1)).replace(day=1)
 
         analytics = get_analytics_mensual()
 

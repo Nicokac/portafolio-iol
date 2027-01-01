@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
 
 from apps.core.models import Alert
 from apps.dashboard.historical_rebalance import (
@@ -41,15 +44,16 @@ def test_build_senales_rebalanceo_detects_overweights_underweights_and_large_pos
 
 @pytest.mark.django_db
 def test_build_snapshot_coverage_summary_reports_sufficient_history():
-    for fecha, total in (
-        ("2026-03-10", 1000),
-        ("2026-03-14", 1100),
-        ("2026-03-17", 1200),
-        ("2026-03-20", 1300),
-        ("2026-03-24", 1400),
+    today = timezone.now().date()
+    for days_ago, total in (
+        (14, 1000),
+        (10, 1100),
+        (7, 1200),
+        (4, 1300),
+        (0, 1400),
     ):
         PortfolioSnapshot.objects.create(
-            fecha=fecha,
+            fecha=today - timedelta(days=days_ago),
             total_iol=total,
             liquidez_operativa=200,
             cash_management=100,

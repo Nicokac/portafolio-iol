@@ -52,7 +52,7 @@ def test_operaciones_list_view_renders_template_and_context(client):
     assert str(response.context["operations_universe_coverage"]["detail_pct"]) == "100.00"
     assert reverse("operaciones_iol:operacion_detail", args=["OP-1"]) in response.content.decode()
     body = response.content.decode()
-    assert "Hoja de operaciones" in body
+    assert "Operaciones IOL" in body
     assert "Filtros analiticos" in body
     assert "Pais IOL" in body
     assert "Detalle IOL" in body

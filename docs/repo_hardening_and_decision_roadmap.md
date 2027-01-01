@@ -17,9 +17,19 @@ Aplica al producto actual server-rendered con Django, Celery, PostgreSQL y servi
 
 Este documento reemplaza cualquier priorizacion apoyada en supuestos no verificados sobre tamanio o complejidad de archivos concretos.
 
+## Estado al 2027-01-01
+
+Estado contrastado con el codigo de `develop` (`ef2354a`):
+
+- Implementados: A1, A2, B2, D3
+- Parciales: A4, B1, B3, C1, C2, D2, E2
+- Pendientes: A3, C3, D1, E1
+
+El detalle de lo que falta esta en el campo `Estado` de cada modulo.
+
 ## Verificaciones base usadas para este roadmap
 
-Se verificaron directamente estos puntos del repositorio:
+Estos puntos describen el repositorio al redactar el roadmap (marzo de 2026). Para la situacion actual, ver `Estado al 2027-01-01`.
 
 - `apps/core/services/iol_api_client.py` tiene 443 lineas, no ~19k
 - `apps/api/views.py` tiene 1057 lineas
@@ -56,6 +66,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo A1 - Blindaje de integridad en `PortfolioParameters`
 
 - Prioridad: `P0`
+- Estado: Implementado (2026-03-22, ampliado 2026-03-27) - ver D-003 en DECISIONS.md
 - Problema: la suma de targets y los rangos de parametros dependen hoy de validacion en Python, no de la base
 - Evidencia:
   - `apps/core/models.py`
@@ -75,6 +86,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo A2 - Atomicidad y endurecimiento de `IOLToken`
 
 - Prioridad: `P0`
+- Estado: Implementado (2026-03-22) - ver D-004 en DECISIONS.md
 - Problema: `save_token()` elimina y recrea sin transaccion explicita
 - Evidencia:
   - `apps/core/models.py`, metodo `IOLToken.save_token`
@@ -93,6 +105,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo A3 - Estrategia de rotacion para tokens cifrados
 
 - Prioridad: `P1`
+- Estado: Pendiente - `token_crypto.py` sigue derivando la clave solo de `SECRET_KEY`, sin versionado
 - Problema: el cifrado depende de `SECRET_KEY` sin versionado de clave
 - Evidencia:
   - `apps/core/utils/token_crypto.py`
@@ -110,6 +123,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo A4 - Endurecimiento de configuracion de entornos
 
 - Prioridad: `P1`
+- Estado: Parcial - `dev` y `prod` ya definen su base de datos; falta unificar `os.getenv()` de `prod.py` (email, Redis y Sentry) con `config()`
 - Problema:
   - SQLite por default fuera de `dev`
   - lectura inconsistente de variables en `prod.py`
@@ -133,6 +147,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo B1 - Auditoria de queries en dashboard
 
 - Prioridad: `P1`
+- Estado: Parcial - `data_stamp` cacheado (D-005, 2026-03-22); falta medir queries y tiempos por pantalla
 - Problema: posible costo oculto en selectores y vistas criticas
 - Evidencia:
   - `apps/dashboard/selectors.py` tiene alta concentracion funcional
@@ -155,6 +170,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo B2 - Indices operativos faltantes
 
 - Prioridad: `P1`
+- Estado: Implementado (2026-03-22) - ver `D-006 - Indices operativos` en DECISIONS.md
 - Problema: algunas consultas frecuentes no tienen apoyo explicito de indices
 - Evidencia:
   - `Alert` no muestra indice compuesto para `is_active`, `severidad`, `created_at`
@@ -172,6 +188,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo B3 - Cache selectivo de analytics costosos
 
 - Prioridad: `P1`
+- Estado: Parcial - los selectors del dashboard usan cache de 60 segundos; falta definir politica para analytics costosos
 - Problema: varios calculos con Pandas siguen en ciclo sincrono de request
 - Cambio esperado:
   - cachear bloques de solo lectura con invalidador claro
@@ -189,6 +206,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo C1 - Profundizacion de ejecucion y costos reales
 
 - Prioridad: `P0 funcional`
+- Estado: Parcial - huella de ejecucion y costo observado ya visibles en `Planeacion` (D-006 de costo operativo, 2026-03-24); falta spread, slippage y FX implicito
 - Problema: hoy la app ayuda mucho a decidir compras, pero todavia falta una capa mas fuerte de calidad real de ejecucion
 - Oportunidad:
   - aprovechar mejor `operaciones/{numero}` y el historial operativo
@@ -212,6 +230,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo C2 - Senales nuevas orientadas a compra futura
 
 - Prioridad: `P0 funcional`
+- Estado: Parcial - ya se usan huella operativa, costo observado y apoyo Finviz; falta definir si se agregan senales nuevas
 - Problema: la capa actual ya usa `parking`, liquidez reciente y backlog incremental, pero aun puede profundizar mejor el criterio de compra
 - Cambio esperado:
   - incorporar senales que afecten:
@@ -231,6 +250,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo C3 - Aprendizaje operacional del backlog incremental
 
 - Prioridad: `P1 funcional`
+- Estado: Pendiente - hay baseline y seguimiento de propuestas, pero no comparacion de resultados
 - Problema: existe trazabilidad del workflow, pero todavia falta medir sistematicamente si las decisiones recomendadas convergen en mejores resultados
 - Cambio esperado:
   - backtesting liviano del flujo incremental
@@ -248,6 +268,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo D1 - Particion de `apps/api/views.py`
 
 - Prioridad: `P1`
+- Estado: Pendiente - `apps/api/views.py` crecio de 1057 a 1467 lineas
 - Problema: concentracion de endpoints en un archivo de 1057 lineas
 - Cambio esperado:
   - separar por dominio o recurso
@@ -263,6 +284,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo D2 - Particion de `apps/dashboard/views.py`
 
 - Prioridad: `P1`
+- Estado: Parcial - acciones incrementales y overview extraidos (D-008, 2026-03-25); `views.py` tiene 686 lineas
 - Problema: la capa de vistas sigue creciendo con cada superficie nueva
 - Cambio esperado:
   - separar vistas por seccion funcional conservando mixins compartidos
@@ -301,6 +323,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo E1 - Interactividad progresiva en `Planeacion`
 
 - Prioridad: `P2`
+- Estado: Pendiente
 - Problema: demasiada recarga completa para una hoja densa en decision operativa
 - Cambio esperado:
   - introducir HTMX o Alpine.js solo en interacciones de alto retorno
@@ -314,6 +337,7 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 ### Modulo E2 - Persistencia de estado de navegacion
 
 - Prioridad: `P2`
+- Estado: Parcial - los comparadores de `Planeacion` preservan su estado; falta cubrir tabs y filtros generales
 - Problema: filtros, tabs y contexto se pierden con facilidad
 - Cambio esperado:
   - recordar estado relevante de navegacion y filtros principales
@@ -326,10 +350,10 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 
 ## Orden recomendado de ejecucion
 
-1. Modulo A1 - Blindaje de integridad en `PortfolioParameters`
-2. Modulo A2 - Atomicidad y endurecimiento de `IOLToken`
+1. ~~Modulo A1 - Blindaje de integridad en `PortfolioParameters`~~ ✅ (2026-03-22)
+2. ~~Modulo A2 - Atomicidad y endurecimiento de `IOLToken`~~ ✅ (2026-03-22)
 3. Modulo B1 - Auditoria de queries en dashboard
-4. Modulo B2 - Indices operativos faltantes
+4. ~~Modulo B2 - Indices operativos faltantes~~ ✅ (2026-03-22)
 5. Modulo C1 - Profundizacion de ejecucion y costos reales
 6. Modulo C2 - Senales nuevas orientadas a compra futura
 7. Modulo A4 - Endurecimiento de configuracion de entornos
@@ -342,16 +366,15 @@ Corresponde a mejoras de ergonomia, escalabilidad futura o refactors de convenie
 14. Modulo A3 - Estrategia de rotacion para tokens cifrados
 15. Modulo C3 - Aprendizaje operacional del backlog incremental
 
-## Primer modulo sugerido
+## Proximo modulo sugerido
 
-El mejor primer modulo para corregir ahora es `Modulo A1 - Blindaje de integridad en PortfolioParameters`.
+El siguiente modulo del orden recomendado es `Modulo B1 - Auditoria de queries en dashboard`.
 
 Motivos:
 
-- riesgo bajo y retorno alto
-- evita configuraciones invalidas en una pieza transversal
-- no exige refactor grande ni dependencias externas
-- mejora directamente la confiabilidad de `Planeacion`, rebalanceo y optimizacion
+- A1, A2 y B2 ya estan implementados
+- el cache de `data_stamp` redujo queries repetidas, pero no hay mediciones por pantalla
+- medir primero permite decidir si B3 es necesario y donde aplicarlo
 
 ## Documentacion a mantener alineada durante la ejecucion
 

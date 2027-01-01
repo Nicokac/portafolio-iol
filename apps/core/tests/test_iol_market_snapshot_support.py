@@ -1,3 +1,4 @@
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pandas as pd
@@ -128,8 +129,8 @@ def test_persist_market_snapshot_payload_keeps_t0_and_t1_observations_separate()
 
 @pytest.mark.django_db
 def test_build_current_portfolio_market_plazo_comparison_payload_prefers_lower_spread():
-    extraction_time = timezone.make_aware(pd.Timestamp("2026-03-20 10:00:00").to_pydatetime())
-    captured_at = timezone.make_aware(pd.Timestamp("2026-03-20 11:00:00").to_pydatetime())
+    captured_at = timezone.now() - timedelta(hours=1)
+    extraction_time = captured_at - timedelta(hours=1)
     ActivoPortafolioSnapshot.objects.create(
         fecha_extraccion=extraction_time,
         pais_consulta="argentina",
