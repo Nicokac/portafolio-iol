@@ -218,6 +218,21 @@ class TestIOLSyncService:
         assert operacion.aranceles_ars == Decimal('523.890000')
         assert operacion.aranceles_usd == Decimal('0')
 
+    @pytest.mark.parametrize("informados, esperado", [(None, 120), (90, 90)])
+    def test_sync_operacion_detalle_keeps_imported_fees_when_iol_omits_them(self, service, informados, esperado):
+        fecha = timezone.make_aware(timezone.datetime(2026, 3, 18, 14, 5))
+        OperacionIOL.objects.create(
+            numero='31', fecha_orden=fecha, tipo='Compra', estado='terminada', mercado='bcba', simbolo='KO',
+            modalidad='', aranceles_ars=120, aranceles_usd=0,
+        )
+        service.client.get_operacion.return_value = {
+            'numero': 31, 'mercado': 'bcba', 'simbolo': 'KO', 'tipo': 'compra', 'estadoActual': 'terminada',
+            'fechaAlta': '2026-03-18T14:05:53', 'arancelesARS': informados,
+        }
+
+        assert service.sync_operacion_detalle(31) is True
+        assert OperacionIOL.objects.get(numero='31').aranceles_ars == esperado
+
     def test_sync_operacion_detalle_updates_existing_operacion(self, service):
         OperacionIOL.objects.create(
             numero='167788363',

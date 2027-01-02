@@ -101,9 +101,10 @@
         </div>
         {% for bloque in evolucion.ganancias %}
         <div id="ganancias-{{ forloop.counter }}" data-ganancias{% if not forloop.first %} hidden{% endif %}>
-            <p class="small text-muted">Del {{ bloque.desde|date:"d/m/y" }} al {{ bloque.hasta|date:"d/m/y" }}, en pesos. Cuenta la suba o baja del precio y lo que cobraste; no cuenta como ganancia lo que compraste.</p>
+            <p class="small text-muted">Del {{ bloque.desde|date:"d/m/y" }} al {{ bloque.hasta|date:"d/m/y" }}, en pesos. Cuenta la suba o baja del precio y lo que cobraste; no cuenta como ganancia lo que compraste. Las comisiones e impuestos de cada operación ya están descontados.</p>
             {% if bloque.sin_explicar %}<div class="alert alert-warning" role="status">No encontré todas las operaciones de {{ bloque.sin_explicar|join:", " }}: su ganancia puede estar mal.</div>{% endif %}
             {% if bloque.sin_valuar %}<div class="alert alert-warning" role="status">No pude pasar a pesos algún movimiento de {{ bloque.sin_valuar|join:", " }}: su ganancia puede estar mal.</div>{% endif %}
+            {% if bloque.sin_gastos %}<div class="alert alert-warning" role="status">Faltan los gastos de {{ bloque.sin_gastos }} {{ bloque.sin_gastos|pluralize:"operación,operaciones" }}: la ganancia de esos activos está un poco inflada. {% if request.user.is_staff %}Se completan con <a href="{% url 'operaciones_iol:importar_movimientos' %}">Importar movimientos</a>.{% endif %}</div>{% endif %}
             <div class="row g-4">
                 <div class="col-md-6">
                     <h3 class="h6">Más ganaron</h3>
@@ -123,13 +124,13 @@
                 <dt>Activos de la cuenta argentina</dt><dd>{{ bloque.de_activos|currency:0 }}</dd>
                 {% if bloque.de_eeuu is not None %}<dt>Títulos de la cuenta de EE.UU.</dt><dd>{{ bloque.de_eeuu|currency:0 }}</dd>{% endif %}
                 {% if bloque.intereses is not None %}<dt>Intereses de la caución</dt><dd>{{ bloque.intereses|currency:0 }}</dd>
-                <dt data-bs-toggle="tooltip" title="Comisiones, lo que costó pasar pesos a dólares y los cambios en el valor de los dólares en cuenta. Es lo que falta para llegar al total.">Comisiones, dólares y otros</dt>{% else %}<dt data-bs-toggle="tooltip" title="Intereses de la caución, cambios en el valor de los dólares en cuenta y comisiones. Es lo que falta para llegar al total.">Caución, dólares y otros</dt>{% endif %}<dd>{{ bloque.otros|currency:0 }}</dd>
+                <dt data-bs-toggle="tooltip" title="Lo que costó pasar pesos a dólares, los cambios en el valor de los dólares en cuenta y los gastos que falte importar. Es lo que falta para llegar al total.">Dólares y otros</dt>{% else %}<dt data-bs-toggle="tooltip" title="Intereses de la caución, cambios en el valor de los dólares en cuenta y lo que costó comprarlos. Es lo que falta para llegar al total.">Caución, dólares y otros</dt>{% endif %}<dd>{{ bloque.otros|currency:0 }}</dd>
                 <dt><strong>{% if bloque.total < 0 %}Perdieron tus inversiones{% else %}Ganaron tus inversiones{% endif %}</strong></dt><dd>{{ bloque.total|currency:0 }}</dd>
             </dl>
             <details class="mt-4">
                 <summary>Ver los {{ bloque.activos|length }} activos</summary>
                 <table class="table table-sm align-middle planeacion-tabla mt-3 mb-0">
-                    <thead><tr><th>Activo</th><th class="text-end">Tenías</th><th class="text-end">Compraste</th><th class="text-end">Vendiste</th><th class="text-end">Cobraste</th><th class="text-end">Tenés</th><th class="text-end">Ganancia</th><th class="text-end" data-bs-toggle="tooltip" title="Sobre lo que tenías más lo que compraste.">%</th></tr></thead>
+                    <thead><tr><th>Activo</th><th class="text-end">Tenías</th><th class="text-end">Compraste</th><th class="text-end">Vendiste</th><th class="text-end">Cobraste</th><th class="text-end" data-bs-toggle="tooltip" title="Comisión, IVA y derechos de mercado. Ya están descontados de la ganancia.">Gastos</th><th class="text-end">Tenés</th><th class="text-end">Ganancia</th><th class="text-end" data-bs-toggle="tooltip" title="Sobre lo que tenías más lo que compraste.">%</th></tr></thead>
                     <tbody>
                         {% for fila in bloque.activos %}
                         <tr>
@@ -138,6 +139,7 @@
                             <td class="text-end{% if not fila.compras %} d-none d-md-table-cell{% endif %}" data-label="Compraste">{% if fila.compras %}{{ fila.compras|currency:0 }}{% else %}-{% endif %}</td>
                             <td class="text-end{% if not fila.ventas %} d-none d-md-table-cell{% endif %}" data-label="Vendiste">{% if fila.ventas %}{{ fila.ventas|currency:0 }}{% else %}-{% endif %}</td>
                             <td class="text-end{% if not fila.cobros %} d-none d-md-table-cell{% endif %}" data-label="Cobraste">{% if fila.cobros %}{{ fila.cobros|currency:0 }}{% else %}-{% endif %}</td>
+                            <td class="text-end{% if not fila.gastos %} d-none d-md-table-cell{% endif %}" data-label="Gastos">{% if fila.gastos %}{{ fila.gastos|currency:0 }}{% else %}-{% endif %}</td>
                             <td class="text-end{% if not fila.final %} d-none d-md-table-cell{% endif %}" data-label="Tenés">{% if fila.final %}{{ fila.final|currency:0 }}{% else %}-{% endif %}</td>
                             <td class="text-end {% if fila.ganancia > 0 %}text-success{% elif fila.ganancia < 0 %}text-danger{% endif %}" data-label="Ganancia">{{ fila.ganancia|currency:0 }}</td>
                             <td class="text-end" data-label="%">{{ fila.pct|pct:1 }}</td>

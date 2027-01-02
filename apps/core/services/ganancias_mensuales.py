@@ -122,8 +122,11 @@ def _valuar_activos(historia: Dict, cortes: List[date], hasta: date) -> tuple[Di
     movimientos = [item for item in historia["movimientos"] if item.monto is not None]
     separar_compras_de_dolares(movimientos)
     # (fecha, cantidad, monto puesto, clase, es amortizacion): lo que sale va en negativo.
-    cambios = defaultdict(list)
+    cambios, gastos = defaultdict(list), defaultdict(list)
     for item in movimientos:
+        # Aparte: el precio por titulo sale del monto sin gastos.
+        if item.gasto:
+            gastos[(item.simbolo, item.en_eeuu)].append((dia_local(item.momento), item.gasto))
         signo = 1 if item.clase == "compra" else -1
         cantidad = 0.0 if item.clase == "cobro" else signo * item.cantidad
         cambios[(item.simbolo, item.en_eeuu)].append(
@@ -156,7 +159,7 @@ def _valuar_activos(historia: Dict, cortes: List[date], hasta: date) -> tuple[Di
             dolar if en_eeuu or simbolo in en_dolares else None,
         )
         estimados += estimado
-        puesto = [(fila[0], fila[2]) for fila in filas]
+        puesto = [(fila[0], fila[2]) for fila in filas] + gastos[(simbolo, en_eeuu)]
         # La cuenta de EE.UU. va en una sola linea, como en el resto de la pagina.
         clave = EEUU if en_eeuu else simbolo
         if clave in activos:

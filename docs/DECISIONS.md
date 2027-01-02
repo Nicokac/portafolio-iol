@@ -841,7 +841,7 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - el total no coincide con el de la web de IOL
 - las importaciones hechas antes de esta version no tienen cauciones: hay que volver a subir las planillas
-- las comisiones no se descuentan de cada activo: quedan en "otros"
+- las comisiones no se descuentan de cada activo: quedan en "otros" (cambio en D-035)
 - las cauciones en dolares no suman intereses
 - si falta importar justo la mitad de los titulos de un activo, parece un split 2 a 1 y no se avisa
 
@@ -867,7 +867,7 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - los fondos no tienen precios historicos: entre dos valores conocidos suben parejo
 - letras y bonos vencidos pueden no estar en IOL; quedan estimados
-- no incluye el cambio de valor de la plata sin invertir ni algunas comisiones
+- no incluye el cambio de valor de la plata sin invertir ni lo que costo pasar pesos a dolares
 - con mas de un split en el mismo activo no se corrige y la pagina avisa que faltan operaciones
 
 ---
@@ -978,7 +978,7 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - 12 datos dan una idea, no un valor exacto
 - las variaciones mensuales no muestran caidas que se recuperaron dentro del mes
-- comisiones y dolares en cuenta no estan en la ganancia de cada mes, asi que el valor inicial es aproximado
+- lo que cambian de valor los dolares en cuenta no esta en la ganancia de cada mes, asi que el valor inicial es aproximado
 
 ---
 
@@ -999,3 +999,25 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 ### Riesgo aceptado
 
 - no descuenta impuestos ni comisiones de las alternativas
+
+---
+
+## D-035 - Los gastos se descuentan de la ganancia de cada activo
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- el importador guarda comision, IVA y derechos de cada operacion en `aranceles_ars` y `aranceles_usd`. En una operacion ya guardada solo los completa si no los tenia
+- el monto operado sigue siendo sin gastos: de ahi sale el precio por titulo
+- se guarda solo lo que no esta dentro del monto: los cobros llegan netos, salvo las filas que son unicamente el gasto. Una suscripcion primaria sin detalle tambien incluye el suyo
+- la ganancia de cada activo, por periodo, desde el principio y por mes, resta los gastos del dia en que se pagaron
+- lo que costo pasar pesos a dolares con un bono queda en "otros": no es un resultado del bono
+- los intereses de las cauciones ya llegan netos
+- las operaciones que entran por la sincronizacion no traen gastos. Evolucion avisa cuantas faltan hasta importar la planilla
+
+### Riesgo aceptado
+
+- el porcentaje de ganancia es sobre lo comprado sin gastos
+- la ganancia que muestra Cartera es la que informa IOL y no cambia

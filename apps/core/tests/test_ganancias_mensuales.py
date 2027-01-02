@@ -49,11 +49,12 @@ def posicion(simbolo, cantidad, valor, *, mes=4, dia=15, tipo="CEDEARS", moneda=
     )  # fmt: skip
 
 
-def operacion(mes, dia, tipo, simbolo, monto, cantidad=None, *, mercado="BCBA"):
+def operacion(mes, dia, tipo, simbolo, monto, cantidad=None, *, mercado="BCBA", gasto=None):
     OperacionIOL.objects.create(
         numero=str(next(_numeros)), fecha_orden=momento(mes, dia), fecha_operada=momento(mes, dia), tipo=tipo,
         estado="terminada", mercado=mercado, simbolo=simbolo, modalidad="", cantidad_operada=cantidad,
         moneda="peso_Argentino" if mercado == "BCBA" else "dolar_Estadounidense", monto_operado=monto,
+        aranceles_ars=gasto,
     )  # fmt: skip
 
 
@@ -88,6 +89,18 @@ def test_each_month_counts_price_changes_and_payments_but_not_purchases():
     assert por_mes == pytest.approx([100, 300, -150, 100])
     assert [mes["hasta"] for mes in meses][-2:] == [date(2026, 3, 31), HASTA]
     assert not any(mes["estimado_al_final"] for mes in meses)
+
+
+def test_fees_count_in_the_month_they_were_paid_and_do_not_change_prices():
+    operacion(1, 10, "Compra", "AAA", 1000, 10, gasto=30)
+    operacion(3, 5, "Pago de Dividendos", "AAA", None, gasto=7)
+    posicion("AAA", 10, 1000)
+    for mes, dia in ((1, 10), (1, 30), (2, 27), (3, 31)):
+        precio("AAA", mes, dia, 100)
+
+    ganancias, _ = medir("AAA")
+
+    assert ganancias == pytest.approx([-30, 0, -7, 0])
 
 
 def test_without_prices_the_month_is_estimated_and_a_matured_bill_leaves_the_portfolio():

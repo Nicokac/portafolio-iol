@@ -1,7 +1,7 @@
 """Importa la planilla de movimientos y operaciones que se descarga de IOL.
 
 `leer_planilla` no toca la base: devuelve datos serializables para la vista previa. `guardar` crea solo
-lo que falta; nunca modifica una operacion que ya existe.
+lo que falta; en una operacion que ya existe solo completa los gastos, si no los tenia.
 """
 from __future__ import annotations
 
@@ -39,6 +39,8 @@ _FLUJOS = (
 )
 _TITULOS = {FlujoExterno.Tipo.TITULOS_RECIBIDOS, FlujoExterno.Tipo.TITULOS_ENVIADOS}
 _COMPRA_VENTA = {"compra", "venta", "suscripcion fci", "suscripcion primaria", "rescate fci"}
+_GASTOS = ("aranceles_ars", "aranceles_usd")
+_COLUMNAS_GASTOS = ("comis.", "iva com.", "otros imp.")
 _CAUCIONES = (
     ("liquidacion de caucion", MovimientoCaucion.Tipo.LIQUIDACION),
     ("caucion", MovimientoCaucion.Tipo.COLOCACION),
@@ -64,7 +66,7 @@ def leer_planilla(archivo) -> Dict:
         if boleto:
             boletos.setdefault(boleto, fila)
 
-    resultado_operaciones, flujos, cauciones, ignorados, fechas = {}, {}, {}, {}, []
+    resultado_operaciones, gastos, flujos, cauciones, ignorados, fechas = {}, {}, {}, {}, {}, []
     for fila in filas:
         numero, fecha = _numero(fila["nro. de mov."]), _fecha(fila["concert."])
         if not numero or not fecha:
@@ -86,12 +88,20 @@ def leer_planilla(archivo) -> Dict:
         if not operacion:
             _contar(ignorados, re.split(r"\s*[(]| - ", texto)[0] or "Sin tipo")
             continue
+        gasto = _leer_gasto(operacion, fila, boletos)
+        if gasto is not None:
+            gastos.setdefault(numero, {}).setdefault("USD" if _es_dolar(fila) else "ARS", gasto)
         # En las operaciones en dolares IOL agrega una fila en pesos con el mismo numero, solo por los gastos.
         anterior = resultado_operaciones.get(numero)
         if anterior is None or (_es_dolar(fila) and operacion["monto_operado"]):
             resultado_operaciones[numero] = operacion
     if not fechas:
         raise PlanillaInvalida("La hoja de movimientos está vacía.")
+
+    for numero, operacion in resultado_operaciones.items():
+        por_moneda = gastos.get(numero)
+        operacion["aranceles_ars"] = f"{por_moneda.get('ARS', 0):.4f}" if por_moneda else None
+        operacion["aranceles_usd"] = f"{por_moneda.get('USD', 0):.4f}" if por_moneda else None
 
     desde, hasta = _periodo(titulo, fechas)
     return {
@@ -105,13 +115,22 @@ def leer_planilla(archivo) -> Dict:
 
 
 def separar_nuevos(datos: Dict) -> Dict:
-    """Lo que todavia no esta en la base."""
+    """Lo que todavia no esta en la base. `gastos` son los de operaciones guardadas que no los tenian."""
     numeros = [operacion["numero"] for operacion in datos["operaciones"]]
-    existentes = set(OperacionIOL.objects.filter(numero__in=numeros).values_list("numero", flat=True))
+    guardadas = OperacionIOL.objects.filter(numero__in=numeros)
+    existentes = set(guardadas.values_list("numero", flat=True))
+    sin_gastos = set(
+        guardadas.filter(aranceles_ars__isnull=True, aranceles_usd__isnull=True).values_list("numero", flat=True)
+    )
     flujos_existentes = set(FlujoExterno.objects.values_list("numero", "tipo", "moneda"))
     cauciones_existentes = set(MovimientoCaucion.objects.values_list("numero", "tipo"))
     return {
         "operaciones": [item for item in datos["operaciones"] if item["numero"] not in existentes],
+        "gastos": {
+            item["numero"]: {campo: item[campo] for campo in _GASTOS}
+            for item in datos["operaciones"]
+            if item["numero"] in sin_gastos and item.get("aranceles_ars") is not None
+        },
         "flujos": [
             item for item in datos["flujos"] if (item["numero"], item["tipo"], item["moneda"]) not in flujos_existentes
         ],
@@ -138,6 +157,7 @@ def armar_vista_previa(datos: Dict) -> Dict:
         "cauciones": len(nuevos["cauciones"]),
         "cauciones_repetidas": len(datos["cauciones"]) - len(nuevos["cauciones"]),
         "operaciones": len(nuevos["operaciones"]),
+        "gastos": len(nuevos["gastos"]),
         "operaciones_repetidas": len(datos["operaciones"]) - len(nuevos["operaciones"]),
         "operaciones_por_tipo": sorted(por_tipo.items(), key=lambda item: -item[1]),
         "ignorados": sorted(datos["ignorados"].items(), key=lambda item: -item[1]),
@@ -148,15 +168,26 @@ def armar_vista_previa(datos: Dict) -> Dict:
 def guardar(datos: Dict) -> ImportacionMovimientos:
     nuevos = separar_nuevos(datos)
     OperacionIOL.objects.bulk_create([_operacion_desde_datos(item) for item in nuevos["operaciones"]])
+    _completar_gastos(nuevos["gastos"])
     FlujoExterno.objects.bulk_create([FlujoExterno(**item) for item in nuevos["flujos"]])
     MovimientoCaucion.objects.bulk_create([MovimientoCaucion(**item) for item in nuevos["cauciones"]])
-    return ImportacionMovimientos.objects.create(
+    importacion = ImportacionMovimientos.objects.create(
         desde=datos["desde"],
         hasta=datos["hasta"],
         operaciones_nuevas=len(nuevos["operaciones"]),
         flujos_nuevos=len(nuevos["flujos"]),
         con_cauciones=True,
     )
+    importacion.gastos_completados = len(nuevos["gastos"])
+    return importacion
+
+
+def _completar_gastos(gastos: Dict[str, Dict]) -> None:
+    operaciones = list(OperacionIOL.objects.filter(numero__in=gastos))
+    for operacion in operaciones:
+        for campo in _GASTOS:
+            setattr(operacion, campo, Decimal(gastos[operacion.numero][campo]))
+    OperacionIOL.objects.bulk_update(operaciones, _GASTOS, batch_size=200)
 
 
 def _leer_hojas(archivo):
@@ -273,6 +304,21 @@ def _armar_operacion(numero: str, fecha: datetime, texto: str, fila: Dict, bolet
         else None,
         "monto_operado": monto if monto and Decimal(monto) else None,
     }
+
+
+def _leer_gasto(operacion: Dict, fila: Dict, boletos: Dict) -> Decimal | None:
+    """Comision, IVA y derechos que no estan dentro del monto. None si la operacion no los lleva o no se saben."""
+    if any(columna not in fila for columna in _COLUMNAS_GASTOS):
+        return None
+    gasto = sum((abs(_a_decimal(fila[columna]) or 0) for columna in _COLUMNAS_GASTOS), Decimal(0))
+    tipo = _normalizar(operacion["tipo"])
+    if tipo.startswith("pago de "):
+        # Un cobro llega con los gastos ya restados, salvo que la fila sea solo del gasto.
+        return gasto if gasto and _es_negativo(fila["monto"]) else None
+    if tipo not in {"compra", "venta", "suscripcion primaria"}:
+        return None
+    # Sin la hoja de operaciones, el monto es el que salio de la cuenta: ya los incluye.
+    return gasto if _decimal(boletos.get(_numero(fila["nro. de boleto"]), {}).get("monto")) else Decimal(0)
 
 
 def _operacion_desde_datos(datos: Dict) -> OperacionIOL:

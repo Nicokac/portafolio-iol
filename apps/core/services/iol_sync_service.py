@@ -167,13 +167,14 @@ class IOLSyncService:
 
         try:
             existing = OperacionIOL.objects.filter(numero=str(data["numero"])).first()
-            OperacionIOL.objects.update_or_create(
-                numero=str(data["numero"]),
-                defaults=self._build_operacion_defaults(
-                    data,
-                    pais_consulta=getattr(existing, 'pais_consulta', '') or '',
-                ),
+            defaults = self._build_operacion_defaults(
+                data,
+                pais_consulta=getattr(existing, 'pais_consulta', '') or '',
             )
+            # Los gastos pueden venir de la planilla: que IOL no los informe no los borra.
+            if defaults['aranceles_ars'] is None and defaults['aranceles_usd'] is None:
+                del defaults['aranceles_ars'], defaults['aranceles_usd']
+            OperacionIOL.objects.update_or_create(numero=str(data["numero"]), defaults=defaults)
         except KeyError as e:
             logger.error("Missing key in operacion detail data: %s, data: %s", e, data)
             return False

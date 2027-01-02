@@ -1,4 +1,4 @@
-"""Cuanto gano cada activo: lo que vale, menos lo que valia y lo que se puso, mas lo que se cobro.
+"""Cuanto gano cada activo: lo que vale, menos lo que valia, lo que se puso y los gastos, mas lo que se cobro.
 
 Todo en pesos. Lo operado o cobrado en dolares se pasa al dolar del dia en que ocurrio.
 """
@@ -46,6 +46,8 @@ class Movimiento:
     en_dolares: bool
     en_eeuu: bool
     es_amortizacion: bool
+    gasto: float = 0.0  # Comision, IVA y derechos, en pesos. No estan en el monto.
+    sin_gasto: bool = False  # Compra o venta de la que todavia no se saben los gastos.
 
 
 def get_ganancias(desde: date, hasta: date) -> Dict | None:
@@ -153,6 +155,7 @@ def _medir(
         "compras_de_dolares": compras_de_dolares,
         "sin_valuar": sorted(sin_valuar),
         "sin_explicar": sorted(fila["simbolo"] for fila in activos if fila["sin_explicar"]),
+        "sin_gastos": sum(item.sin_gasto for item in movimientos),
     }
 
 
@@ -248,10 +251,12 @@ def _armar_fila(
         montos["compra" if flujo["tipo"] == FlujoExterno.Tipo.TITULOS_RECIBIDOS else "venta"] += abs(flujo["monto"] or 0)
     inicial, final = inicio.get("valor", 0.0), fin.get("valor", 0.0)
     invertido = inicial + montos["compra"]
-    ganancia = final - invertido + montos["venta"] + montos["cobro"]
+    gastos = sum(item.gasto for item in movimientos)
+    ganancia = final - invertido + montos["venta"] + montos["cobro"] - gastos
     extra = {}
     if unidades:
         puesto = [(dia_local(i.momento), i.monto if i.clase == "compra" else -i.monto) for i in movimientos]
+        puesto += [(dia_local(item.momento), item.gasto) for item in movimientos]
         puesto += [(flujo["fecha"], flujo["monto"] or 0) for flujo in transferencias]
         extra = _medir_unidades(puesto, final, hasta, unidades)
     vencio = any(item.es_amortizacion for item in movimientos) and not montos["venta"]
@@ -262,6 +267,7 @@ def _armar_fila(
         "compras": montos["compra"],
         "ventas": montos["venta"],
         "cobros": montos["cobro"],
+        "gastos": gastos,
         "final": final,
         "ganancia": ganancia,
         "pct": ganancia / invertido * 100 if invertido > 0 else None,
@@ -325,7 +331,7 @@ def es_razon_de_split(razon: float) -> bool:
 def separar_compras_de_dolares(movimientos: List[Movimiento]) -> List[str]:
     """Comprar un bono en pesos y venderlo el mismo dia en dolares es comprar dolares, no invertir en el bono.
 
-    Descuenta esa parte de los movimientos (tambien al reves) y devuelve los bonos usados.
+    Descuenta esa parte de los movimientos (tambien al reves), con sus gastos, y devuelve los bonos usados.
     """
     grupos = defaultdict(list)
     for item in movimientos:
@@ -345,6 +351,7 @@ def separar_compras_de_dolares(movimientos: List[Movimiento]) -> List[str]:
                 for item in lado:
                     item.monto *= 1 - cantidad / total
                     item.cantidad *= 1 - cantidad / total
+                    item.gasto *= 1 - cantidad / total
     return sorted(usados)
 
 
@@ -380,7 +387,7 @@ def _leer_operaciones(consulta) -> List[Movimiento]:
     operaciones = [
         operacion
         for operacion in consulta.filter(estado__iexact="terminada").order_by("fecha")
-        if _clase(operacion.tipo) and operacion.monto_operado is not None
+        if _clase(operacion.tipo) and (operacion.monto_operado is not None or _tiene_gastos(operacion))
     ]
     if not operaciones:
         return []
@@ -393,10 +400,15 @@ def _leer_operaciones(consulta) -> List[Movimiento]:
     movimientos = []
     for operacion in operaciones:
         en_dolares = _es_en_dolares(operacion, fondos_en_dolares)
-        monto = float(operacion.monto_operado)
-        if en_dolares:
+        # Sin monto es el gasto de un cobro que esta en otra operacion.
+        solo_gasto = operacion.monto_operado is None
+        monto = float(operacion.monto_operado or 0)
+        gasto, gasto_en_dolares = float(operacion.aranceles_ars or 0), float(operacion.aranceles_usd or 0)
+        if en_dolares or gasto_en_dolares:
             cotizacion = nivel_del_dia(dolar, dia_local(operacion.fecha))
-            monto = monto * cotizacion if cotizacion else None
+            gasto += gasto_en_dolares * (cotizacion or 0)
+            if en_dolares:
+                monto = monto * cotizacion if cotizacion else None
         movimientos.append(
             Movimiento(
                 momento=operacion.fecha,
@@ -406,7 +418,9 @@ def _leer_operaciones(consulta) -> List[Movimiento]:
                 cantidad=float(operacion.cantidad_operada or 0),
                 en_dolares=en_dolares,
                 en_eeuu=_es_de_eeuu(operacion),
-                es_amortizacion="amortiza" in operacion.tipo.lower(),
+                es_amortizacion="amortiza" in operacion.tipo.lower() and not solo_gasto,
+                gasto=gasto,
+                sin_gasto=_faltan_gastos(operacion),
             )
         )
     return movimientos
@@ -420,6 +434,19 @@ def _clase(tipo: str) -> str | None:
         if texto.startswith(prefijo):
             return clase
     return None
+
+
+def _tiene_gastos(operacion: OperacionIOL) -> bool:
+    return bool(operacion.aranceles_ars or operacion.aranceles_usd)
+
+
+def _faltan_gastos(operacion: OperacionIOL) -> bool:
+    """La sincronizacion no los trae: llegan con la planilla. Los fondos no cobran y los cobros llegan netos."""
+    return (
+        operacion.tipo.lower().startswith(("compra", "venta"))
+        and operacion.aranceles_ars is None
+        and operacion.aranceles_usd is None
+    )
 
 
 def _es_de_eeuu(operacion: OperacionIOL) -> bool:

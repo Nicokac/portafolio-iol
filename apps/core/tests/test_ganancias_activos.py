@@ -34,11 +34,11 @@ def posicion(dia, simbolo, cantidad, valor, *, moneda="peso_Argentino", tipo="CE
     )  # fmt: skip
 
 
-def operacion(dia, tipo, simbolo, monto, cantidad=None, *, moneda="peso_Argentino", mercado="BCBA", hora=15):
+def operacion(dia, tipo, simbolo, monto, cantidad=None, *, moneda="peso_Argentino", mercado="BCBA", hora=15, **campos):
     return OperacionIOL.objects.create(
         numero=str(next(_numeros)), fecha_orden=momento(dia, hora), fecha_operada=momento(dia, hora), tipo=tipo,
         estado="terminada", mercado=mercado, simbolo=simbolo, moneda=moneda, modalidad="", cantidad_operada=cantidad,
-        monto_operado=monto,
+        monto_operado=monto, **campos,
     )  # fmt: skip
 
 
@@ -102,6 +102,44 @@ def test_buying_a_bond_to_sell_it_in_dollars_is_not_an_investment_in_the_bond():
     assert filas["AL30"]["ganancia"] == pytest.approx(60)
     assert resultado["compras_de_dolares"] == ["AL30"]
     assert resultado["sin_explicar"] == []
+
+
+def test_fees_reduce_the_gain_of_each_asset():
+    dolar(2, 1000)
+    dolar(10, 1000)
+    posicion(2, "AAA", 10, 1000)
+    posicion(30, "AAA", 15, 1500)
+    posicion(30, "SINDATO", 1, 100)
+    operacion(10, "Compra", "AAA", 1000, 10, aranceles_ars=12, aranceles_usd=0)
+    operacion(11, "Venta", "AAA", 500, 5, aranceles_ars=5, aranceles_usd=0.001)
+    operacion(12, "Pago de Dividendos", "AAA US$", 0.02, moneda="dolar_Estadounidense")
+    operacion(12, "Pago de Dividendos", "AAA", None, aranceles_ars=3, aranceles_usd=0)
+    operacion(12, "Compra", "SINDATO", 100, 1)
+    operacion(12, "Suscripción FCI", "FONDO", 100, 1)
+
+    filas, resultado = medir()
+
+    assert filas["AAA"]["gastos"] == pytest.approx(12 + 5 + 1 + 3)
+    assert (filas["AAA"]["compras"], filas["AAA"]["ventas"], filas["AAA"]["cobros"]) == (1000, 500, 20)
+    assert filas["AAA"]["ganancia"] == pytest.approx(20 - 21)
+    # Solo se avisa por la compra: los fondos no cobran comision.
+    assert resultado["sin_gastos"] == 1
+    assert get_cobros(INICIO, FIN) == {"AAA": 20}
+
+
+def test_the_cost_of_buying_dollars_is_not_charged_to_the_bond():
+    dolar(2, 1000)
+    dolar(10, 1000)
+    posicion(2, "AL30", 50, 500, tipo="TitulosPublicos")
+    posicion(30, "AL30", 75, 750, tipo="TitulosPublicos")
+    operacion(10, "Compra", "AL30", 1000, 100, aranceles_ars=40, aranceles_usd=0)
+    operacion(10, "Venta", "AL30D", 0.7, 75, moneda="dolar_Estadounidense", aranceles_ars=0, aranceles_usd=0.01)
+
+    filas, _ = medir()
+
+    assert filas["AL30"]["compras"] == pytest.approx(250)
+    assert filas["AL30"]["gastos"] == pytest.approx(10)
+    assert filas["AL30"]["ganancia"] == pytest.approx(-10)
 
 
 def test_splits_are_explained_but_missing_operations_are_reported():

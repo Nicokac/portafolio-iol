@@ -42,7 +42,8 @@
     {% if vista_previa.operaciones_por_tipo %}
     <p class="mb-1">{% for tipo, cantidad in vista_previa.operaciones_por_tipo %}{{ tipo }}: {{ cantidad }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
     {% endif %}
-    {% if vista_previa.operaciones_repetidas %}<p class="small text-muted">Otras {{ vista_previa.operaciones_repetidas }} ya estaban guardadas y no se modifican.</p>{% endif %}
+    {% if vista_previa.operaciones_repetidas %}<p class="small text-muted">Otras {{ vista_previa.operaciones_repetidas }} ya estaban guardadas.</p>{% endif %}
+    {% if vista_previa.gastos %}<p class="small text-muted">A {{ vista_previa.gastos }} de esas se les agregan las comisiones e impuestos que les faltaban. Lo demás no se modifica.</p>{% endif %}
 
     {% if vista_previa.cauciones %}<h3 class="h6 mt-3">Movimientos de caución nuevos: {{ vista_previa.cauciones }}</h3>{% endif %}
     {% if vista_previa.cauciones_repetidas %}<p class="small text-muted">Otros {{ vista_previa.cauciones_repetidas }} de caución ya estaban guardados.</p>{% endif %}

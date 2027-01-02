@@ -19,7 +19,7 @@
         </div>
     </div>
 </div>
-<p class="small text-muted">Sin contar aportes, retiros ni compras. Hasta el {{ mensual.hasta|date:"d/m/y" }}. Los dólares son al MEP de cada día y lo descontado de inflación está en pesos de hoy.{% if mensual.hay_estimados %} Las barras claras son estimadas: faltan precios de ese mes para buena parte de lo que tenías. El total no cambia, solo cómo se reparte entre los meses.{% endif %}</p>
+<p class="small text-muted">Sin contar aportes, retiros ni compras, y con las comisiones ya descontadas. Hasta el {{ mensual.hasta|date:"d/m/y" }}. Los dólares son al MEP de cada día y lo descontado de inflación está en pesos de hoy.{% if mensual.hay_estimados %} Las barras claras son estimadas: faltan precios de ese mes para buena parte de lo que tenías. El total no cambia, solo cómo se reparte entre los meses.{% endif %}</p>
 <div class="estrategia-grafico"><canvas id="mensualChart" role="img" aria-label="Ganancia de cada período. Los mismos números están en las tablas de abajo."></canvas></div>
 <div class="d-flex flex-wrap align-items-center gap-2 mt-4 mb-3">
     <label class="h6 mb-0" for="mensual-periodo">Qué sumó y qué restó en</label>
@@ -50,4 +50,4 @@
         </tbody>
     </table>
 </details>
-<p class="small text-muted mt-3 mb-0">Incluye tus activos, la cuenta de EE.UU. y las cauciones. No incluye lo que cambió de valor la plata sin invertir ni algunas comisiones: por eso puede diferir un poco del total de la página.</p>
+<p class="small text-muted mt-3 mb-0">Incluye tus activos, la cuenta de EE.UU. y las cauciones. No incluye lo que cambió de valor la plata sin invertir ni lo que costó pasar pesos a dólares: por eso puede diferir un poco del total de la página.</p>

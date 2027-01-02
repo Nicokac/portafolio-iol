@@ -25,8 +25,8 @@ ENCABEZADO_OPERACIONES = [
 ]  # fmt: skip
 
 
-def mov(numero, tipo, monto, *, boleto=0, dia=datetime(2026, 3, 10), cantidad=0, precio=0, cuenta=PESOS, est="Terminada"):
-    return [numero, boleto, tipo, dia, dia, est, cantidad, precio, 0, 0, 0, monto, "", cuenta]
+def mov(numero, tipo, monto, *, boleto=0, dia=datetime(2026, 3, 10), cantidad=0, precio=0, cuenta=PESOS, est="Terminada", gastos=(0, 0, 0)):
+    return [numero, boleto, tipo, dia, dia, est, cantidad, precio, *gastos, monto, "", cuenta]
 
 
 MOVIMIENTOS = [
@@ -132,7 +132,57 @@ def test_importing_twice_adds_nothing_and_keeps_existing_operations():
     assert (segunda.operaciones_nuevas, segunda.flujos_nuevos) == (0, 0)
     assert OperacionIOL.objects.get(numero="5").monto_operado == 1
     assert OperacionIOL.objects.get(numero="6").cantidad_operada == Decimal("4.9086")
-    assert separar_nuevos(datos) == {"operaciones": [], "flujos": [], "cauciones": []}
+    assert separar_nuevos(datos) == {"operaciones": [], "gastos": {}, "flujos": [], "cauciones": []}
+
+
+GASTOS = [
+    mov(5, "Compra(KO)", -2010, boleto=77, cantidad=2, precio=1000, gastos=(8, 1.5, 0.5)),
+    mov(20, "Venta(AL30D)", 99, boleto=80, cantidad=100, precio=1, cuenta=DOLARES, gastos=(0.8, 0.2, 0)),
+    mov(20, "Venta(AL30D)", -3, boleto=80, cantidad=100, precio=1, gastos=(0, 0, 3)),
+    mov(21, "Suscripción primaria(LETRA)", -1005, cantidad=10, precio=100, gastos=(5, 0, 0)),
+    mov(22, "Suscripción FCI(FONDO)", -500, cantidad=5, precio=100),
+    mov(23, "Pago de Dividendos(KO US$)", 1.99, cuenta=DOLARES),
+    mov(24, "Pago de Dividendos(KO)", -15.5, gastos=(12, 2.5, 1)),
+    mov(25, "Pago de Dividendos(PAMP)", 80, gastos=(20, 0, 0)),
+]
+GASTOS_OPERACIONES = [
+    OPERACIONES[0],
+    [datetime(2026, 3, 10, 15, 0), None, 80, "BCBA", "Venta", 123, "", 1, "AL30D", 100, "US$", 1, 100],
+]
+
+
+def test_fees_are_read_unless_the_amount_already_includes_them():
+    operaciones = leer_planilla(planilla(GASTOS, GASTOS_OPERACIONES))["operaciones"]
+    gastos = {item["numero"]: (item["aranceles_ars"], item["aranceles_usd"]) for item in operaciones}
+    assert gastos == {
+        "5": ("10.0000", "0.0000"),
+        "20": ("3.0000", "1.0000"),  # IOL cobra una parte en cada moneda.
+        "21": ("0.0000", "0.0000"),  # Sin detalle, el monto es lo que salio de la cuenta.
+        "22": (None, None),
+        "23": (None, None),
+        "24": ("15.5000", "0.0000"),
+        "25": (None, None),  # El cobro llego neto.
+    }
+
+
+@pytest.mark.django_db
+def test_fees_complete_saved_operations_without_changing_anything_else():
+    def guardada(numero, **campos):
+        return OperacionIOL.objects.create(
+            numero=numero, fecha_orden=timezone.now(), tipo="Compra", estado="terminada", mercado="BCBA",
+            simbolo="KO", modalidad="", monto_operado=1, **campos,
+        )  # fmt: skip
+
+    guardada("5")
+    guardada("20", aranceles_ars=7, aranceles_usd=0)
+    datos = leer_planilla(planilla(GASTOS, GASTOS_OPERACIONES))
+
+    assert guardar(datos).gastos_completados == 1
+    completada, intacta = OperacionIOL.objects.get(numero="5"), OperacionIOL.objects.get(numero="20")
+    assert (completada.aranceles_ars, completada.monto_operado) == (10, 1)
+    assert intacta.aranceles_ars == 7
+    assert OperacionIOL.objects.get(numero="24").aranceles_ars == Decimal("15.5")
+    assert guardar(datos).gastos_completados == 0
 
 
 @pytest.mark.django_db
