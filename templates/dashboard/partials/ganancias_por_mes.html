@@ -1,0 +1,53 @@
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+    <h2 class="h5 mb-0">Cuánto ganaste por mes y por año</h2>
+    <div class="d-flex flex-wrap gap-3">
+        <div>
+            <label class="form-label small mb-1" for="mensual-rango">Ver</label>
+            <select class="form-select form-select-sm" id="mensual-rango">
+                <option value="ultimos">Últimos 12 meses</option>
+                <option value="anios">Por año</option>
+                {% for fila in mensual.anios %}<option value="{{ fila.clave }}">Meses de {{ fila.clave }}</option>{% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="form-label small mb-1" for="mensual-unidad">Medido</label>
+            <select class="form-select form-select-sm" id="mensual-unidad">
+                <option value="ganancia">En pesos</option>
+                <option value="ganancia_dolares">En dólares</option>
+                <option value="ganancia_real">Descontada la inflación</option>
+            </select>
+        </div>
+    </div>
+</div>
+<p class="small text-muted">Sin contar aportes, retiros ni compras. Hasta el {{ mensual.hasta|date:"d/m/y" }}. Los dólares son al MEP de cada día y lo descontado de inflación está en pesos de hoy.{% if mensual.hay_estimados %} Las barras claras son estimadas: faltan precios de ese mes para buena parte de lo que tenías. El total no cambia, solo cómo se reparte entre los meses.{% endif %}</p>
+<div class="estrategia-grafico"><canvas id="mensualChart" role="img" aria-label="Ganancia de cada período. Los mismos números están en las tablas de abajo."></canvas></div>
+<div class="d-flex flex-wrap align-items-center gap-2 mt-4 mb-3">
+    <label class="h6 mb-0" for="mensual-periodo">Qué sumó y qué restó en</label>
+    <select class="form-select form-select-sm w-auto" id="mensual-periodo"></select>
+</div>
+<div class="row g-4" aria-live="polite">
+    <div class="col-md-6"><h3 class="h6">Más sumaron</h3><dl class="planeacion-impacto mb-0" id="mensual-ganaron"></dl></div>
+    <div class="col-md-6"><h3 class="h6">Más restaron</h3><dl class="planeacion-impacto mb-0" id="mensual-perdieron"></dl></div>
+</div>
+<p class="small text-muted mt-2 mb-0" id="mensual-caucion"></p>
+<h3 class="h6 mt-4">Por año</h3>
+<table class="table table-sm align-middle planeacion-tabla mb-0">
+    <thead><tr><th>Año</th><th class="text-end">En pesos</th><th class="text-end">En dólares</th><th class="text-end">Descontada la inflación</th></tr></thead>
+    <tbody>
+        {% for fila in mensual.anios %}
+        <tr><td><strong>{{ fila.nombre }}</strong>{% if fila.estimado %} <span class="small text-muted">estimado</span>{% endif %}</td><td class="text-end" data-label="En pesos">{% include 'dashboard/partials/ganancia_monto.html' with monto=fila.ganancia usd=False %}</td><td class="text-end" data-label="En dólares">{% include 'dashboard/partials/ganancia_monto.html' with monto=fila.ganancia_dolares usd=True %}</td><td class="text-end" data-label="Descontada la inflación">{% include 'dashboard/partials/ganancia_monto.html' with monto=fila.ganancia_real usd=False %}</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+<details class="mt-4">
+    <summary>Ver los {{ mensual.meses|length }} meses</summary>
+    <table class="table table-sm align-middle planeacion-tabla mt-3 mb-0">
+        <thead><tr><th>Mes</th><th class="text-end">En pesos</th><th class="text-end">En dólares</th><th class="text-end">Descontada la inflación</th></tr></thead>
+        <tbody>
+            {% for fila in mensual.meses %}
+            <tr><td><strong>{{ fila.nombre|capfirst }}</strong>{% if fila.estimado %} <span class="small text-muted">estimado</span>{% endif %}</td><td class="text-end" data-label="En pesos">{% include 'dashboard/partials/ganancia_monto.html' with monto=fila.ganancia usd=False %}</td><td class="text-end" data-label="En dólares">{% include 'dashboard/partials/ganancia_monto.html' with monto=fila.ganancia_dolares usd=True %}</td><td class="text-end" data-label="Descontada la inflación">{% include 'dashboard/partials/ganancia_monto.html' with monto=fila.ganancia_real usd=False %}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</details>
+<p class="small text-muted mt-3 mb-0">Incluye tus activos, la cuenta de EE.UU. y las cauciones. No incluye lo que cambió de valor la plata sin invertir ni algunas comisiones: por eso puede diferir un poco del total de la página.</p>

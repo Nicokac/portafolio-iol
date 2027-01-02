@@ -78,6 +78,12 @@
 </section>
 {% endif %}
 
+{% if evolucion.ganancias_por_mes %}
+<section id="evolucion-mensual" class="mb-4">
+    <div class="card"><div class="card-body">{% include 'dashboard/partials/ganancias_por_mes.html' with mensual=evolucion.ganancias_por_mes %}</div></div>
+</section>
+{% endif %}
+
 {% if evolucion.ganancias %}
 <section id="evolucion-activos" class="mb-4">
     <div class="card"><div class="card-body">
@@ -213,6 +219,7 @@
 
 {% block extra_js %}
 {% if evolucion.tiene_datos %}{{ evolucion.grafico|json_script:"evolucion-datos" }}{% endif %}
+{% if evolucion.ganancias_por_mes %}{{ evolucion.ganancias_por_mes.grafico|json_script:"mensual-datos" }}{% endif %}
 <script>
 document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
 
@@ -221,6 +228,97 @@ if (periodoGanancias) {
     periodoGanancias.addEventListener('change', () => document.querySelectorAll('[data-ganancias]').forEach(bloque => {
         bloque.hidden = bloque.id !== periodoGanancias.value;
     }));
+}
+
+const datosMensual = document.getElementById('mensual-datos');
+if (datosMensual) {
+    const { meses, anios } = JSON.parse(datosMensual.textContent);
+    const [rango, unidad, periodo] = ['rango', 'unidad', 'periodo'].map(id => document.getElementById(`mensual-${id}`));
+    const formatMonto = valor => {
+        if (valor === null) return '-';
+        if (unidad.value !== 'ganancia_dolares') return window.formatCurrencyAr(valor, 0);
+        return `${valor < 0 ? '-' : ''}US$ ${Math.abs(valor).toLocaleString('es-AR', { maximumFractionDigits: 0 })}`;
+    };
+    const color = (item, claro) => {
+        const rgb = (item[unidad.value] || 0) < 0 ? '220, 38, 38' : '21, 128, 61';
+        return `rgba(${rgb}, ${claro && item.estimado ? 0.35 : 1})`;
+    };
+    let visibles = [];
+    const chart = new Chart(document.getElementById('mensualChart').getContext('2d'), {
+        type: 'bar',
+        data: { labels: [], datasets: [{ data: [], borderRadius: 4, maxBarThickness: 40, minBarLength: 2 }] },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            onHover: (evento, elementos) => { evento.native.target.style.cursor = elementos.length ? 'pointer' : 'default'; },
+            onClick: (evento, elementos) => {
+                if (!elementos.length) return;
+                periodo.value = visibles[elementos[0].index].clave;
+                mostrarDetalle();
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    displayColors: false,
+                    callbacks: {
+                        title: items => items.length ? visibles[items[0].dataIndex].nombre : '',
+                        label: ctx => `${formatMonto(ctx.raw)}${visibles[ctx.dataIndex].estimado ? ' (estimado)' : ''}`
+                    }
+                }
+            },
+            scales: {
+                x: { grid: { display: false } },
+                y: {
+                    grid: { color: ctx => ctx.tick.value === 0 ? '#64748B' : 'rgba(148, 163, 184, 0.25)' },
+                    ticks: { maxTicksLimit: 6, callback: value => formatMonto(value) }
+                }
+            }
+        }
+    });
+    const llenarLista = (id, filas, clase) => {
+        const lista = document.getElementById(id);
+        lista.replaceChildren();
+        (filas.length ? filas : [['Ninguno', undefined]]).forEach(([simbolo, valor]) => {
+            const dt = document.createElement('dt');
+            const dd = document.createElement('dd');
+            dt.textContent = simbolo;
+            if (valor === undefined) dt.className = 'text-muted';
+            else { dd.textContent = formatMonto(valor); dd.className = clase; }
+            lista.append(dt, dd);
+        });
+    };
+    function mostrarDetalle() {
+        const item = visibles.find(fila => fila.clave === periodo.value);
+        const detalle = item.detalle[unidad.value];
+        llenarLista('mensual-ganaron', detalle.ganaron, 'text-success');
+        llenarLista('mensual-perdieron', detalle.perdieron, 'text-danger');
+        const caucion = detalle.caucion
+            ? ` Las cauciones ${detalle.caucion < 0 ? 'restaron' : 'sumaron'} ${formatMonto(Math.abs(detalle.caucion))}${unidad.value === 'ganancia' ? '' : ', ya descontado lo que perdió de valor la plata colocada'}.`
+            : '';
+        document.getElementById('mensual-caucion').textContent = `Total: ${formatMonto(item[unidad.value])}${item.estimado ? ' (estimado)' : ''}.${caucion}`;
+    }
+    function mostrarRango() {
+        if (rango.value === 'ultimos') visibles = meses.slice(-12);
+        else if (rango.value === 'anios') visibles = anios;
+        else visibles = meses.filter(item => String(item.anio) === rango.value);
+        periodo.replaceChildren(...[...visibles].reverse().map(item => new Option(item.nombre, item.clave)));
+        mostrarUnidad();
+    }
+    function mostrarUnidad() {
+        const [serie] = chart.data.datasets;
+        chart.data.labels = visibles.map(item => item.corto);
+        serie.data = visibles.map(item => item[unidad.value]);
+        serie.backgroundColor = visibles.map(item => color(item, true));
+        serie.borderColor = visibles.map(item => color(item, false));
+        serie.borderWidth = visibles.map(item => item.estimado ? 1 : 0);
+        chart.update();
+        mostrarDetalle();
+    }
+    rango.addEventListener('change', mostrarRango);
+    unidad.addEventListener('change', mostrarUnidad);
+    periodo.addEventListener('change', mostrarDetalle);
+    mostrarRango();
 }
 
 const datosEvolucion = document.getElementById('evolucion-datos');

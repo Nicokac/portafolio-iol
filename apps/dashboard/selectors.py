@@ -31,6 +31,7 @@ from apps.core.services.ganancias_activos import (
     get_ganancias_desde_inicio,
     medir_ganancia_en_pesos,
 )
+from apps.core.services.ganancias_mensuales import get_ganancias_mensuales
 from apps.core.services.patrimonio_history import build_patrimonio_series, daily_returns
 from apps.core.services.iol_mep_service import IOLMEPService
 from apps.core.services.finviz import (
@@ -220,7 +221,11 @@ from apps.dashboard.portfolio_enrichment import (
 )
 from apps.dashboard.portfolio_table import build_cartera_rows
 from apps.dashboard.evolucion_page import build_evolucion_page
-from apps.dashboard.ganancias_page import build_ganancias_desde_inicio, build_ganancias_periodos
+from apps.dashboard.ganancias_page import (
+    build_ganancias_desde_inicio,
+    build_ganancias_periodos,
+    build_ganancias_por_mes,
+)
 from apps.dashboard.risk_page import build_riesgo_page
 from apps.dashboard.strategy_summary import (
     build_composicion,
@@ -917,6 +922,12 @@ def get_evolucion_page(days: int = 365) -> Dict:
         )
         page["ganancias"] = build_ganancias_periodos(page, get_ganancias, get_intereses_caucion)
         page["ganancias_inicio"] = build_ganancias_desde_inicio(page, get_ganancias_desde_inicio, get_intereses_caucion)
+        # Con los movimientos desde el principio se puede repartir esa misma ganancia entre los meses.
+        page["ganancias_por_mes"] = (
+            build_ganancias_por_mes(get_ganancias_mensuales(page["total"]["hasta"]))
+            if page["ganancias_inicio"]
+            else None
+        )
         return page
 
     return _get_cached_selector_result(f"evolucion_page:{days}", build)

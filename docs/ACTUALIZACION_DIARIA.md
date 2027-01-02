@@ -35,3 +35,13 @@ Unregister-ScheduledTask -TaskName "Portafolio IOL"
 ## Si falla
 
 Corré `python manage.py actualizar_todo` con el entorno virtual activado: muestra qué fuente falló. Con la clave de IOL mal escrita en `.env` no insiste, para no bloquear la cuenta.
+
+## Ganancia por mes: precios viejos
+
+Evolución reparte tu ganancia entre los meses con los precios de cada fecha. Para completar los de años anteriores, corré una sola vez, después de importar todos tus movimientos:
+
+```
+python manage.py sync_iol_historical_prices --desde-inicio
+```
+
+Busca en Yahoo y, si no alcanza, en IOL. Si se corta, volvé a correrlo: no repite lo que ya está completo. Lo que diga "sin precios" o "no cotiza" se estima.

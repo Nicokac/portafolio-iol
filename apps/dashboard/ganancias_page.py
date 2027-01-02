@@ -1,5 +1,8 @@
 """Que activos ganaron y perdieron en cada periodo de Evolucion y desde la primera operacion."""
+from itertools import groupby
 from typing import Callable, Dict, List
+
+from django.utils.formats import date_format
 
 CANTIDAD_DESTACADOS = 5
 UNIDADES = ("ganancia", "ganancia_dolares", "ganancia_real")
@@ -50,6 +53,55 @@ def build_ganancias_desde_inicio(evolucion: Dict, get_ganancias: Callable, get_i
         "total": total,
         "intereses": get_intereses(ganancias["desde"], hasta),
     }
+
+
+def build_ganancias_por_mes(meses: List[Dict] | None) -> Dict | None:
+    """Los meses y los anios, para el grafico y las tablas. Cada uno con lo que mas sumo y resto."""
+    if not meses:
+        return None
+    por_mes = []
+    for mes in meses:
+        nombre = date_format(mes["mes"], "F Y")
+        por_mes.append(_build_periodo([mes], f"{mes['mes']:%Y-%m}", nombre, date_format(mes["mes"], "M y")))
+    por_anio = [
+        _build_periodo(list(grupo), str(anio), str(anio), str(anio))
+        for anio, grupo in groupby(meses, key=lambda mes: mes["mes"].year)
+    ]
+    return {
+        "anios": por_anio[::-1],
+        "meses": por_mes[::-1],
+        "hasta": meses[-1]["hasta"],
+        "hay_estimados": any(mes["estimado"] for mes in por_mes),
+        "grafico": {"meses": por_mes, "anios": por_anio},
+    }
+
+
+def _build_periodo(meses: List[Dict], clave: str, nombre: str, corto: str) -> Dict:
+    por_activo: Dict[str, List[Dict]] = {}
+    for mes in meses:
+        for fila in mes["activos"]:
+            por_activo.setdefault(fila["simbolo"], []).append(fila)
+    cauciones = [mes["caucion"] for mes in meses]
+    periodo = {
+        "clave": clave,
+        "nombre": nombre,
+        "corto": corto,
+        "anio": meses[0]["mes"].year,
+        # Lo que se estimo en el medio se compensa entre un mes y el siguiente.
+        "estimado": meses[0]["estimado_al_inicio"] or meses[-1]["estimado_al_final"],
+        "detalle": {},
+    }
+    for unidad in UNIDADES:
+        periodo[unidad] = _sumar(meses, unidad)
+        # Un activo sin dolar o inflacion de ese dia no se puede ordenar.
+        activos = [(simbolo, _sumar(filas, unidad)) for simbolo, filas in por_activo.items()]
+        activos = sorted([item for item in activos if item[1]], key=lambda item: -item[1])
+        periodo["detalle"][unidad] = {
+            "ganaron": [item for item in activos if item[1] > 0][:CANTIDAD_DESTACADOS],
+            "perdieron": [item for item in reversed(activos) if item[1] < 0][:CANTIDAD_DESTACADOS],
+            "caucion": _sumar(cauciones, unidad),
+        }
+    return periodo
 
 
 def _sumar(filas: List[Dict], unidad: str) -> float | None:

@@ -58,12 +58,8 @@ def get_ganancias(desde: date, hasta: date) -> Dict | None:
     return _medir(inicio["posiciones"], fin["posiciones"], movimientos, desde, hasta)
 
 
-def get_ganancias_desde_inicio(hasta: date) -> Dict | None:
-    """Ganancia de cada activo desde la primera operacion, en pesos, en dolares y descontada la inflacion.
-
-    Como se empezo de cero no hacen falta posiciones viejas. None si los movimientos importados no
-    llegan hasta el principio: se nota porque no explican lo que se tiene hoy.
-    """
+def leer_historia(hasta: date) -> Dict | None:
+    """Todo lo operado y transferido desde la primera operacion. None si falta importar el principio."""
     cobertura, fin = get_cobertura(), _get_foto(hasta)
     if not cobertura or not fin:
         return None
@@ -73,14 +69,35 @@ def get_ganancias_desde_inicio(hasta: date) -> Dict | None:
         return None
     flujos = get_flujos(antes_de_todo, hasta)
     primero = min([dia_local(movimientos[0].momento), *(flujo["fecha"] for flujo in flujos)])
-    unidades = {"dolares": get_dolar(primero, hasta)["serie"], "real": _get_uva(primero, hasta)}
-    resultado = _medir({}, fin["posiciones"], movimientos, antes_de_todo, hasta, unidades)
+    return {
+        "antes_de_todo": antes_de_todo,
+        "primero": primero,
+        "posiciones": fin["posiciones"],
+        "movimientos": movimientos,
+        "flujos": flujos,
+        "unidades": {"dolares": get_dolar(primero, hasta)["serie"], "real": _get_uva(primero, hasta)},
+    }
+
+
+def get_ganancias_desde_inicio(hasta: date) -> Dict | None:
+    """Ganancia de cada activo desde la primera operacion, en pesos, en dolares y descontada la inflacion.
+
+    Como se empezo de cero no hacen falta posiciones viejas. None si los movimientos importados no
+    llegan hasta el principio: se nota porque no explican lo que se tiene hoy.
+    """
+    historia = leer_historia(hasta)
+    if not historia:
+        return None
+    flujos, unidades = historia["flujos"], historia["unidades"]
+    resultado = _medir(
+        {}, historia["posiciones"], historia["movimientos"], historia["antes_de_todo"], hasta, unidades
+    )
     tenencia = sum(fila["final"] for fila in resultado["activos"])
     if sum(fila["sin_explicar"] for fila in resultado["activos"]) > tenencia * MAXIMO_SIN_EXPLICAR:
         return None
     return {
         **resultado,
-        "desde": primero,
+        "desde": historia["primero"],
         # Lo mismo para todo el patrimonio: lo que se tiene menos lo que se puso.
         "medir_total": lambda final: _medir_unidades(
             [(flujo["fecha"], flujo["monto"] or 0) for flujo in flujos], final, hasta, unidades
@@ -93,7 +110,7 @@ def _medir(
 ) -> Dict:
     sin_valuar = {item.simbolo for item in movimientos if item.monto is None}
     movimientos = [item for item in movimientos if item.monto is not None]
-    compras_de_dolares = _separar_compras_de_dolares(movimientos)
+    compras_de_dolares = separar_compras_de_dolares(movimientos)
     transferencias = [flujo for flujo in get_flujos(desde, hasta) if flujo["simbolo"]]
     sin_valuar |= {flujo["simbolo"] for flujo in transferencias if flujo["monto"] is None}
 
@@ -197,8 +214,8 @@ def _medir_unidades(puesto: List[tuple], final: float, hasta: date, unidades: Di
     """
     ganancia = {"ganancia": final - sum(monto for _, monto in puesto)}
     for nombre, serie in unidades.items():
-        actual = _nivel_del_dia(serie, hasta)
-        niveles = [(monto, _nivel_del_dia(serie, fecha)) for fecha, monto in puesto if monto]
+        actual = nivel_del_dia(serie, hasta)
+        niveles = [(monto, nivel_del_dia(serie, fecha)) for fecha, monto in puesto if monto]
         if not actual or any(not nivel for _, nivel in niveles):
             ganancia[f"ganancia_{nombre}"] = None
             continue
@@ -282,17 +299,30 @@ def _valor_sin_explicar(
     esperada = inicial + sum(cambios)
     if abs(esperada - final) <= TOLERANCIA_CANTIDAD:
         return 0.0
-    # El split pudo ser antes o despues de cada operacion: 3 a 1, o 1 a 10 si es inverso.
-    for corte in range(len(cambios) + 1):
-        antes, despues = inicial + sum(cambios[:corte]), final - sum(cambios[corte:])
-        if antes > 0 and despues > 0:
-            razon = max(antes / despues, despues / antes)
-            if razon >= 1.5 and abs(razon * 2 - round(razon * 2)) < 0.01:
-                return 0.0
+    if buscar_splits(inicial, cambios, final):
+        return 0.0
     return valor * min(1.0, abs(esperada - final) / max(final, abs(esperada)))
 
 
-def _separar_compras_de_dolares(movimientos: List[Movimiento]) -> List[str]:
+def buscar_splits(inicial: float, cambios: List[float], final: float) -> List[tuple]:
+    """Splits que explican la cantidad final: `(operaciones anteriores, titulos nuevos por cada viejo)`.
+
+    Pudo ser antes o despues de cada operacion: 3 a 1, o 1 a 10 si es inverso.
+    """
+    splits = []
+    for corte in range(len(cambios) + 1):
+        antes, despues = inicial + sum(cambios[:corte]), final - sum(cambios[corte:])
+        if antes > 0 and despues > 0 and es_razon_de_split(despues / antes):
+            splits.append((corte, despues / antes))
+    return splits
+
+
+def es_razon_de_split(razon: float) -> bool:
+    razon = max(razon, 1 / razon)
+    return razon >= 1.5 and abs(razon * 2 - round(razon * 2)) < 0.01
+
+
+def separar_compras_de_dolares(movimientos: List[Movimiento]) -> List[str]:
     """Comprar un bono en pesos y venderlo el mismo dia en dolares es comprar dolares, no invertir en el bono.
 
     Descuenta esa parte de los movimientos (tambien al reves) y devuelve los bonos usados.
@@ -365,7 +395,7 @@ def _leer_operaciones(consulta) -> List[Movimiento]:
         en_dolares = _es_en_dolares(operacion, fondos_en_dolares)
         monto = float(operacion.monto_operado)
         if en_dolares:
-            cotizacion = _nivel_del_dia(dolar, dia_local(operacion.fecha))
+            cotizacion = nivel_del_dia(dolar, dia_local(operacion.fecha))
             monto = monto * cotizacion if cotizacion else None
         movimientos.append(
             Movimiento(
@@ -415,6 +445,6 @@ def _simbolo_base(simbolo: str, en_dolares: bool) -> str:
     return bono["base"] if bono else simbolo
 
 
-def _nivel_del_dia(serie: pd.Series, dia: date) -> float | None:
+def nivel_del_dia(serie: pd.Series, dia: date) -> float | None:
     cercanas = serie.loc[pd.Timestamp(dia - timedelta(days=MARGEN_DIAS)) : pd.Timestamp(dia)]
     return float(cercanas.iloc[-1]) if len(cercanas) else None

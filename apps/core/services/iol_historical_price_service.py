@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Iterable
 import unicodedata
@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from apps.core.models import IOLHistoricalPriceSnapshot
 from apps.core.services.iol_api_client import IOLAPIClient
-from apps.core.services.retornos_activos import MIN_RUEDAS
+from apps.core.services.retornos_activos import MAX_DIAS_ENTRE_PRECIOS, MIN_RUEDAS
 from apps.parametros.models import ParametroActivo
 from apps.core.services.iol_market_snapshot_support import (
     build_current_portfolio_market_snapshot_payload,
@@ -38,6 +38,7 @@ class IOLHistoricalPriceService:
 
     CASH_MANAGEMENT_SYMBOLS = {"ADBAICA", "IOLPORA", "PRPEDOB"}
     YFINANCE_SUPPORTED_PATRIMONIAL_TYPES = {"EQUITY", "ETF"}
+    COBERTURA_MINIMA = 0.8
     MARKET_SNAPSHOT_CACHE_KEY = "iol:current_portfolio_market_snapshot:v1"
     MARKET_SNAPSHOT_CACHE_TTL_SECONDS = 300
     MARKET_SNAPSHOT_HISTORY_LOOKBACK_DAYS = 7
@@ -98,7 +99,13 @@ class IOLHistoricalPriceService:
                 "error": support.get("reason") or "Instrumento no elegible para históricos IOL",
             }
 
-        resolved_market = str(support.get("mercado") or mercado)
+        return self._descargar_de_iol(
+            str(support.get("mercado") or mercado), simbolo, params, support.get("eligibility_status") or "supported"
+        )
+
+    def _descargar_de_iol(
+        self, resolved_market: str, simbolo: str, params: dict | None, eligibility_status: str = "supported"
+    ) -> dict:
         raw_rows = self.client.get_titulo_historicos(resolved_market, simbolo, params=params)
         if raw_rows is None:
             return {
@@ -108,7 +115,7 @@ class IOLHistoricalPriceService:
                 "rows_received": 0,
                 "created": 0,
                 "updated": 0,
-                "eligibility_status": support.get("eligibility_status") or "supported",
+                "eligibility_status": eligibility_status,
                 "error": self.client.last_error.get("message") or "IOL historical prices unavailable",
             }
 
@@ -126,7 +133,7 @@ class IOLHistoricalPriceService:
             "created": created,
             "updated": updated,
             "latest_date": latest_date,
-            "eligibility_status": support.get("eligibility_status") or "supported",
+            "eligibility_status": eligibility_status,
             "error": "",
         }
 
@@ -159,13 +166,79 @@ class IOLHistoricalPriceService:
             )
             if ultima_yahoo and not resultado["success"]:
                 return resultado
-            guardadas = IOLHistoricalPriceSnapshot.objects.filter(simbolo=simbolo, mercado=mercado, source="yfinance")
+            guardadas = self._get_precios_del_ultimo_anio().filter(simbolo=simbolo, mercado=mercado, source="yfinance")
             if guardadas.count() > MIN_RUEDAS:
                 return resultado
             # Yahoo tiene unos pocos dias de algunos activos: no alcanza para medir el riesgo.
             de_iol = self._sync_desde_iol(row, ultima_iol)
             return de_iol if de_iol["success"] or not resultado["success"] else resultado
         return self._sync_desde_iol(row, ultima_iol)
+
+    @staticmethod
+    def _get_precios_del_ultimo_anio():
+        """Los mas viejos sirven para medir la ganancia de cada mes; no dicen si hay con que medir el riesgo."""
+        return IOLHistoricalPriceSnapshot.objects.filter(fecha__gte=date.today() - timedelta(days=365))
+
+    def sync_precios_de_periodos(self, pedidos: Iterable[dict]) -> Iterable[dict]:
+        """Completa los precios de cada `{simbolo, mercado, tipo, desde, hasta}`. Lo ya guardado no se vuelve a pedir."""
+        for pedido in pedidos:
+            simbolo = pedido["simbolo"]
+            clase = self.classify_position_for_history(pedido)
+            if not clase["supported"]:
+                yield {"simbolo": simbolo, "estado": "sin_precios", "detalle": clase["reason"]}
+            elif self._esta_cubierto(pedido):
+                yield {"simbolo": simbolo, "estado": "completo", "detalle": ""}
+            else:
+                try:
+                    yield {"simbolo": simbolo, **self._sync_periodo(pedido)}
+                except Exception:
+                    logger.exception("Fallo la descarga de precios historicos de %s", simbolo)
+                    yield {"simbolo": simbolo, "estado": "fallo", "detalle": "error inesperado"}
+
+    def _sync_periodo(self, pedido: dict) -> dict:
+        simbolo, mercado = pedido["simbolo"], pedido["mercado"]
+        yahoo = self.resolve_symbol_history_support_via_yfinance(mercado=mercado, simbolo=simbolo, row=pedido)
+        recibidas, error = 0, ""
+        if yahoo.get("supported"):
+            resultado = self._sync_symbol_history_from_yfinance(
+                mercado=mercado,
+                simbolo=simbolo,
+                params={"desde": pedido["desde"], "hasta": pedido["hasta"]},
+                yfinance_support=yahoo,
+            )
+            recibidas, error = resultado["rows_received"], resultado["error"]
+        if not self._esta_cubierto(pedido):
+            # De a un anio: las series largas pueden venir cortadas.
+            desde = pedido["desde"]
+            while desde <= pedido["hasta"]:
+                hasta = min(desde + timedelta(days=364), pedido["hasta"])
+                resultado = self._descargar_de_iol(mercado, simbolo, {"desde": desde, "hasta": hasta})
+                recibidas += resultado["rows_received"]
+                error = resultado["error"] or error
+                desde = hasta + timedelta(days=1)
+        if not recibidas:
+            return {"estado": "fallo", "detalle": error or "nadie devolvio precios"}
+        cubierto = self._esta_cubierto(pedido)
+        return {"estado": "completo" if cubierto else "parcial", "detalle": f"{recibidas} precios"}
+
+    @classmethod
+    def _esta_cubierto(cls, pedido: dict) -> bool:
+        """Una fuente sola con casi todas las ruedas, hasta el final. Los feriados rondan el 6% de los dias habiles."""
+        habiles = len(pd.bdate_range(pedido["desde"], pedido["hasta"]))
+        ruedas = (
+            IOLHistoricalPriceSnapshot.objects.filter(
+                simbolo=pedido["simbolo"],
+                mercado__iexact=pedido["mercado"],
+                fecha__range=(pedido["desde"], pedido["hasta"]),
+            )
+            .order_by()
+            .values("source")
+            .annotate(ruedas=Count("id"), ultima=Max("fecha"))
+        )
+        reciente = pedido["hasta"] - timedelta(days=MAX_DIAS_ENTRE_PRECIOS)
+        return any(
+            item["ruedas"] >= habiles * cls.COBERTURA_MINIMA and item["ultima"] >= reciente for item in ruedas
+        )
 
     def _sync_desde_iol(self, row: dict, ultima: date | None) -> dict:
         resultado = self._sync_symbol_history_from_iol(
@@ -181,7 +254,7 @@ class IOLHistoricalPriceService:
     def get_estado_precios(self) -> list[dict]:
         """Activos de la cartera que cotizan, con la fecha de su ultimo precio. No consulta a nadie."""
         guardados: dict[tuple[str, str], dict] = {}
-        for item in IOLHistoricalPriceSnapshot.objects.values("simbolo", "mercado", "source").annotate(
+        for item in self._get_precios_del_ultimo_anio().values("simbolo", "mercado", "source").annotate(
             hasta=Max("fecha"), consultado=Max("updated_at"), ruedas=Count("id")
         ):
             clave = (self._normalize_text(item["simbolo"]), self._normalize_text(item["mercado"]))

@@ -51,19 +51,32 @@ def get_flujos(desde: date, hasta: date) -> List[Dict]:
 
 def get_intereses_caucion(desde: date, hasta: date) -> float | None:
     """Intereses, en pesos, de las cauciones liquidadas despues de `desde`. None si falta importar alguna."""
+    cauciones = get_cauciones(desde, hasta)
+    return None if cauciones is None else sum(item["devuelto"] - item["colocado"] for item in cauciones)
+
+
+def get_cauciones(desde: date, hasta: date) -> List[Dict] | None:
+    """Cauciones en pesos liquidadas despues de `desde`. None si falta importar alguna."""
     cobertura = get_cobertura(con_cauciones=True)
     if not cobertura or cobertura[0] > desde + timedelta(days=1):
         return None
-    liquidaciones = list(
-        MovimientoCaucion.objects.filter(
-            tipo=MovimientoCaucion.Tipo.LIQUIDACION, fecha__gt=desde, fecha__lte=hasta, moneda="ARS"
-        )
+    liquidaciones = MovimientoCaucion.objects.filter(
+        tipo=MovimientoCaucion.Tipo.LIQUIDACION, fecha__gt=desde, fecha__lte=hasta, moneda="ARS"
     )
-    colocado = dict(
-        MovimientoCaucion.objects.filter(tipo=MovimientoCaucion.Tipo.COLOCACION).values_list("numero", "monto")
-    )
+    colocaciones = {
+        item.numero: item for item in MovimientoCaucion.objects.filter(tipo=MovimientoCaucion.Tipo.COLOCACION)
+    }
     # Sin la colocacion no se sabe cuanto fue interes.
-    return float(sum(item.monto - colocado[item.numero] for item in liquidaciones if item.numero in colocado))
+    return [
+        {
+            "colocada": colocaciones[item.numero].fecha,
+            "colocado": float(colocaciones[item.numero].monto),
+            "liquidada": item.fecha,
+            "devuelto": float(item.monto),
+        }
+        for item in liquidaciones
+        if item.numero in colocaciones
+    ]
 
 
 def get_flujos_por_fecha(fechas: pd.DatetimeIndex) -> pd.Series:

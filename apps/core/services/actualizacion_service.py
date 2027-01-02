@@ -4,8 +4,11 @@ from __future__ import annotations
 import logging
 from typing import Dict, List
 
+from django.utils import timezone
+
 from apps.core.models import SensitiveActionAudit
 from apps.core.services.benchmark_series_service import BenchmarkSeriesService
+from apps.core.services.ganancias_mensuales import get_precios_necesarios
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.iol_sync_service import IOLSyncService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
@@ -61,7 +64,15 @@ def _actualizar_iol() -> List[str]:
 
 
 def _actualizar_precios_activos() -> Dict[str, str]:
-    return get_motivos(IOLHistoricalPriceService().sync_precios_activos())
+    servicio = IOLHistoricalPriceService()
+    motivos = get_motivos(servicio.sync_precios_activos())
+    # La cartera guardada no detalla la cuenta de EE.UU.: lo que se tiene sale de las operaciones.
+    hoy = timezone.localdate()
+    en_eeuu = [item for item in get_precios_necesarios(hoy) if item["mercado"] != "bcba" and item["hasta"] == hoy]
+    for item in servicio.sync_precios_de_periodos(en_eeuu):
+        if item["estado"] == "fallo":
+            motivos[item["simbolo"]] = item["detalle"]
+    return motivos
 
 
 def get_motivos(resultado: Dict[str, Dict]) -> Dict[str, str]:

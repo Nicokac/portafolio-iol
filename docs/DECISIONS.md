@@ -844,3 +844,28 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - las comisiones no se descuentan de cada activo: quedan en "otros"
 - las cauciones en dolares no suman intereses
 - si falta importar justo la mitad de los titulos de un activo, parece un split 2 a 1 y no se avisa
+
+---
+
+## D-028 - Ganancia por mes y por año
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- Evolucion muestra la ganancia de cada mes y de cada anio en pesos, en dolares MEP y descontada la inflacion. Solo si se puede medir "Desde el principio" (D-027): los meses suman lo mismo que esa tabla, activo por activo
+- lo que habia a fin de cada mes sale de las operaciones; su valor, de los precios historicos. No hacen falta posiciones viejas
+- sin precio cercano se interpola entre los dos conocidos (precios, operaciones y posiciones guardadas). El mes se marca "estimado" si eso supera el 25% de la cartera; un anio, solo si pasa al empezar o al terminar
+- lo operado antes de un split se pasa a titulos de hoy. Los precios se comparan con lo que se pago: asi se reconocen los bonos (cotizan cada 100), los splits sin corregir y los precios de otro instrumento, que no se usan
+- la cuenta de EE.UU. va en una linea, con sus titulos reconstruidos desde las operaciones
+- en dolares y descontada la inflacion, a las cauciones se les resta lo que perdio la plata colocada
+- `sync_iol_historical_prices --desde-inicio` baja una vez los precios de todo lo operado: Yahoo y, si no alcanza, IOL. No repite lo guardado. `actualizar_todo` mantiene lo que se tiene hoy, incluida la cuenta de EE.UU.
+- los precios de mas de un anio no cuentan para saber si alcanza el historial de riesgo
+
+### Riesgo aceptado
+
+- los fondos no tienen precios historicos: entre dos valores conocidos suben parejo
+- letras y bonos vencidos pueden no estar en IOL; quedan estimados
+- no incluye el cambio de valor de la plata sin invertir ni algunas comisiones
+- con mas de un split en el mismo activo no se corrige y la pagina avisa que faltan operaciones
