@@ -17,10 +17,6 @@ def build(**overrides):
         "patrimonio": vacia,
         "uva": vacia,
         "dolar": vacia,
-        "variaciones": 3,
-        "mercado": {},
-        "mercado_hasta": None,
-        "dias_requeridos": 20,
     }
     return build_evolucion_page(**{**data, **overrides})
 
@@ -63,26 +59,10 @@ def test_periods_without_a_nearby_start_are_reported_as_missing():
     assert page["periodos_sin_datos"] == [90, 180, 365]
 
 
-def test_market_comparison_needs_enough_real_prices():
-    mercado = {
-        "tracking_error_annualized": 12.0,
-        "portfolio_return_period": 5.0,
-        "benchmark_return_period": 4.0,
-        "observations": 25,
-    }
-
-    assert build(mercado={**mercado, "benchmark_observations": 10})["metricas"]["mercado_lista"] is False
-    metricas = build(mercado={**mercado, "benchmark_observations": 24})["metricas"]
-    assert (metricas["mercado_lista"], metricas["mercado_referencia"]) == (True, 4.0)
-    reemplazo = {**mercado, "benchmark_observations": 24, "fallback_source": "iol_historical_prices_proxy"}
-    assert build(mercado=reemplazo)["metricas"]["mercado_lista"] is False
-
-
 def test_one_day_is_not_enough():
     page = build(patrimonio=serie(d2026_12_31=1000.0))
 
     assert page["tiene_datos"] is False
-    assert page["metricas"]["dias"] == 3
 
 
 def test_contributions_and_withdrawals_are_not_gains():
@@ -141,13 +121,17 @@ def meses_de_prueba(subas=SUBAS, inicial=1000.0, aporte_en=None, **cambios):
     return meses, valor, flujos
 
 
-def medir_riesgo(meses, final, flujos=(), dolar=None, badlar=None):
+def medir_riesgo(meses, final, flujos=(), **series):
+    """Sin aclarar nada, todo queda quieto y la tasa es 36,5%."""
     dias = pd.date_range("2024-12-25", "2026-02-28")
+    valores = {"dolar": 1000.0, "badlar": 36.5, "uva": 100.0, "spy": 50.0, "dividendos": 1.0}
     return build_riesgo_mensual(
-        meses, final, list(flujos),
-        pd.Series(1000.0, index=dias) if dolar is None else dolar,
-        pd.Series(36.5, index=dias) if badlar is None else badlar,
-    )  # fmt: skip
+        meses, final, list(flujos), **{**{k: pd.Series(v, index=dias) for k, v in valores.items()}, **series}
+    )
+
+
+def opciones(riesgo):
+    return {opcion["clave"]: opcion for opcion in riesgo["opciones"]}
 
 
 def test_monthly_risk_uses_the_gains_of_twelve_full_months():
@@ -200,3 +184,39 @@ def test_monthly_risk_says_what_is_missing():
     # Sin dolar o sin tasa se muestra lo demas.
     riesgo = medir_riesgo(meses, final, dolar=vacia, badlar=vacia)
     assert riesgo["pesos"] and riesgo["dolares"] is None and riesgo["sharpe"] is None
+
+
+def test_options_are_compared_over_the_same_months_in_pesos_and_dollars():
+    meses, final, _ = meses_de_prueba([0.1] + [0.0] * 11)
+    dias = pd.date_range("2024-12-25", "2026-02-28")
+    desde_julio = (dias >= "2025-07-10").astype(float)
+    riesgo = medir_riesgo(
+        meses, final,
+        dolar=pd.Series(1000.0 + 250.0 * desde_julio, index=dias),
+        spy=pd.Series(50.0 + 10.0 * desde_julio, index=dias),
+        dividendos=pd.Series(1.0 + 0.1 * desde_julio, index=dias),
+        uva=pd.Series(100.0 + 30.0 * desde_julio, index=dias),
+    )  # fmt: skip
+    filas = opciones(riesgo)
+
+    assert list(filas) == ["cartera", "spy", "tasa", "inflacion"]
+    assert filas["cartera"]["pesos"]["acumulado"] == pytest.approx(10)
+    assert filas["cartera"]["dolares"]["acumulado"] == pytest.approx((1.1 / 1.25 - 1) * 100)
+    # 20% de precio y 10% de dividendos.
+    assert filas["spy"]["pesos"]["acumulado"] == pytest.approx(32)
+    assert filas["spy"]["dolares"]["acumulado"] == pytest.approx((1.32 / 1.25 - 1) * 100)
+    assert filas["tasa"]["pesos"]["acumulado"] > 36.5
+    assert filas["inflacion"]["pesos"]["acumulado"] == pytest.approx(30)
+    assert filas["inflacion"]["dolares"] is None
+
+
+def test_an_option_without_prices_at_a_month_end_does_not_hide_the_others():
+    meses, final, _ = meses_de_prueba()
+    spy = pd.Series(50.0, index=pd.date_range("2024-12-25", "2026-02-28"))
+    con_hueco = spy[(spy.index < "2025-05-20") | (spy.index > "2025-06-02")]
+    filas = opciones(medir_riesgo(meses, final, spy=con_hueco))
+    assert filas["spy"]["pesos"] is None and filas["spy"]["dolares"] is None
+    assert filas["cartera"]["pesos"] and filas["tasa"]["pesos"] and filas["inflacion"]["pesos"]
+    # Un feriado largo no alcanza para descartarla.
+    sin_feriado = spy[(spy.index < "2025-05-28") | (spy.index > "2025-06-02")]
+    assert opciones(medir_riesgo(meses, final, spy=sin_feriado))["spy"]["pesos"]["acumulado"] == pytest.approx(0)

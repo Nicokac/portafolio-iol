@@ -2,7 +2,7 @@
 {% block title %}Evolución - Portafolio IOL{% endblock %}
 
 {% block content %}
-{% with total=evolucion.total metricas=evolucion.metricas %}
+{% with total=evolucion.total %}
 <section class="dashboard-hero mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
@@ -207,12 +207,32 @@
             <dd>{% if riesgo.pesos %}{{ riesgo.pesos.peor|pct:1 }} en pesos <span class="fw-normal text-muted">({{ riesgo.pesos.peor_mes|date:"M y" }})</span>{% if riesgo.dolares %}<br>{{ riesgo.dolares.peor|pct:1 }} en dólares <span class="fw-normal text-muted">({{ riesgo.dolares.peor_mes|date:"M y" }})</span>{% endif %}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
             <dt data-bs-toggle="tooltip" title="Lo que subió por encima de la tasa BADLAR, en relación con lo que varió (índice de Sharpe), en pesos. Más de 1 es bueno; menos de 0, la tasa rindió más. Son 12 datos: tomalo como una idea, no como un valor exacto.">Resultado según el riesgo</dt>
             <dd>{% if riesgo.sharpe is not None %}{{ riesgo.sharpe|floatformat:1 }}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
-            <dt data-bs-toggle="tooltip" title="Mezcla en pesos de acciones de EE.UU. (SPY), bonos emergentes (EMB) y tasa BADLAR, con los pesos de tu cartera.">Frente al mercado</dt>
-            <dd>{% if metricas.mercado_lista %}{{ metricas.mercado_cartera|pct:1 }} contra {{ metricas.mercado_referencia|pct:1 }}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
         </dl>
+        {% if riesgo.opciones %}
+        <h3 class="h6 mt-4 mb-2">Tu cartera frente a otras opciones</h3>
+        <table class="table table-sm align-middle planeacion-tabla mb-0" id="evolucion-opciones">
+            <thead><tr><th>Opción</th><th class="text-end">En pesos</th><th class="text-end">En dólares</th><th class="text-end">Volatilidad en pesos</th><th class="text-end">Peor mes en pesos</th></tr></thead>
+            <tbody>
+                {% for opcion in riesgo.opciones %}
+                <tr>
+                    <td>{% if opcion.clave == 'cartera' %}<strong>Tu cartera</strong>{% elif opcion.clave == 'spy' %}Bolsa de EE.UU. <span class="small text-muted">CEDEAR de SPY</span>{% elif opcion.clave == 'tasa' %}Tasa BADLAR{% else %}Inflación <span class="small text-muted">UVA</span>{% endif %}</td>
+                    {% if opcion.pesos %}
+                    <td class="text-end" data-label="En pesos"><strong>{{ opcion.pesos.acumulado|pct:1 }}</strong></td>
+                    <td class="text-end" data-label="En dólares">{% if opcion.dolares %}{{ opcion.dolares.acumulado|pct:1 }}{% else %}-{% endif %}</td>
+                    <td class="text-end" data-label="Volatilidad en pesos">{% if opcion.clave == 'inflacion' %}-{% else %}{{ opcion.pesos.volatilidad|pct:1 }}{% endif %}</td>
+                    <td class="text-end" data-label="Peor mes en pesos">{% if opcion.clave == 'inflacion' %}-{% else %}{{ opcion.pesos.peor|pct:1 }}{% endif %}</td>
+                    {% else %}
+                    <td colspan="4" class="text-end text-muted">Faltan precios</td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p class="small text-muted mt-2 mb-0">Lo que rindió cada una en esos mismos 12 meses. SPY incluye dividendos y no descuenta impuestos ni comisiones. Un solo año no alcanza para juzgar una estrategia.</p>
+        {% endif %}
         {% if riesgo.falta %}
         <p class="small text-muted mt-3 mb-0">
-            La volatilidad sale de tus ganancias en 12 meses completos.
+            La volatilidad y la comparación salen de tus ganancias en 12 meses completos.
             {% if riesgo.falta == 'movimientos' %}Hace falta importar los movimientos de IOL desde tu primera operación.
             {% elif riesgo.falta == 'meses' %}Por ahora hay {{ riesgo.meses }}.
             {% elif riesgo.falta == 'precios' %}En alguno de los últimos 12 faltan precios de muchos activos.
@@ -220,12 +240,6 @@
         </p>
         {% endif %}
         {% endwith %}
-        {% if not metricas.mercado_lista %}
-        <p class="small text-muted mt-3 mb-0">
-            {% if metricas.dias < metricas.dias_requeridos %}La comparación con el mercado necesita {{ metricas.dias_requeridos }} variaciones de un día hábil al siguiente; en el último año hay {{ metricas.dias }}.{% endif %}
-            {% if metricas.mercado_hasta %}Los precios del mercado llegan hasta el {{ metricas.mercado_hasta|date:"d/m/y" }}.{% else %}No hay precios del mercado cargados.{% endif %}
-        </p>
-        {% endif %}
     </div></div>
 </section>
 

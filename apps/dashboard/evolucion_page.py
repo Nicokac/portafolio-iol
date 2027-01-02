@@ -1,5 +1,6 @@
 """Datos de Evolucion: como cambio el patrimonio frente a la inflacion y al dolar."""
 from datetime import date
+from math import prod
 from typing import Dict, List
 
 import pandas as pd
@@ -12,8 +13,6 @@ TOLERANCIA_RELATIVA = 0.1
 ANTIGUEDAD_MAXIMA_DIAS = 7
 # Dias que puede haber entre el ultimo movimiento importado y la ultima foto del patrimonio.
 MARGEN_COBERTURA_DIAS = 7
-# Parte de los dias que necesita precio real de SPY para mostrar la comparacion.
-COBERTURA_MINIMA_MERCADO = 0.8
 MESES_RIESGO = 12
 
 
@@ -22,17 +21,12 @@ def build_evolucion_page(
     patrimonio: pd.Series,
     uva: pd.Series,
     dolar: pd.Series,
-    variaciones: int,
-    mercado: Dict,
-    mercado_hasta: date | None,
-    dias_requeridos: int,
     dolar_nombre: str = "oficial",
     flujos: List[Dict] | None = None,
     cobertura: tuple[date, date] | None = None,
 ) -> Dict:
     page = {
         "tiene_datos": len(patrimonio) >= 2,
-        "metricas": _build_metricas(variaciones, mercado, mercado_hasta, dias_requeridos),
         "dolar_nombre": dolar_nombre,
         "cobertura_hasta": cobertura[1] if cobertura else None,
     }
@@ -63,7 +57,15 @@ def build_evolucion_page(
 
 
 def build_riesgo_mensual(
-    meses: List[Dict] | None, final: float, flujos: List[Dict], dolar: pd.Series, badlar: pd.Series
+    meses: List[Dict] | None,
+    final: float,
+    flujos: List[Dict],
+    *,
+    dolar: pd.Series,
+    badlar: pd.Series,
+    uva: pd.Series,
+    spy: pd.Series,
+    dividendos: pd.Series,
 ) -> Dict:
     """Cuanto vario el patrimonio de un mes a otro en los ultimos 12 meses completos.
 
@@ -96,46 +98,82 @@ def build_riesgo_mensual(
     if any(flujo["monto"] is None for fila in filas for flujo in fila["flujos"]):
         return {"falta": "aportes"}
 
-    pesos = _medir_variacion(filas)
+    pesos, dolares = _resumir(_rendimientos(filas)), _resumir(_rendimientos(filas, dolar))
+    tasa = _rendimientos_tasa(filas, badlar)
     return {
         "falta": None,
         "desde": filas[-1]["mes"]["mes"],
         "hasta": filas[0]["mes"]["mes"],
         "pesos": pesos,
-        "dolares": _medir_variacion(filas, dolar),
-        "sharpe": _medir_sharpe(filas, pesos, badlar),
+        "dolares": dolares,
+        "sharpe": (
+            (pesos["promedio"] - float(tasa.mean())) * 12 / pesos["volatilidad"]
+            if pesos and pesos["volatilidad"] and tasa is not None
+            else None
+        ),
+        "opciones": [
+            {"clave": "cartera", "pesos": pesos, "dolares": dolares},
+            _build_opcion("spy", _rendimientos_serie(filas, spy, dividendos), filas, dolar),
+            _build_opcion("tasa", tasa, filas, dolar),
+            {"clave": "inflacion", "pesos": _resumir(_rendimientos_serie(filas, uva)), "dolares": None},
+        ],
     }
 
 
-def _medir_variacion(filas: List[Dict], unidad: pd.Series | None = None) -> Dict | None:
-    """Volatilidad anual y peor mes, en porcentaje."""
+def _rendimientos(filas: List[Dict], unidad: pd.Series | None = None) -> pd.Series | None:
+    """Rendimiento de la cartera en cada mes, en porcentaje."""
     rendimientos = []
     for fila in filas:
         flujos = [(pd.Timestamp(flujo["fecha"]), flujo["monto"]) for flujo in fila["flujos"]]
         medida = _medir(fila["inicial"], fila["final"], flujos, fila["desde"], fila["hasta"], unidad)
-        if not medida or medida["pct"] is None:
-            return None
-        rendimientos.append(medida["pct"])
-    serie = pd.Series(rendimientos, index=[fila["mes"]["mes"] for fila in filas])
-    return {
-        "volatilidad": float(serie.std()) * 12**0.5,
-        "promedio": float(serie.mean()),
-        "peor": float(serie.min()),
-        "peor_mes": serie.idxmin(),
-    }
+        rendimientos.append(medida["pct"] if medida else None)
+    return _por_mes(filas, rendimientos)
 
 
-def _medir_sharpe(filas: List[Dict], pesos: Dict | None, badlar: pd.Series) -> float | None:
-    """Lo que rindio por encima de la BADLAR, por cada punto de volatilidad."""
-    if not pesos or not pesos["volatilidad"]:
-        return None
-    tasas = []
+def _rendimientos_serie(filas: List[Dict], *niveles: pd.Series) -> pd.Series | None:
+    """Lo que subio en cada mes algo que vale el producto de esos niveles."""
+    rendimientos = []
     for fila in filas:
-        del_mes = badlar[(badlar.index > fila["desde"]) & (badlar.index <= fila["hasta"])]
-        if del_mes.empty:
-            return None
-        tasas.append(float(del_mes.mean()) / 365 * (fila["hasta"] - fila["desde"]).days)
-    return (pesos["promedio"] - sum(tasas) / len(tasas)) * 12 / pesos["volatilidad"]
+        ratios = [_ratio(nivel, fila["desde"], fila["hasta"]) for nivel in niveles]
+        rendimientos.append((prod(ratios) - 1) * 100 if all(ratios) else None)
+    return _por_mes(filas, rendimientos)
+
+
+def _rendimientos_tasa(filas: List[Dict], tasa: pd.Series) -> pd.Series | None:
+    rendimientos = []
+    for fila in filas:
+        del_mes = tasa[(tasa.index > fila["desde"]) & (tasa.index <= fila["hasta"])]
+        dias = (fila["hasta"] - fila["desde"]).days
+        rendimientos.append(float(del_mes.mean()) / 365 * dias if len(del_mes) else None)
+    return _por_mes(filas, rendimientos)
+
+
+def _por_mes(filas: List[Dict], rendimientos: List[float | None]) -> pd.Series | None:
+    """Con un solo mes sin dato no hay un anio que comparar."""
+    if None in rendimientos:
+        return None
+    return pd.Series(rendimientos, index=[fila["mes"]["mes"] for fila in filas], dtype=float)
+
+
+def _build_opcion(clave: str, pesos: pd.Series | None, filas: List[Dict], dolar: pd.Series) -> Dict:
+    suba_dolar = _rendimientos_serie(filas, dolar)
+    en_dolares = None
+    if pesos is not None and suba_dolar is not None:
+        en_dolares = ((1 + pesos / 100) / (1 + suba_dolar / 100) - 1) * 100
+    return {"clave": clave, "pesos": _resumir(pesos), "dolares": _resumir(en_dolares)}
+
+
+def _resumir(rendimientos: pd.Series | None) -> Dict | None:
+    """Lo acumulado en el periodo, la volatilidad anual y el peor mes, en porcentaje."""
+    if rendimientos is None:
+        return None
+    return {
+        "acumulado": (float((1 + rendimientos / 100).prod()) - 1) * 100,
+        "volatilidad": float(rendimientos.std()) * 12**0.5,
+        "promedio": float(rendimientos.mean()),
+        "peor": float(rendimientos.min()),
+        "peor_mes": rendimientos.idxmin(),
+    }
 
 
 def _recortar_a_cobertura(patrimonio: pd.Series, cobertura: tuple[date, date] | None) -> pd.Series:
@@ -266,24 +304,3 @@ def _nivel(serie: pd.Series, fecha: pd.Timestamp) -> float | None:
 def _ratio(serie: pd.Series, desde: pd.Timestamp, hasta: pd.Timestamp) -> float | None:
     inicial, final = _nivel(serie, desde), _nivel(serie, hasta)
     return final / inicial if inicial and final else None
-
-
-def _build_metricas(variaciones: int, mercado: Dict, mercado_hasta: date | None, dias_requeridos: int) -> Dict:
-    dias_mercado = int(mercado.get("observations") or 0)
-    dias_con_precio = int(mercado.get("benchmark_observations") or 0)
-    mercado_lista = (
-        mercado.get("tracking_error_annualized") is not None
-        # Con precios viejos de la cartera actual no es el rendimiento que tuvo.
-        and not mercado.get("fallback_source")
-        and dias_mercado >= dias_requeridos
-        and dias_con_precio >= dias_mercado * COBERTURA_MINIMA_MERCADO
-    )
-    return {
-        "dias": variaciones,
-        "dias_requeridos": dias_requeridos,
-        "mercado_lista": mercado_lista,
-        "mercado_cartera": mercado.get("portfolio_return_period") if mercado_lista else None,
-        "mercado_referencia": mercado.get("benchmark_return_period") if mercado_lista else None,
-        "mercado_distancia": mercado.get("tracking_error_annualized") if mercado_lista else None,
-        "mercado_hasta": mercado_hasta,
-    }

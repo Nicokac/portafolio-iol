@@ -32,15 +32,14 @@ from apps.core.services.ganancias_activos import (
     medir_ganancia_en_pesos,
 )
 from apps.core.services.ganancias_mensuales import get_ganancias_mensuales
-from apps.core.services.patrimonio_history import build_patrimonio_series, daily_returns
+from apps.core.services.patrimonio_history import build_patrimonio_series
 from apps.core.services.iol_mep_service import IOLMEPService
 from apps.core.services.finviz import (
     FinvizOpportunityWatchlistService,
     FinvizPortfolioOverlayService,
     FinvizScoringService,
 )
-from apps.core.services.risk.volatility_service import VolatilityService
-from apps.core.services.performance.tracking_error import TrackingErrorService
+from apps.core.services.retornos_activos import get_precios_historicos, sin_cambios_de_ratio
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
 from apps.core.services.candidate_asset_ranking_service import CandidateAssetRankingService
 from apps.core.services.incremental_proposal_contracts import (
@@ -714,8 +713,6 @@ def get_estado_datos() -> Dict:
     return build_estado_datos(
         filas=filas,
         dias_guardados=len(patrimonio),
-        variaciones=len(daily_returns(patrimonio)),
-        variaciones_requeridas=VolatilityService.MIN_OBSERVATIONS,
         ultima_automatica={"fecha": ultima.created_at, "ok": ultima.status == "success"} if ultima else None,
         fotos_inconsistentes=[item["fecha"] for item in integridad["valuation_inconsistencies"]],
     )
@@ -889,7 +886,6 @@ def get_evolucion_page(days: int = 365) -> Dict:
 
     def build():
         desde = timezone.now().date() - timedelta(days=days + 7)
-        ultimo_precio = BenchmarkSnapshot.objects.filter(benchmark_key="cedear_usa").aggregate(hasta=Max("fecha"))
         patrimonio = build_patrimonio_series(days)
         tiene_datos = len(patrimonio) >= 2
         dolar = get_dolar(
@@ -903,10 +899,6 @@ def get_evolucion_page(days: int = 365) -> Dict:
             uva=_get_macro_series("uva", desde),
             dolar=dolar["serie"],
             dolar_nombre=dolar["nombre"],
-            variaciones=len(daily_returns(patrimonio)),
-            mercado=TrackingErrorService().calculate(days=days),
-            mercado_hasta=ultimo_precio["hasta"],
-            dias_requeridos=VolatilityService.MIN_OBSERVATIONS,
         )
         page["ganancias"] = build_ganancias_periodos(page, get_ganancias, get_intereses_caucion)
         page["ganancias_inicio"] = build_ganancias_desde_inicio(page, get_ganancias_desde_inicio, get_intereses_caucion)
@@ -923,12 +915,17 @@ def _get_riesgo_mensual(meses: List[Dict] | None, total: Dict) -> Dict:
     hasta = total["hasta"]
     # Los 12 meses completos anteriores y el que esta en curso, con unos dias de margen para el dolar.
     desde = (pd.Timestamp(hasta) - pd.DateOffset(months=MESES_RIESGO + 1)).date() - timedelta(days=7)
+    spy = get_precios_historicos({"SPY"}, desde).get("SPY")
     return build_riesgo_mensual(
         meses=meses,
         final=total["final"],
         flujos=get_flujos(desde, hasta),
         dolar=get_dolar(desde, hasta)["serie"],
         badlar=_get_macro_series("badlar_privada", desde),
+        uva=_get_macro_series("uva", desde),
+        # El CEDEAR y no SPY por el MEP: es lo que se puede comprar, y sigue a otro dolar (D-034).
+        spy=sin_cambios_de_ratio(spy) if spy is not None else pd.Series(dtype=float, index=pd.DatetimeIndex([])),
+        dividendos=BenchmarkSeriesService().get_dividend_levels("cedear_usa", desde),
     )
 
 

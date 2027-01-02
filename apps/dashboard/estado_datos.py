@@ -33,8 +33,6 @@ def build_estado_datos(
     *,
     filas: List[Dict],
     dias_guardados: int,
-    variaciones: int,
-    variaciones_requeridas: int,
     ultima_automatica: Dict | None,
     fotos_inconsistentes: List[date],
 ) -> Dict:
@@ -42,8 +40,6 @@ def build_estado_datos(
         "filas": filas,
         "pendientes": [fila["nombre"] for fila in filas if fila["estado"] in {ATRASADO, FALTA}],
         "dias_guardados": dias_guardados,
-        "variaciones": variaciones,
-        "variaciones_requeridas": variaciones_requeridas,
         "ultima_automatica": ultima_automatica,
         "fotos_inconsistentes": fotos_inconsistentes,
     }

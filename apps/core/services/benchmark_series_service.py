@@ -142,6 +142,26 @@ class BenchmarkSeriesService:
         growth = float(last.adjusted_close) / float(first.adjusted_close)
         return {"annual_return_pct": (growth ** (1 / years) - 1) * 100.0, "since": first.fecha}
 
+    def get_dividend_levels(self, benchmark_key: str, since) -> pd.Series:
+        """Cuanto suman los dividendos: precio ajustado sobre precio de cierre, por semana."""
+        rows = list(
+            BenchmarkSnapshot.objects.filter(
+                benchmark_key=benchmark_key,
+                source=ParametrosBenchmark.HISTORICAL_SERIES[benchmark_key]["provider"],
+                interval="weekly_adjusted",
+                fecha__gte=since,
+                close__gt=0,
+                adjusted_close__gt=0,
+            )
+            .order_by("fecha")
+            .values_list("fecha", "close", "adjusted_close")
+        )
+        return pd.Series(
+            [float(adjusted) / float(close) for _, close, adjusted in rows],
+            index=pd.to_datetime([fecha for fecha, _, _ in rows]),
+            dtype=float,
+        )
+
     def build_returns(self, benchmark_key: str, dates: Iterable[pd.Timestamp], interval: str = "daily") -> pd.Series:
         normalized_dates = pd.to_datetime(list(dates))
         if len(normalized_dates) == 0:

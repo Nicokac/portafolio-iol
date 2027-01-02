@@ -48,7 +48,7 @@ def get_retornos_activos(simbolos: Iterable[str], dias: int = DIAS_HISTORIAL) ->
             retornos[simbolo] = variaciones
             pendientes.discard(simbolo)
 
-    for simbolo, precios in _get_precios_historicos(pendientes, desde).items():
+    for simbolo, precios in get_precios_historicos(pendientes, desde).items():
         agregar(simbolo, precios)
 
     dolar = get_dolar(desde, hasta)["serie"] if fondos_en_dolares else pd.Series(dtype=float)
@@ -74,6 +74,13 @@ def calcular_variaciones(precios: pd.Series) -> pd.Series:
     return (factor - 1)[validas]
 
 
+def sin_cambios_de_ratio(precios: pd.Series) -> pd.Series:
+    """Los mismos precios, llevados al ratio de hoy."""
+    factor = precios / precios.shift(1)
+    saltos = factor.where(~factor.between(1 / FACTOR_MAXIMO, FACTOR_MAXIMO, inclusive="neither"), 1).fillna(1)
+    return precios * saltos.iloc[::-1].cumprod().iloc[::-1].shift(-1, fill_value=1)
+
+
 def _sin_dias_de_pago(simbolo: str, variaciones: pd.Series) -> pd.Series:
     """El precio del bono baja por lo que pago: el 8/7/2026 GD30 cayo 13% sin que nadie perdiera plata."""
     if variaciones.empty or not _BONO_CANJE.match(simbolo):
@@ -86,7 +93,8 @@ def _sin_dias_de_pago(simbolo: str, variaciones: pd.Series) -> pd.Series:
     return variaciones[~cerca]
 
 
-def _get_precios_historicos(simbolos: set[str], desde: date) -> dict[str, pd.Series]:
+def get_precios_historicos(simbolos: set[str], desde: date) -> dict[str, pd.Series]:
+    """Cierres en el mercado local, de la fuente con mas datos."""
     # Como numero comun: convertir miles de filas a Decimal demora la pagina.
     filas = pd.DataFrame(
         IOLHistoricalPriceSnapshot.objects.filter(simbolo__in=simbolos, fecha__gte=desde)

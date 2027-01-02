@@ -972,10 +972,30 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - el valor al empezar cada mes se calcula hacia atras desde el patrimonio de hoy, restando lo ganado y lo aportado
 - el resultado segun el riesgo (Sharpe) usa esos 12 meses contra la BADLAR
 - sin 12 meses completos, o si en alguno falta el precio de muchos activos, dice "Falta historial" y por que
-- antes las dos paginas necesitaban 20 dias habiles seguidos sincronizados. Solo la comparacion con el mercado los sigue usando
+- antes las dos paginas necesitaban 20 dias habiles seguidos sincronizados
 
 ### Riesgo aceptado
 
 - 12 datos dan una idea, no un valor exacto
 - las variaciones mensuales no muestran caidas que se recuperaron dentro del mes
 - comisiones y dolares en cuenta no estan en la ganancia de cada mes, asi que el valor inicial es aproximado
+
+---
+
+## D-034 - Evolucion compara la cartera con lo que se podria haber comprado
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- una tabla compara la cartera con el CEDEAR de SPY, la tasa BADLAR y la inflacion, en los mismos 12 meses que la volatilidad (D-033)
+- la bolsa de EE.UU. es el precio local del CEDEAR, no SPY pasado a pesos con el MEP: los CEDEARs siguen al contado con liqui y los dos dolares no suben igual
+- los dividendos salen de la serie semanal de SPY (precio ajustado sobre precio de cierre). La diaria puede tener huecos
+- si falta un precio a menos de 7 dias de un fin de mes, esa fila dice "Faltan precios" y las demas se muestran igual
+- reemplaza a la mezcla de SPY, bonos emergentes y BADLAR, que pedia 20 dias seguidos sincronizados. La API conserva esa cuenta
+
+### Riesgo aceptado
+
+- los precios del CEDEAR de SPY se actualizan mientras este en la cartera. Si se vende, la fila va a decir "Faltan precios"
+- no descuenta impuestos ni comisiones de las alternativas
