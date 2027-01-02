@@ -875,12 +875,19 @@ def _make_position(simbolo, tipo):
     ActivoPortafolioSnapshot.objects.filter(pk=activo.pk).update(tipo=tipo)
 
 
+@pytest.fixture
+def sin_referencia(monkeypatch):
+    """Solo la cartera: el CEDEAR de referencia tiene sus propias pruebas."""
+    monkeypatch.setattr(IOLHistoricalPriceService, "_es_referencia", lambda self, row: True)
+    monkeypatch.setattr(IOLHistoricalPriceService, "_cubre_el_principio", lambda self, pedido: True)
+
+
 def _serie(*dias, cierre=100.0):
     return [{"fecha": dia, "close": cierre, "volume": 10} for dia in dias]
 
 
 @pytest.mark.django_db
-def test_sync_precios_asks_iol_when_yahoo_has_only_a_few_days():
+def test_sync_precios_asks_iol_when_yahoo_has_only_a_few_days(sin_referencia):
     _make_position("XLV", "CEDEARS")
     client = Mock()
     client.get_titulo.return_value = {"simbolo": "XLV", "mercado": "bcba", "tipo": "CEDEARS"}
@@ -901,7 +908,7 @@ def test_sync_precios_asks_iol_when_yahoo_has_only_a_few_days():
 
 
 @pytest.mark.django_db
-def test_sync_precios_asks_yahoo_only_for_new_days_and_skips_funds(monkeypatch):
+def test_sync_precios_asks_yahoo_only_for_new_days_and_skips_funds(monkeypatch, sin_referencia):
     monkeypatch.setattr("apps.core.services.iol_historical_price_service.MIN_RUEDAS", 1)
     _make_position("AAPL", "CEDEARS")
     _make_position("IOLDOLD", "FondoComundeInversion")
@@ -921,7 +928,7 @@ def test_sync_precios_asks_yahoo_only_for_new_days_and_skips_funds(monkeypatch):
 
 
 @pytest.mark.django_db
-def test_sync_precios_isolates_failures_and_falls_back_to_iol():
+def test_sync_precios_isolates_failures_and_falls_back_to_iol(sin_referencia):
     _make_position("DISN", "CEDEARS")
     _make_position("GD30", "TitulosPublicos")
     _make_position("KO", "CEDEARS")
@@ -949,6 +956,43 @@ def test_sync_precios_isolates_failures_and_falls_back_to_iol():
     assert resultados["GD30"]["error"] == "IOL no devolvio precios"
     estado = {item["posicion"]["simbolo"]: item["hasta"] for item in service.get_estado_precios()}
     assert estado == {"DISN": date(2026, 3, 19), "GD30": None, "KO": None}
+
+
+def _yahoo_de_prueba(pedidos):
+    """Responde como Yahoo: sin fechas devuelve un anio; con fechas, lo pedido."""
+    hoy = date.today()
+
+    def responder(*, ticker, params=None):
+        pedidos.append((ticker, params))
+        params = params or {}
+        desde = params.get("desde") or params.get("fecha_desde") or hoy - timedelta(days=365)
+        return _serie(*[dia.date() for dia in pd.bdate_range(desde, hoy)])
+
+    return responder
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("en_cartera", [True, False])
+def test_reference_cedear_is_updated_whether_or_not_it_is_held(en_cartera):
+    _make_position("SPY" if en_cartera else "KO", "CEDEARS")
+    service, pedidos = IOLHistoricalPriceService(client=Mock()), []
+    service._get_yfinance_historical_rows = _yahoo_de_prueba(pedidos)
+
+    resultados = service.sync_precios_activos()
+
+    assert list(resultados) == (["SPY"] if en_cartera else ["KO", "SPY"])
+    assert all(item["success"] for item in resultados.values())
+    # Un anio no alcanza para 12 meses completos: lo que falta se pide una sola vez.
+    primero = IOLHistoricalPriceSnapshot.objects.filter(simbolo="SPY", mercado="bcba").earliest("fecha").fecha
+    assert (date.today() - primero).days >= 400
+    assert [ticker for ticker, _ in pedidos].count("SPY.BA") == 2
+
+    pedidos.clear()
+    service.sync_precios_activos()
+    de_spy = [params for ticker, params in pedidos if ticker == "SPY.BA"]
+    assert len(de_spy) == 1 and "fecha_desde" in de_spy[0]
+    # En la pagina siguen figurando solo los activos que se tienen.
+    assert [item["posicion"]["simbolo"] for item in service.get_estado_precios()] == ["SPY" if en_cartera else "KO"]
 
 
 def test_yahoo_rows_without_volume_are_not_trading_days(monkeypatch):

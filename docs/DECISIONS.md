@@ -992,10 +992,10 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - una tabla compara la cartera con el CEDEAR de SPY, la tasa BADLAR y la inflacion, en los mismos 12 meses que la volatilidad (D-033)
 - la bolsa de EE.UU. es el precio local del CEDEAR, no SPY pasado a pesos con el MEP: los CEDEARs siguen al contado con liqui y los dos dolares no suben igual
 - los dividendos salen de la serie semanal de SPY (precio ajustado sobre precio de cierre). La diaria puede tener huecos
+- los precios del CEDEAR de SPY se bajan con los de la cartera, aunque no se lo tenga. Si no cubren los 12 meses, se completan
 - si falta un precio a menos de 7 dias de un fin de mes, esa fila dice "Faltan precios" y las demas se muestran igual
 - reemplaza a la mezcla de SPY, bonos emergentes y BADLAR, que pedia 20 dias seguidos sincronizados. La API conserva esa cuenta
 
 ### Riesgo aceptado
 
-- los precios del CEDEAR de SPY se actualizan mientras este en la cartera. Si se vende, la fila va a decir "Faltan precios"
 - no descuenta impuestos ni comisiones de las alternativas

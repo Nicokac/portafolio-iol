@@ -33,6 +33,9 @@ class ParametrosBenchmark:
         "funds_usd": 0.03,
     }
 
+    # CEDEAR con el que Evolucion compara la cartera (D-034). Sus precios se bajan aunque no se lo tenga.
+    LOCAL_STOCK_REFERENCE = "SPY"
+
     DEFAULT_WEIGHTS = {
         "cedear_usa": 0.40,
         "bonos_ar": 0.35,

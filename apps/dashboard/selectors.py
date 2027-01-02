@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from apps.portafolio_iol.selectors import build_portafolio_row
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
+from apps.core.config.parametros_benchmark import ParametrosBenchmark
 from apps.core.models import Alert, BenchmarkSnapshot, MacroSeriesSnapshot, PortfolioParameters
 from apps.core.services.iol_historical_price_service import IOLHistoricalPriceService
 from apps.core.services.iol_fci_catalog_service import IOLFCICatalogService
@@ -915,7 +916,8 @@ def _get_riesgo_mensual(meses: List[Dict] | None, total: Dict) -> Dict:
     hasta = total["hasta"]
     # Los 12 meses completos anteriores y el que esta en curso, con unos dias de margen para el dolar.
     desde = (pd.Timestamp(hasta) - pd.DateOffset(months=MESES_RIESGO + 1)).date() - timedelta(days=7)
-    spy = get_precios_historicos({"SPY"}, desde).get("SPY")
+    simbolo = ParametrosBenchmark.LOCAL_STOCK_REFERENCE
+    spy = get_precios_historicos({simbolo}, desde).get(simbolo)
     return build_riesgo_mensual(
         meses=meses,
         final=total["final"],

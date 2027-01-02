@@ -11,6 +11,7 @@ from django.db import transaction
 from django.db.models import Count, Max
 from django.utils import timezone
 
+from apps.core.config.parametros_benchmark import ParametrosBenchmark
 from apps.core.models import IOLHistoricalPriceSnapshot
 from apps.core.services.iol_api_client import IOLAPIClient
 from apps.core.services.retornos_activos import MAX_DIAS_ENTRE_PRECIOS, MIN_RUEDAS
@@ -38,6 +39,8 @@ class IOLHistoricalPriceService:
 
     CASH_MANAGEMENT_SYMBOLS = {"ADBAICA", "IOLPORA", "PRPEDOB"}
     YFINANCE_SUPPORTED_PATRIMONIAL_TYPES = {"EQUITY", "ETF"}
+    # Los 12 meses completos que compara Evolucion, mas el que esta en curso y unos dias de margen.
+    DIAS_REFERENCIA = 405
     COBERTURA_MINIMA = 0.8
     MARKET_SNAPSHOT_CACHE_KEY = "iol:current_portfolio_market_snapshot:v1"
     MARKET_SNAPSHOT_CACHE_TTL_SECONDS = 300
@@ -138,20 +141,52 @@ class IOLHistoricalPriceService:
         }
 
     def sync_precios_activos(self) -> dict[str, dict]:
-        """Precios de la cartera actual: un anio la primera vez y despues lo nuevo.
+        """Precios de la cartera actual y del CEDEAR de referencia: un anio la primera vez y despues lo nuevo.
 
         Un activo que falla no frena a los demas. Lo que Yahoo no tiene se pide a IOL.
         """
         resultados = {}
-        for estado in self.get_estado_precios():
+        referencia = self._get_pedido_referencia()
+        estados = self.get_estado_precios()
+        if not any(self._es_referencia(estado["posicion"]) for estado in estados):
+            estados.append(self._get_estado(referencia, self._get_guardados()))
+        for estado in estados:
             row = estado["posicion"]
             simbolo, mercado = row["simbolo"], row["mercado"]
             try:
                 resultados[simbolo] = self._sync_precio_activo(row, estado["ultima_yahoo"], estado["ultima_iol"])
+                if self._es_referencia(row) and not self._cubre_el_principio(referencia):
+                    self._sync_periodo(referencia)
             except Exception:
                 logger.exception("Fallo la descarga de precios de %s:%s", mercado, simbolo)
                 resultados[simbolo] = {"success": False, "simbolo": simbolo, "error": "error inesperado"}
         return resultados
+
+    @classmethod
+    def _get_pedido_referencia(cls) -> dict:
+        hoy = date.today()
+        return {
+            "simbolo": ParametrosBenchmark.LOCAL_STOCK_REFERENCE,
+            "mercado": "bcba",
+            "tipo": "CEDEARS",
+            "desde": hoy - timedelta(days=cls.DIAS_REFERENCIA),
+            "hasta": hoy,
+        }
+
+    @classmethod
+    def _cubre_el_principio(cls, pedido: dict) -> bool:
+        """`_esta_cubierto` tolera que falte el 20% de las ruedas; si es el principio, falta un mes para comparar."""
+        primeros = pedido["desde"] + timedelta(days=MAX_DIAS_ENTRE_PRECIOS)
+        return cls._esta_cubierto(pedido) and IOLHistoricalPriceSnapshot.objects.filter(
+            simbolo=pedido["simbolo"], mercado__iexact=pedido["mercado"], fecha__range=(pedido["desde"], primeros)
+        ).exists()
+
+    @classmethod
+    def _es_referencia(cls, row: dict) -> bool:
+        return (cls._normalize_text(row["simbolo"]), cls._normalize_text(row["mercado"])) == (
+            ParametrosBenchmark.LOCAL_STOCK_REFERENCE,
+            "BCBA",
+        )
 
     def _sync_precio_activo(self, row: dict, ultima_yahoo: date | None, ultima_iol: date | None) -> dict:
         simbolo, mercado = row["simbolo"], row["mercado"]
@@ -253,28 +288,33 @@ class IOLHistoricalPriceService:
 
     def get_estado_precios(self) -> list[dict]:
         """Activos de la cartera que cotizan, con la fecha de su ultimo precio. No consulta a nadie."""
+        guardados = self._get_guardados()
+        return [
+            self._get_estado(row, guardados)
+            for row in self._get_latest_position_rows()
+            if self.classify_position_for_history(row)["supported"]
+        ]
+
+    def _get_guardados(self) -> dict[tuple[str, str], dict]:
         guardados: dict[tuple[str, str], dict] = {}
         for item in self._get_precios_del_ultimo_anio().values("simbolo", "mercado", "source").annotate(
             hasta=Max("fecha"), consultado=Max("updated_at"), ruedas=Count("id")
         ):
             clave = (self._normalize_text(item["simbolo"]), self._normalize_text(item["mercado"]))
             guardados.setdefault(clave, {})[item["source"]] = item
-        estados = []
-        for row in self._get_latest_position_rows():
-            if not self.classify_position_for_history(row)["supported"]:
-                continue
-            fuentes = guardados.get((self._normalize_text(row["simbolo"]), self._normalize_text(row["mercado"])), {})
-            estados.append(
-                {
-                    "posicion": row,
-                    "hasta": max((item["hasta"] for item in fuentes.values()), default=None),
-                    "consultado": max((item["consultado"] for item in fuentes.values()), default=None),
-                    "suficientes": any(item["ruedas"] > MIN_RUEDAS for item in fuentes.values()),
-                    "ultima_yahoo": fuentes.get("yfinance", {}).get("hasta"),
-                    "ultima_iol": fuentes.get("iol", {}).get("hasta"),
-                }
-            )
-        return estados
+        return guardados
+
+    @classmethod
+    def _get_estado(cls, row: dict, guardados: dict[tuple[str, str], dict]) -> dict:
+        fuentes = guardados.get((cls._normalize_text(row["simbolo"]), cls._normalize_text(row["mercado"])), {})
+        return {
+            "posicion": row,
+            "hasta": max((item["hasta"] for item in fuentes.values()), default=None),
+            "consultado": max((item["consultado"] for item in fuentes.values()), default=None),
+            "suficientes": any(item["ruedas"] > MIN_RUEDAS for item in fuentes.values()),
+            "ultima_yahoo": fuentes.get("yfinance", {}).get("hasta"),
+            "ultima_iol": fuentes.get("iol", {}).get("hasta"),
+        }
 
     @staticmethod
     def _save_rows(simbolo: str, mercado: str, source: str, rows: list[dict]) -> tuple[int, int]:
