@@ -164,7 +164,7 @@ class ScenarioAnalysisService:
                         high_threshold=self.TECH_VULNERABILITY_HIGH_THRESHOLD,
                     ),
                     title="Vulnerabilidad alta a shock tech",
-                    description="Un shock concentrado en tecnologia tendria impacto material sobre el portafolio actual.",
+                    description="Un shock concentrado en tecnología tendría impacto material sobre el portafolio actual.",
                     affected_scope="portfolio",
                     evidence={
                         "scenario_key": "tech_shock",
@@ -186,7 +186,7 @@ class ScenarioAnalysisService:
                         high_threshold=self.ARGENTINA_VULNERABILITY_HIGH_THRESHOLD,
                     ),
                     title="Vulnerabilidad alta a stress Argentina",
-                    description="Un escenario adverso local tendria impacto relevante sobre la cartera actual.",
+                    description="Un escenario adverso local tendría impacto relevante sobre la cartera actual.",
                     affected_scope="portfolio",
                     evidence={
                         "scenario_key": "argentina_stress",
@@ -207,8 +207,8 @@ class ScenarioAnalysisService:
                         medium_threshold=self.ARS_VULNERABILITY_MEDIUM_THRESHOLD,
                         high_threshold=self.ARS_VULNERABILITY_HIGH_THRESHOLD,
                     ),
-                    title="Vulnerabilidad a devaluacion ARS",
-                    description="La exposicion local en ARS domina frente al beneficio de activos dolarizados.",
+                    title="Vulnerabilidad a devaluación ARS",
+                    description="La exposición local en ARS domina frente al beneficio de activos dolarizados.",
                     affected_scope="portfolio",
                     evidence={
                         "scenario_key": "ars_devaluation",

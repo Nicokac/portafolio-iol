@@ -138,7 +138,7 @@ def test_score_asset_highlights_overlay_risks_when_consensus_and_insiders_are_we
     scored = FinvizScoringService().score_asset(item)
 
     assert "consenso adverso" in scored["overlay_risk_summary"].lower()
-    assert "presion regulatoria" in scored["overlay_risk_summary"].lower()
+    assert "presión regulatoria" in scored["overlay_risk_summary"].lower()
     assert "sesgo vendedor" in scored["overlay_risk_summary"].lower()
 
 

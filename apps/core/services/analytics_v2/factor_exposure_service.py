@@ -137,7 +137,7 @@ class FactorExposureService:
                     signal_key="factor_growth_excess",
                     severity="high" if growth_pct >= self.FACTOR_CONCENTRATION_THRESHOLD else "medium",
                     title="Exceso de sesgo growth",
-                    description="La cartera muestra una exposicion growth elevada frente al resto de factores.",
+                    description="La cartera muestra una exposición growth elevada frente al resto de factores.",
                     affected_scope="factor",
                     evidence={
                         "factor": "growth",
@@ -153,7 +153,7 @@ class FactorExposureService:
                     signal_key="factor_defensive_gap",
                     severity="medium",
                     title="Falta de factor defensivo",
-                    description="La exposicion defensiva es baja para amortiguar shocks o fases mas conservadoras del mercado.",
+                    description="La exposición defensiva es baja para amortiguar shocks o fases más conservadoras del mercado.",
                     affected_scope="factor",
                     evidence={
                         "factor": "defensive",
@@ -170,7 +170,7 @@ class FactorExposureService:
                     signal_key="factor_dividend_gap",
                     severity="medium",
                     title="Falta de sesgo dividend",
-                    description="La cartera tiene poca exposicion a activos orientados a renta recurrente o dividendos.",
+                    description="La cartera tiene poca exposición a activos orientados a renta recurrente o dividendos.",
                     affected_scope="factor",
                     evidence={
                         "factor": "dividend",
@@ -187,8 +187,8 @@ class FactorExposureService:
                 RecommendationSignal(
                     signal_key="factor_concentration_excessive",
                     severity="high",
-                    title="Concentracion factorial excesiva",
-                    description="Un solo factor domina una parte demasiado alta de la exposicion clasificada.",
+                    title="Concentración factorial excesiva",
+                    description="Un solo factor domina una parte demasiado alta de la exposición clasificada.",
                     affected_scope="factor",
                     evidence={
                         "factor": dominant_factor,

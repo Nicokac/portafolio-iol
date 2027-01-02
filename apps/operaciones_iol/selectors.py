@@ -163,7 +163,7 @@ def build_operation_audit_summary_context(limit: int = 3) -> dict:
     tracked_actions = [
         ('sync_operaciones_filtered', 'Sync remoto filtrado'),
         ('enrich_operaciones_filtered_details', 'Enriquecimiento de detalle'),
-        ('backfill_operaciones_filtered_country', 'Backfill de pais'),
+        ('backfill_operaciones_filtered_country', 'Backfill de país'),
     ]
     action_map = dict(tracked_actions)
     audits = (
@@ -377,7 +377,7 @@ def _build_execution_label(fill_count: int, has_detail: bool) -> str:
     if fill_count > 1:
         return 'Multiples fills'
     if fill_count == 1:
-        return 'Fill unico'
+        return 'Fill único'
     if has_detail:
         return 'Sin fills'
     return 'Sin detalle'
@@ -447,11 +447,11 @@ def _build_audit_filters_label(details: dict) -> str:
     filters = details.get('filters') or {}
     parts = []
     if filters.get('numero'):
-        parts.append(f"Numero {filters['numero']}")
+        parts.append(f"Número {filters['numero']}")
     if filters.get('estado') and filters['estado'] != 'todas':
         parts.append(f"Estado {filters['estado']}")
     if filters.get('pais') and filters['pais'] != 'argentina':
-        parts.append(f"Pais {filters['pais']}")
+        parts.append(f"País {filters['pais']}")
     if filters.get('fecha_desde') or filters.get('fecha_hasta'):
         desde = filters.get('fecha_desde') or '...'
         hasta = filters.get('fecha_hasta') or '...'
@@ -591,7 +591,7 @@ def _build_observed_cost_summary(
     if fee_visible_count <= 0 or executed_amount_total <= 0:
         status = 'missing'
         label = 'Costo no visible'
-        summary = 'Todavia no hay aranceles visibles suficientes para leer costo observado.'
+        summary = 'Todavía no hay aranceles visibles suficientes para leer costo observado.'
     elif fee_over_visible_amount_pct >= _OBSERVED_COST_HIGH_PCT:
         status = 'high'
         label = 'Costo alto'

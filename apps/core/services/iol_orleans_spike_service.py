@@ -39,7 +39,7 @@ class IOLOrleansSpikeService:
                 "pais": pais_clean,
                 "feature_enabled": bool(settings.IOL_ORLEANS_SPIKE_ENABLED),
                 "status": "invalid_request",
-                "reason": "Instrumento y pais son obligatorios.",
+                "reason": "Instrumento y país son obligatorios.",
                 "baseline": self._empty_probe(self.STANDARD_SOURCE_KEY),
                 "orleans": self._empty_probe(self.ORLEANS_SOURCE_KEY),
                 "orleans_operables": self._empty_probe(self.ORLEANS_SOURCE_KEY),
@@ -171,12 +171,12 @@ class IOLOrleansSpikeService:
         status_code = self.client.last_error.get("status_code")
         error_type = str(self.client.last_error.get("error_type") or "")
         if status_code == 403:
-            return "forbidden", "IOL rechazo el endpoint Orleans con 403."
+            return "forbidden", "IOL rechazó el endpoint Orleans con 403."
         if status_code == 401:
-            return "unauthorized", "IOL rechazo autenticacion para el endpoint Orleans."
+            return "unauthorized", "IOL rechazó autenticación para el endpoint Orleans."
         if error_type:
             return "error", self.client.last_error.get("message") or "Fallo remoto al consultar Orleans."
-        return "unavailable", "El endpoint Orleans no devolvio una respuesta usable."
+        return "unavailable", "El endpoint Orleans no devolvió una respuesta usable."
 
     def _build_comparison(self, left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
         left_symbols = set(left.get("symbol_set") or [])

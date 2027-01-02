@@ -192,14 +192,14 @@ class EnrichOperacionesFilteredDetailsView(StaffRequiredMixin, View):
         )
 
         if not subset:
-            messages.info(request, 'No hay operaciones sin detalle para enriquecer en la pagina filtrada actual.')
+            messages.info(request, 'No hay operaciones sin detalle para enriquecer en la página filtrada actual.')
         elif failed_numbers:
             messages.warning(
                 request,
                 f'Detalle IOL enriquecido parcialmente. OK={success_count}, fallidas={len(failed_numbers)}.',
             )
         else:
-            messages.success(request, f'Detalle IOL enriquecido para {success_count} operacion(es) de la pagina actual.')
+            messages.success(request, f'Detalle IOL enriquecido para {success_count} operación(es) de la página actual.')
 
         redirect_url = reverse('operaciones_iol:operaciones_list')
         filter_context = build_operation_filter_context(normalized_filters)
@@ -255,14 +255,14 @@ class BackfillOperacionesFilteredCountryView(StaffRequiredMixin, View):
         )
 
         if not subset:
-            messages.info(request, 'No hay operaciones sin pais_consulta para backfill en la pagina filtrada actual.')
+            messages.info(request, 'No hay operaciones sin pais_consulta para backfill en la página filtrada actual.')
         elif unresolved_numbers:
             messages.warning(
                 request,
                 f'Backfill de pais_consulta parcial. OK={resolved_count}, sin resolver={len(unresolved_numbers)}.',
             )
         else:
-            messages.success(request, f'pais_consulta resuelto para {resolved_count} operacion(es) de la pagina actual.')
+            messages.success(request, f'pais_consulta resuelto para {resolved_count} operación(es) de la página actual.')
 
         redirect_url = reverse('operaciones_iol:operaciones_list')
         filter_context = build_operation_filter_context(normalized_filters)
@@ -288,7 +288,7 @@ class OperacionDetailView(LoginRequiredMixin, DetailView):
         service = IOLSyncService()
         success = service.sync_operacion_detalle(numero)
         if success:
-            messages.success(request, 'Detalle de operacion re-sincronizado desde IOL.')
+            messages.success(request, 'Detalle de operación re-sincronizado desde IOL.')
             record_sensitive_action(
                 request,
                 action='operacion_detail_resync',
@@ -308,26 +308,26 @@ class OperacionDetailView(LoginRequiredMixin, DetailView):
     def get_object(self, queryset=None):
         numero = str(self.kwargs.get(self.slug_url_kwarg) or '').strip()
         if not numero:
-            raise Http404('Operacion no encontrada')
+            raise Http404('Operación no encontrada')
 
         operacion = OperacionIOL.objects.filter(numero=numero).first()
         if operacion is None:
             service = IOLSyncService()
             if not service.sync_operacion_detalle(numero):
-                raise Http404('Operacion no encontrada')
+                raise Http404('Operación no encontrada')
             operacion = OperacionIOL.objects.filter(numero=numero).first()
             if operacion is None:
-                raise Http404('Operacion no encontrada')
-            messages.info(self.request, 'Se sincronizo el detalle de la operacion desde IOL.')
+                raise Http404('Operación no encontrada')
+            messages.info(self.request, 'Se sincronizó el detalle de la operación desde IOL.')
             return operacion
 
         if not has_operation_detail(operacion):
             service = IOLSyncService()
             if service.sync_operacion_detalle(numero):
                 operacion = OperacionIOL.objects.filter(numero=numero).first() or operacion
-                messages.info(self.request, 'Se actualizo el detalle de la operacion desde IOL.')
+                messages.info(self.request, 'Se actualizó el detalle de la operación desde IOL.')
             else:
-                messages.warning(self.request, 'No fue posible actualizar el detalle desde IOL. Se muestra la informacion local disponible.')
+                messages.warning(self.request, 'No fue posible actualizar el detalle desde IOL. Se muestra la información local disponible.')
         return operacion
 
     def get_context_data(self, **kwargs):

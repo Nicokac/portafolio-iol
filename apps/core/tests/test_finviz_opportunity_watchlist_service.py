@@ -113,4 +113,4 @@ def test_build_watchlist_returns_empty_summary_without_data():
 
     assert payload["external_candidates"] == []
     assert payload["reinforce_candidates"] == []
-    assert "todavia no hay cobertura" in payload["summary"].lower()
+    assert "todavía no hay cobertura" in payload["summary"].lower()

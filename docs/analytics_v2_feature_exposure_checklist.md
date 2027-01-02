@@ -81,9 +81,9 @@ La meta no es listar archivos sin contexto, sino responder qué capacidades real
 | Planeación | Sugerencias de rebalanceo | UI completa | `Planeación` + `/api/rebalance/suggestions/` | `RebalanceEngine` | Visible y funcional. |
 | Planeación | Acciones críticas de rebalanceo | API-only | `/api/rebalance/critical/` | `RebalanceEngine` | Endpoint dedicado, no superficie separada clara. |
 | Planeación | Acciones de oportunidad de rebalanceo | API-only | `/api/rebalance/opportunity/` | `RebalanceEngine` | Endpoint dedicado, no superficie separada clara. |
-| Planeación | Simulación de compra | UI completa | `Planeación` + `/api/simulation/purchase/` | `PortfolioSimulator` | Accionable desde la UI. |
-| Planeación | Simulación de venta | UI completa | `Planeación` + `/api/simulation/sale/` | `PortfolioSimulator` | Accionable desde la UI. |
-| Planeación | Simulación de rebalanceo | UI completa | `Planeación` + `/api/simulation/rebalance/` | `PortfolioSimulator` | Accionable desde la UI. |
+| Planeación | Simulación de compra | API-only | `/api/simulation/purchase/` | `PortfolioSimulator` | Sin uso en pantalla: Laboratorio usa su propio simulador (D-023). |
+| Planeación | Simulación de venta | API-only | `/api/simulation/sale/` | `PortfolioSimulator` | Sin uso en pantalla: Laboratorio usa su propio simulador (D-023). |
+| Planeación | Simulación de rebalanceo | API-only | `/api/simulation/rebalance/` | `PortfolioSimulator` | Sin uso en pantalla: Laboratorio usa su propio simulador (D-023). |
 | Planeación | Propuesta de compra mensual incremental | UI completa | `Planeación` | `MonthlyAllocationService`, `get_monthly_allocation_plan()` | Traduce Analytics v2 y señales en bloques recomendados, montos y score explicable. |
 | Planeación | Ranking de activos candidatos | UI completa | `Planeación` | `CandidateAssetRankingService`, `get_candidate_asset_ranking()` | Ordena activos existentes dentro de los bloques recomendados. |
 | Planeación | Simulación incremental before/after | UI completa | `Planeación` | `IncrementalPortfolioSimulator`, `get_incremental_portfolio_simulation()` | Muestra impacto incremental simulado sobre expected return, fragilidad y peor escenario. |

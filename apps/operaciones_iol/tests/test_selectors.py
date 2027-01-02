@@ -506,7 +506,7 @@ def test_build_operation_list_context_handles_single_fill_unknown_status_and_oth
     context = build_operation_list_context(OperacionIOL.objects.all())
     row = context["rows"][0]
 
-    assert row["execution_label"] == "Fill unico"
+    assert row["execution_label"] == "Fill único"
     assert row["status_tone"] == "secondary"
     assert context["summary"]["type_breakdown"][0]["tipo"] == "Transferencia interna"
     assert context["summary"]["type_breakdown"][0]["pct"] == Decimal("100.00")
@@ -577,9 +577,9 @@ def test_build_operation_audit_summary_context_formats_filters_and_failures(djan
     context = build_operation_audit_summary_context()
     enrich_row = next(row for row in context["rows"] if row["action"] == "enrich_operaciones_filtered_details")
 
-    assert "Numero 167788363" in enrich_row["filters_label"]
+    assert "Número 167788363" in enrich_row["filters_label"]
     assert "Estado terminada" in enrich_row["filters_label"]
-    assert "Pais estados_Unidos" in enrich_row["filters_label"]
+    assert "País estados_Unidos" in enrich_row["filters_label"]
     assert "Fechas 2026-03-01 a 2026-03-21" in enrich_row["filters_label"]
     assert enrich_row["summary_label"] == "Seleccionadas 2 · enriquecidas 1"
     assert enrich_row["failed_items_label"] == "Fallidas: A, B, C"

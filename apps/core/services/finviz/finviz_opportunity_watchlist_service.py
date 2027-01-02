@@ -115,7 +115,7 @@ class FinvizOpportunityWatchlistService:
     @staticmethod
     def _build_summary(*, external: list[dict], reinforce: list[dict]) -> str:
         if not external and not reinforce:
-            return "Todavia no hay cobertura Finviz suficiente para construir un radar de oportunidades."
+            return "Todavía no hay cobertura Finviz suficiente para construir un radar de oportunidades."
         if external and reinforce:
             return (
                 f"{external[0]['internal_symbol']} aparece como idea externa mejor rankeada y "

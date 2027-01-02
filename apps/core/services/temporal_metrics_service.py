@@ -158,7 +158,7 @@ class TemporalMetricsService:
         history_health = {
             'status': 'robust' if robust_history_available else 'partial',
             'message': (
-                f'Historia parcial: {history_span_days} dias reales sobre {requested_days} solicitados.'
+                f'Historia parcial: {history_span_days} días reales sobre {requested_days} solicitados.'
                 if not robust_history_available
                 else 'Historia robusta disponible para la ventana solicitada.'
             ),

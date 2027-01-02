@@ -1,16 +1,16 @@
-from datetime import timedelta
-
 import numpy as np
+import pandas as pd
 import pytest
 from django.utils import timezone
 
 from apps.core.services.portfolio.covariance_service import CovarianceService
 from apps.core.services.portfolio.optimizer_markowitz import MarkowitzOptimizer
 from apps.core.services.portfolio.risk_parity_service import RiskParityService
+from apps.core.services.portfolio_optimizer import PortfolioOptimizer
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
 
-def _make_snapshot(fecha, simbolo, valorizado):
+def _make_snapshot(fecha, simbolo, valorizado, *, precio=100):
     ActivoPortafolioSnapshot.objects.create(
         fecha_extraccion=fecha,
         pais_consulta="argentina",
@@ -21,7 +21,7 @@ def _make_snapshot(fecha, simbolo, valorizado):
         disponible_inmediato=10,
         puntos_variacion=0,
         variacion_diaria=0,
-        ultimo_precio=100,
+        ultimo_precio=precio,
         ppc=90,
         ganancia_porcentaje=0,
         ganancia_dinero=0,
@@ -33,87 +33,71 @@ def _make_snapshot(fecha, simbolo, valorizado):
     )
 
 
+def _make_price_history(simbolo, *, ruedas=70, compra_en=None):
+    """Precio que sube 1% y baja 1%. Desde `compra_en` se tiene el doble, al mismo precio."""
+    dias = pd.bdate_range(end=pd.Timestamp(timezone.localdate()), periods=ruedas)
+    for i, dia in enumerate(dias):
+        precio = 100 if i % 2 else 101
+        cantidad = 20 if compra_en is not None and i >= compra_en else 10
+        fecha = timezone.make_aware(dia.to_pydatetime().replace(hour=12))
+        _make_snapshot(fecha, simbolo, precio * cantidad, precio=precio)
+
+
 @pytest.mark.django_db
-def test_covariance_service_builds_returns_and_covariance():
-    now = timezone.now()
-    for i, (aapl, spy) in enumerate([(1000, 1000), (1020, 1010), (1010, 1030), (1050, 1040)]):
-        fecha = now - timedelta(days=3 - i)
-        _make_snapshot(fecha, "AAPL", aapl)
-        _make_snapshot(fecha, "SPY", spy)
+def test_buying_more_is_not_a_return():
+    _make_price_history("AAPL")
+    _make_price_history("SPY", compra_en=30)
 
-    service = CovarianceService()
-    returns = service.build_returns_matrix(["AAPL", "SPY"], lookback_days=30)
-    exp = service.expected_returns_annualized(returns)
-    cov = service.covariance_matrix_annualized(returns)
+    model_inputs = CovarianceService().build_model_inputs(["SPY", "AAPL"])
 
-    assert not returns.empty
-    assert exp.shape[0] == 2
+    assert list(model_inputs["returns"].columns) == ["SPY", "AAPL"]
+    assert model_inputs["observations"] == 69
+    assert model_inputs["returns"]["SPY"].abs().max() < 0.011
+    cov = model_inputs["covariance_matrix"]
     assert cov.shape == (2, 2)
+    assert np.isclose(cov[0, 0], cov[1, 1])
 
 
 @pytest.mark.django_db
-def test_covariance_service_collapses_intraday_snapshots_to_daily_observations():
-    now = timezone.now().replace(hour=12, minute=0, second=0, microsecond=0)
-    fixtures = [
-        (1000, 1000),
-        (1020, 1010),
-        (1010, 1030),
-    ]
-    for i, (aapl, spy) in enumerate(fixtures):
-        fecha = now - timedelta(days=2 - i)
-        _make_snapshot(fecha, "AAPL", aapl)
-        _make_snapshot(fecha + timedelta(hours=2), "AAPL", aapl)
-        _make_snapshot(fecha, "SPY", spy)
-        _make_snapshot(fecha + timedelta(hours=2), "SPY", spy)
+def test_covariance_service_reports_insufficient_history():
+    _make_price_history("AAPL", ruedas=10)
 
-    service = CovarianceService()
-    returns = service.build_returns_matrix(["AAPL", "SPY"], lookback_days=30)
-
-    assert len(returns.index) == 2
-    assert list(returns.columns) == ["AAPL", "SPY"]
-
-
-@pytest.mark.django_db
-def test_covariance_service_uses_last_snapshot_of_day_for_each_asset():
-    now = timezone.now().replace(hour=12, minute=0, second=0, microsecond=0)
-    day_one = now - timedelta(days=1)
-    day_two = now
-
-    _make_snapshot(day_one, "AAPL", 1000)
-    _make_snapshot(day_one + timedelta(hours=4), "AAPL", 1050)
-    _make_snapshot(day_one, "SPY", 2000)
-    _make_snapshot(day_one + timedelta(hours=4), "SPY", 2100)
-
-    _make_snapshot(day_two, "AAPL", 1100)
-    _make_snapshot(day_two + timedelta(hours=4), "AAPL", 1200)
-    _make_snapshot(day_two, "SPY", 2200)
-    _make_snapshot(day_two + timedelta(hours=4), "SPY", 2310)
-
-    service = CovarianceService()
-    returns = service.build_returns_matrix(["AAPL", "SPY"], lookback_days=30)
-
-    assert len(returns.index) == 1
-    assert np.isclose(returns.iloc[0]["AAPL"], (1200 - 1050) / 1050)
-    assert np.isclose(returns.iloc[0]["SPY"], (2310 - 2100) / 2100)
-
-
-@pytest.mark.django_db
-def test_covariance_service_returns_insufficient_history_for_single_return_observation():
-    now = timezone.now().replace(hour=12, minute=0, second=0, microsecond=0)
-    day_one = now - timedelta(days=1)
-    day_two = now
-
-    _make_snapshot(day_one, "AAPL", 1000)
-    _make_snapshot(day_one, "SPY", 2000)
-    _make_snapshot(day_two, "AAPL", 1100)
-    _make_snapshot(day_two, "SPY", 2200)
-
-    service = CovarianceService()
-    model_inputs = service.build_model_inputs(["AAPL", "SPY"], lookback_days=30)
+    model_inputs = CovarianceService().build_model_inputs(["AAPL", "SPY"])
 
     assert model_inputs["warning"] == "insufficient_history"
-    assert model_inputs["observations"] == 1
     assert model_inputs["covariance_matrix"].size == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("calcular", [
+    lambda optimizer, activos: optimizer.optimize_risk_parity(activos),
+    lambda optimizer, activos: optimizer.optimize_markowitz(activos, 0.1),
+])
+def test_optimizer_says_which_assets_it_left_out(calcular):
+    _make_price_history("AAPL")
+    _make_price_history("SPY")
+
+    completo = calcular(PortfolioOptimizer(), ["AAPL", "SPY"])
+    parcial = calcular(PortfolioOptimizer(), ["AAPL", "SPY", "NUEVO"])
+
+    assert "warning" not in completo
+    assert parcial["sin_historial"] == ["NUEVO"]
+    assert parcial["activos"] == ["AAPL", "SPY"]
+    assert "NUEVO" in parcial["warning"]
+
+
+def test_daily_matrix_uses_the_last_snapshot_of_each_day():
+    filas = pd.DataFrame(
+        [("2026-01-05 12:00", "AAPL", 1000), ("2026-01-05 16:00", "AAPL", 1050), ("2026-01-06 12:00", "AAPL", 1200)],
+        columns=["fecha_extraccion", "simbolo", "valorizado"],
+    )
+    filas["fecha_extraccion"] = pd.to_datetime(filas["fecha_extraccion"])
+
+    matriz = CovarianceService._build_daily_price_matrix(filas, ["AAPL"])  # noqa: SLF001
+    retornos = CovarianceService._build_returns_from_price_matrix(matriz)  # noqa: SLF001
+
+    assert list(matriz["AAPL"]) == [1050, 1200]
+    assert np.isclose(retornos.iloc[0]["AAPL"], (1200 - 1050) / 1050)
 
 
 def test_markowitz_optimizer_returns_normalized_weights():

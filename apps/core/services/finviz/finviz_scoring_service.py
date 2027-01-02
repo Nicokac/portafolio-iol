@@ -149,7 +149,7 @@ class FinvizScoringService:
             "interpretation": interpretation,
             "strengths": strengths,
             "cautions": cautions,
-            "main_reason": strengths[0] if strengths else "Sin senal diferencial clara por ahora.",
+            "main_reason": strengths[0] if strengths else "Sin señal diferencial clara por ahora.",
             "data_quality_label": self._data_quality_label(item.get("data_quality")),
             "analyst_signal_label_text": self._analyst_signal_label(item.get("analyst_signal_label"), analyst_score),
             "secondary_overlay_summary": self._build_secondary_overlay_summary(item),
@@ -250,13 +250,13 @@ class FinvizScoringService:
         if score is None:
             return {"label": "Sin base suficiente", "level": "unknown"}
         if score >= 80:
-            return {"label": "Alta conviccion", "level": "high"}
+            return {"label": "Alta convicción", "level": "high"}
         if score >= 65:
             return {"label": "Interesante para compra", "level": "medium_high"}
         if score >= 50:
             return {"label": "Conviene esperar mejor punto", "level": "medium"}
         if score >= 35:
-            return {"label": "Fragil o exigente", "level": "low"}
+            return {"label": "Frágil o exigente", "level": "low"}
         return {"label": "Evitar por ahora", "level": "avoid"}
 
     def _build_explanations(self, score_map: dict[str, float | None]) -> tuple[list[str], list[str]]:
@@ -276,9 +276,9 @@ class FinvizScoringService:
                 continue
             label = labels[key]
             if score >= 75:
-                strengths.append(f"Buena senal de {label}.")
+                strengths.append(f"Buena señal de {label}.")
             elif score <= 40:
-                cautions.append(f"Senal floja de {label}.")
+                cautions.append(f"Señal floja de {label}.")
 
         if not strengths and any(score is not None for score in score_map.values()):
             best_key = max(
@@ -292,7 +292,7 @@ class FinvizScoringService:
                 key=lambda key: score_map[key],
             )
             if score_map[worst_key] < 60:
-                cautions.append(f"El punto mas flojo hoy pasa por {labels[worst_key]}.")
+                cautions.append(f"El punto más flojo hoy pasa por {labels[worst_key]}.")
         return strengths, cautions
 
     @staticmethod
@@ -303,7 +303,7 @@ class FinvizScoringService:
         if label == "negative":
             return "Consenso adverso"
         if label == "cautious":
-            return "Consenso fragil"
+            return "Consenso frágil"
         if label == "mixed":
             return "Consenso mixto"
         if analyst_score is None:
@@ -383,14 +383,14 @@ class FinvizScoringService:
 
         positive_map = {
             "earnings o guidance favorable": ("beat", "beats", "earnings top", "guidance raised", "raises guidance", "strong quarter"),
-            "producto, alianza o expansion": ("launch", "partnership", "deal", "contract", "expansion", "opens", "rollout", "approval"),
+            "producto, alianza o expansión": ("launch", "partnership", "deal", "contract", "expansion", "opens", "rollout", "approval"),
             "m&a o recompra favorable": ("acquire", "acquisition", "buyback", "repurchase", "merger"),
         }
         negative_map = {
             "earnings o guidance flojos": ("miss", "misses", "cuts guidance", "guidance cut", "weak quarter", "profit warning"),
-            "presion regulatoria": ("antitrust", "regulator", "regulatory", "ban", "fine", "sanction", "probe"),
-            "litigio o investigacion": ("lawsuit", "litigation", "investigation", "fraud", "sec"),
-            "friccion operativa": ("recall", "delay", "strike", "outage", "shutdown"),
+            "presión regulatoria": ("antitrust", "regulator", "regulatory", "ban", "fine", "sanction", "probe"),
+            "litigio o investigación": ("lawsuit", "litigation", "investigation", "fraud", "sec"),
+            "fricción operativa": ("recall", "delay", "strike", "outage", "shutdown"),
         }
 
         positive = cls._match_news_buckets(headlines, positive_map)

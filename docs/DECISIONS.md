@@ -1116,3 +1116,20 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 ### Riesgo aceptado
 
 - una compra sin clasificar cambia el total, pero no suma a ningun bloque
+
+---
+
+## D-041 - El optimizador de la API usa precios
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- `optimizer/risk-parity/` y `optimizer/markowitz/` calculan con `get_retornos_activos`, como Riesgo avanzado. Antes usaban el valor de cada posicion: una compra parecia una suba
+- cada activo necesita 60 ruedas. Los que no llegan quedan afuera del reparto y se informan en `sin_historial` y `warning`; si no llega ninguno, se reparte en partes iguales, con aviso
+- los errores de la API se registran con el nombre de la vista que fallo; 24 tenian el de otra
+
+### Riesgo aceptado
+
+- el rendimiento esperado de Markowitz sigue siendo el promedio pasado: sirve para comparar, no para predecir

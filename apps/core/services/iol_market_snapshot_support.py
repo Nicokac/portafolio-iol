@@ -82,7 +82,7 @@ def get_current_portfolio_market_snapshot_rows_by_plazo(
                     "snapshot_source_key": "",
                     "snapshot_source_label": "",
                     "snapshot_reason_key": "market_snapshot_unavailable",
-                    "snapshot_reason": "IOL no devolvio cotizacion puntual para el instrumento.",
+                    "snapshot_reason": "IOL no devolvió cotización puntual para el instrumento.",
                     "fecha_hora": None,
                     "fecha_hora_label": "",
                     "ultimo_precio": None,
@@ -306,7 +306,7 @@ def build_current_portfolio_market_snapshot_payload_from_observations(
                     "snapshot_source_key": "",
                     "snapshot_source_label": "",
                     "snapshot_reason_key": "market_snapshot_unavailable",
-                    "snapshot_reason": "IOL no devolvio cotizacion puntual para el instrumento.",
+                    "snapshot_reason": "IOL no devolvió cotización puntual para el instrumento.",
                     "fecha_hora": None,
                     "fecha_hora_label": "",
                     "ultimo_precio": None,
@@ -548,7 +548,7 @@ def _build_market_plazo_comparison_row(service, *, position: dict, t0_observatio
     t1_available = t1_observation is not None
 
     recommended_plazo = "neutral"
-    recommendation_reason = "Sin diferencia tactica concluyente entre plazos."
+    recommendation_reason = "Sin diferencia táctica concluyente entre plazos."
     if t0_available and not t1_available:
         recommended_plazo = "t0"
         recommendation_reason = "Solo hay snapshot disponible para t0."

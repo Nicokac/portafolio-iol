@@ -1,128 +1,42 @@
-# Observabilidad del pipeline de datos
+# Estado de los datos (`/ops/`)
 
-## Objetivo
+Dice hasta qué día llega cada dato, dónde se usa y cómo actualizarlo. Abrir la página no consulta servicios externos: lee solo la base.
 
-Unificar en `Ops` un resumen operativo del pipeline sin recalcular metricas fuera de los servicios existentes.
+La decisión está en `DECISIONS.md` (D-024). Cómo programar la tarea diaria, en `ACTUALIZACION_DIARIA.md`.
 
-## Reutilizacion aplicada
+## De dónde sale
 
-El consolidado reutiliza:
+- `get_estado_datos()` en `apps/dashboard/selectors.py` arma las filas
+- `apps/dashboard/estado_datos.py` decide el estado de cada una
+- `actualizar_todo()` en `apps/core/services/actualizacion_service.py` trae los datos, desde el botón o desde el comando diario
 
-- `IOLSyncAuditService`
-- `HistoricalCoverageHealthService`
-- `SnapshotIntegrityService`
-- `BenchmarkSeriesService`
-- `LocalMacroSeriesService`
-- `ArgentinaDatosClient`
+## Qué muestra
 
-## Salida consolidada
+| Dato | Atrasado después de | Cómo se actualiza |
+|---|---|---|
+| Cartera y cuentas | 4 días | IOL |
+| Dólar oficial, MEP y CCL, UVA, BADLAR, riesgo país | 7 días | Macro |
+| IPC | 80 días, porque es mensual | Macro |
+| Precios del mercado | 7 días | Mercado |
+| Precios de tus activos | 7 días | Precios |
+| Aportes y retiros | 31 días | Importar movimientos |
 
-`PipelineObservabilityService.build_summary()` expone al menos:
+Arriba avisa si el total de alguna foto diaria no coincide con sus partes. Debajo de la tabla están los días guardados en el último año y la última actualización automática.
 
-- `last_successful_iol_sync`
-- `days_since_last_portfolio_snapshot`
-- `latest_asset_snapshot_at`
-- `latest_account_snapshot_at`
-- `latest_portfolio_snapshot_date`
-- `covariance_readiness`
-- `usable_observations_count`
-- `available_price_dates_count`
-- `benchmark_status_summary`
-- `local_macro_status_summary`
-- `critical_local_macro_summary`
-- `external_sources_status_summary`
+## Estados
 
-## Integracion
+- **Al día**: el dato está dentro del plazo de la tabla
+- **Sin novedades de la fuente**: está viejo, pero se consultó hace dos días o menos: la fuente no publicó nada nuevo
+- **Atrasado**: está viejo y hace más de dos días que no se consulta
+- **Sin datos**: no hay ningún dato
 
-La hoja `Ops` renderiza este resumen server-side como bloque superior, y mantiene debajo las tablas detalladas ya existentes.
+## Si algo está atrasado
 
-Tambien expone un bloque de `Estado de fuentes externas` para health checks operativos de proveedores remotos. La primera fuente integrada es:
+1. Usar **Actualizar todo** o el botón de la fila. Una fuente que falla no frena a las demás.
+2. Si falla siempre, correr `python manage.py actualizar_todo`: muestra qué fuente falló.
+3. Si falta la fecha de la última actualización automática, revisar la tarea de Windows.
 
-- `ArgentinaDatos` via `GET /v1/estado`
+## Qué no cubre
 
-Ademas, `Ops` ahora destaca un bloque de `Series macro criticas para decision`.
-
-Tambien expone un bloque de `Market snapshot puntual del portfolio` que reutiliza:
-
-- `IOLHistoricalPriceService.get_current_portfolio_market_snapshot_rows()`
-- `IOLAPIClient.get_titulo_market_snapshot()`
-  - prioriza `CotizacionDetalle`
-  - usa `Cotizacion` como fallback
-
-Series incluidas:
-
-- `usdars_oficial`
-- `usdars_mep`
-- `usdars_ccl`
-- `badlar_privada`
-- `ipc_nacional`
-- `uva`
-- `riesgo_pais_arg`
-
-## Para que sirve el bloque critico
-
-- detectar rapido faltantes que impactan decisiones reales
-- separar el universo macro total de las series que hoy alimentan:
-  - brecha FX
-  - regimen FX
-  - tasa real local
-  - inflacion indexada
-  - riesgo pais
-
-Cada fila muestra:
-
-- serie
-- por que importa
-- fuente
-- rows persistidas
-- ultima fecha
-- estado
-
-## Interpretacion operativa
-
-- `Listo`: la serie esta disponible y usable para el contexto actual
-- `Stale`: la serie existe, pero quedo vieja para una lectura operativa confiable
-- `Sin configurar`: la serie es opcional y todavia no tiene fuente habilitada
-- `Sin datos`: la serie deberia existir para la lectura esperada, pero hoy no tiene snapshots utiles
-
-Lectura rapida recomendada:
-
-- si faltan `usdars_mep` o `usdars_ccl`, la lectura FX queda parcial
-- si falta `uva`, el sistema hace fallback de tasa real a `IPC`, pero pierde calidad para CER / inflacion indexada
-- si falta `riesgo_pais_arg`, se deteriora la lectura de stress soberano local
-- si falta `usdars_oficial`, la brecha FX deja de ser interpretable
-
-## Accion recomendada
-
-1. revisar `Estado de fuentes externas`
-2. ejecutar `Sincronizar macro local`
-3. verificar si la serie quedo en `Sin configurar`, `Stale` o `Sin datos`
-4. recien despues revisar `Resumen`, `Estrategia` o `Planeacion`
-
-Para validacion puntual de instrumentos IOL:
-
-1. revisar `Market snapshot puntual del portfolio`
-2. usar `Refrescar market snapshot IOL`
-3. verificar:
-   - precio
-   - hora
-   - cantidad de operaciones
-   - puntas visibles
-   - spread
-4. si falta snapshot, distinguir entre:
-   - `Sin snapshot`
-   - `No elegible`
-   - `Cotizacion fallback`
-
-Notas operativas adicionales:
-
-- el refresh persiste observaciones en `IOLMarketSnapshotObservation`
-- si el proceso reinicia o el cache puntual vence, el dashboard recompone el payload desde esas observaciones persistidas
-- `Sin libro visible` no implica fallo del refresh: puede significar que IOL devolvio precio puntual sin puntas utilizables
-
-## Limitaciones
-
-- `last_successful_iol_sync` se deriva del estado patrimonial de snapshots, no de una auditoria historica persistida
-- los health checks externos son lecturas operativas del proveedor, no series persistidas de producto
-- no reemplaza la observabilidad AJAX existente de metricas internas y state metrics
-- el bloque critico no genera alertas automaticas ni remediation automatica
+- No manda avisos: hay que abrir la página.
+- `PipelineObservabilityService`, el resumen técnico que esta página mostraba antes, sigue en el código pero ninguna página lo usa.

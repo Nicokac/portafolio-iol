@@ -230,9 +230,9 @@ class PortfolioParameters(models.Model):
             errors["risk_free_rate"] = "Debe estar entre -100 y 100."
 
         if self.total_target_allocation != Decimal("100"):
-            errors["__all__"] = "La asignacion objetivo debe sumar 100%."
+            errors["__all__"] = "La asignación objetivo debe sumar 100%."
         elif sum(self.get_sector_targets_dict().values()) > 100:
-            errors["__all__"] = "Los objetivos por sector no pueden sumar mas de 100%."
+            errors["__all__"] = "Los objetivos por sector no pueden sumar más de 100%."
 
         if errors:
             raise ValidationError(errors)

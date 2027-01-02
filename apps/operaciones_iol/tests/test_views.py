@@ -53,17 +53,17 @@ def test_operaciones_list_view_renders_template_and_context(client):
     assert reverse("operaciones_iol:operacion_detail", args=["OP-1"]) in response.content.decode()
     body = response.content.decode()
     assert "Operaciones IOL" in body
-    assert "Filtros analiticos" in body
-    assert "Pais IOL" in body
+    assert "Filtros analíticos" in body
+    assert "País IOL" in body
     assert "Detalle IOL" in body
-    assert "Ejecucion" in body
+    assert "Ejecución" in body
     assert "Enriquecido" in body
-    assert "Pais resuelto" in body
-    assert "Cobertura de pais" in body
-    assert "Calidad de ejecucion visible" in body
-    assert "Cobertura historica del subset filtrado" in body
-    assert "Metricas historicas de ejecucion y costo" in body
-    assert "Ultimas acciones operativas" in body
+    assert "País resuelto" in body
+    assert "Cobertura de país" in body
+    assert "Calidad de ejecución visible" in body
+    assert "Cobertura histórica del subset filtrado" in body
+    assert "Métricas históricas de ejecución y costo" in body
+    assert "Últimas acciones operativas" in body
     assert "Sin registro" in body
     assert "1 de 1 operaciones con detalle IOL utilizable." in body
     assert "1 de 1 operaciones visibles ya tienen `pais_consulta` resuelto." in body
@@ -108,11 +108,11 @@ def test_operaciones_list_view_renders_execution_analytics_block(client):
     assert response.status_code == 200
     assert str(response.context["operations_execution_analytics"]["avg_fills_per_visible"]) == "1.50"
     body = response.content.decode()
-    assert "Metricas historicas de ejecucion y costo" in body
+    assert "Métricas históricas de ejecución y costo" in body
     assert "Volumen con monto visible" in body
     assert "Costo transaccional visible" in body
     assert "Fills visibles" in body
-    assert "Fragmentacion historica" in body
+    assert "Fragmentación histórica" in body
     assert "Promedio" in body
 
 
@@ -188,7 +188,7 @@ def test_operaciones_list_view_renders_execution_analytics_type_groups(client):
     assert "Fee / monto visible:" in body
     assert "Promedio visible:" in body
     assert "Promedio de fills visibles:" in body
-    assert "Fragmentacion visible:" in body
+    assert "Fragmentación visible:" in body
 @pytest.mark.django_db
 def test_operaciones_list_view_applies_filters_from_query_params(client):
     OperacionIOL.objects.create(
@@ -260,9 +260,9 @@ def test_operaciones_list_view_renders_latest_audit_statuses(client):
 
     assert response.status_code == 200
     body = response.content.decode()
-    assert "Ultimas acciones operativas" in body
+    assert "Últimas acciones operativas" in body
     assert "Sync remoto filtrado" in body
-    assert "Backfill de pais" in body
+    assert "Backfill de país" in body
     assert "OK" in body
     assert "Fallo" in body
 
@@ -291,9 +291,9 @@ def test_operaciones_list_view_renders_audit_drilldown_details(client):
 
     assert response.status_code == 200
     body = response.content.decode()
-    assert "Numero 167788363" in body
+    assert "Número 167788363" in body
     assert "Estado terminada" in body
-    assert "Pais estados_Unidos" in body
+    assert "País estados_Unidos" in body
     assert "Seleccionadas 2 · enriquecidas 1" in body
     assert "Fallidas: 167788363, 167700000" in body
 
@@ -431,7 +431,7 @@ def test_backfill_operaciones_filtered_country_resolves_only_missing_rows_on_cur
     assert OperacionIOL.objects.get(numero="OP-COUNTRY-1").pais_consulta == "argentina"
     assert OperacionIOL.objects.get(numero="OP-COUNTRY-2").pais_consulta == "estados_Unidos"
     messages = list(get_messages(response.wsgi_request))
-    assert any("pais_consulta resuelto para 2 operacion(es)" in str(message) for message in messages)
+    assert any("pais_consulta resuelto para 2 operación(es)" in str(message) for message in messages)
     audit = SensitiveActionAudit.objects.get(action="backfill_operaciones_filtered_country")
     assert audit.status == "success"
     assert audit.details["selected_count"] == 2
@@ -506,7 +506,7 @@ def test_enrich_operaciones_filtered_details_enriches_only_missing_rows_on_curre
     assert response.status_code == 200
     assert enriched == ["OP-MISSING-1", "OP-MISSING-2"]
     messages = list(get_messages(response.wsgi_request))
-    assert any("Detalle IOL enriquecido para 2 operacion(es)" in str(message) for message in messages)
+    assert any("Detalle IOL enriquecido para 2 operación(es)" in str(message) for message in messages)
     audit = SensitiveActionAudit.objects.get(action="enrich_operaciones_filtered_details")
     assert audit.status == "success"
     assert audit.details["selected_count"] == 2
@@ -545,7 +545,7 @@ def test_operacion_detail_view_renders_existing_detail(client):
 
     assert response.status_code == 200
     body = response.content.decode()
-    assert "Operacion 167788363" in body
+    assert "Operación 167788363" in body
     assert "Detalle operativo enriquecido" in body
     assert "Timeline de estados" in body
     assert "Fills" in body

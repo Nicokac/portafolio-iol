@@ -1,37 +1,15 @@
-from datetime import timedelta
 from typing import List
 
 import numpy as np
 import pandas as pd
-from django.utils import timezone
 
-from apps.portafolio_iol.models import ActivoPortafolioSnapshot
+from apps.core.services.retornos_activos import DIAS_HISTORIAL, get_retornos_activos
 
 
 class CovarianceService:
     """Construccion de expected returns y matriz de covarianza por activos."""
 
     TRADING_DAYS_PER_YEAR = 252
-
-    def build_returns_matrix(self, activos: List[str], lookback_days: int = 252) -> pd.DataFrame:
-        end_dt = timezone.now()
-        end_date = end_dt.date()
-        start_date = (end_dt - timedelta(days=lookback_days)).date()
-
-        queryset = ActivoPortafolioSnapshot.objects.filter(
-            simbolo__in=activos,
-            fecha_extraccion__date__gt=start_date,
-            fecha_extraccion__date__lte=end_date,
-        ).values("fecha_extraccion", "simbolo", "valorizado")
-
-        df = pd.DataFrame(list(queryset))
-        if df.empty:
-            return pd.DataFrame()
-
-        df["fecha_extraccion"] = pd.to_datetime(df["fecha_extraccion"])
-        df["valorizado"] = pd.to_numeric(df["valorizado"], errors="coerce")
-        pivot = self._build_daily_price_matrix(df, activos)
-        return self._build_returns_from_price_matrix(pivot)
 
     @staticmethod
     def _build_returns_from_price_matrix(pivot: pd.DataFrame) -> pd.DataFrame:
@@ -78,8 +56,11 @@ class CovarianceService:
         cov += np.eye(cov.shape[0]) * 1e-8
         return cov
 
-    def build_model_inputs(self, activos: List[str], lookback_days: int = 252):
-        returns = self.build_returns_matrix(activos, lookback_days=lookback_days)
+    def build_model_inputs(self, activos: List[str], lookback_days: int = DIAS_HISTORIAL):
+        # Del precio y no del monto que se tiene: una compra no es una suba.
+        returns = get_retornos_activos(activos, dias=lookback_days)
+        # Solo los dias con dato de todos, en el orden pedido. Los que no tienen historial no aparecen.
+        returns = returns[[activo for activo in activos if activo in returns.columns]].dropna(how="any")
         observations = int(len(returns.index))
         if returns.empty or observations < 2:
             return {

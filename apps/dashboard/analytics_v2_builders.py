@@ -318,9 +318,9 @@ def build_expected_return_detail(*, result: Dict, explanation_service) -> Dict:
         "methodology": metadata.get("methodology"),
         "limitations": metadata.get("limitations"),
         "assumptions": [
-            "Cada grupo de activos usa una referencia de largo plazo, no lo que rindio el ultimo anio.",
-            "El dolar sube lo que la inflacion local supera a la de Estados Unidos.",
-            "El retorno real depende de una referencia de inflacion disponible al momento del calculo.",
+            "Cada grupo de activos usa una referencia de largo plazo, no lo que rindió el último año.",
+            "El dólar sube lo que la inflación local supera a la de Estados Unidos.",
+            "El retorno real depende de una referencia de inflación disponible al momento del cálculo.",
         ],
         "interpretation": explanation_service.build_expected_return_explanation(result),
     }

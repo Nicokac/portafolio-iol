@@ -169,7 +169,7 @@ class StressFragilityService:
                     signal_key="stress_fragility_local_crisis",
                     severity="high",
                     title="Fragilidad alta ante crisis local",
-                    description="La cartera muestra una perdida severa bajo un stress extremo argentino.",
+                    description="La cartera muestra una pérdida severa bajo un stress extremo argentino.",
                     affected_scope="portfolio",
                     evidence={
                         "stress_key": "local_crisis_severe",
@@ -211,8 +211,8 @@ class StressFragilityService:
                 RecommendationSignal(
                     signal_key="stress_sector_fragility",
                     severity="medium",
-                    title="Fragilidad alta por concentracion sectorial",
-                    description="Un sector concentra una parte material de la perdida bajo stresses extremos.",
+                    title="Fragilidad alta por concentración sectorial",
+                    description="Un sector concentra una parte material de la pérdida bajo stresses extremos.",
                     affected_scope="sector",
                     evidence={
                         "sector": worst_sector["key"],

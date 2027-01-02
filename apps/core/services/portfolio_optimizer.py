@@ -52,6 +52,7 @@ class PortfolioOptimizer:
         return {
             "metodo": "risk_parity",
             "activos": list(returns.columns),
+            **self._describe_missing(activos, returns.columns),
             "pesos_optimos": weight_dict,
             "riesgo_portafolio": round(risk, 4),
             "retorno_esperado": round(expected, 4),
@@ -90,6 +91,7 @@ class PortfolioOptimizer:
         return {
             "metodo": "markowitz",
             "activos": list(returns.columns),
+            **self._describe_missing(activos, returns.columns),
             "retorno_objetivo": target_return,
             "pesos_optimos": weight_dict,
             "riesgo_portafolio": round(risk, 4),
@@ -99,6 +101,14 @@ class PortfolioOptimizer:
                 symbol: round(float(mu), 4) for symbol, mu in zip(returns.columns, exp_returns)
             },
         }
+
+    @staticmethod
+    def _describe_missing(activos: List[str], con_historial) -> Dict:
+        """Avisa que los pesos no incluyen los activos sin precios suficientes."""
+        faltan = [activo for activo in activos if activo not in con_historial]
+        if not faltan:
+            return {}
+        return {"sin_historial": faltan, "warning": f"Sin precios suficientes, no se incluyen: {', '.join(faltan)}"}
 
     def optimize_target_allocation(self, target_allocations: Dict[str, float]) -> Dict:
         logger.info("Optimizing portfolio with target allocations: %s", target_allocations)

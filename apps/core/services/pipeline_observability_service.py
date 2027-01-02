@@ -23,9 +23,9 @@ class PipelineObservabilityService:
         {"series_key": "usdars_mep", "label": "USDARS MEP", "why": "referencia financiera local"},
         {"series_key": "usdars_ccl", "label": "USDARS CCL", "why": "divergencia MEP / CCL"},
         {"series_key": "badlar_privada", "label": "BADLAR privada", "why": "carry nominal local"},
-        {"series_key": "ipc_nacional", "label": "IPC nacional", "why": "fallback de inflacion local"},
-        {"series_key": "uva", "label": "UVA", "why": "proxy de CER e inflacion indexada"},
-        {"series_key": "riesgo_pais_arg", "label": "Riesgo pais Argentina", "why": "stress soberano y riesgo local"},
+        {"series_key": "ipc_nacional", "label": "IPC nacional", "why": "fallback de inflación local"},
+        {"series_key": "uva", "label": "UVA", "why": "proxy de CER e inflación indexada"},
+        {"series_key": "riesgo_pais_arg", "label": "Riesgo país Argentina", "why": "stress soberano y riesgo local"},
     )
 
     def __init__(
@@ -126,7 +126,7 @@ class PipelineObservabilityService:
             label = "Historia parcial"
         else:
             status = "missing"
-            label = "Sin historia util"
+            label = "Sin historia útil"
         return {
             "status": status,
             "label": label,
@@ -430,7 +430,7 @@ class PipelineObservabilityService:
                         "status": audit.status,
                         "user_label": audit.user.username if audit.user else "system",
                         "created_at": self._format_local_datetime(audit.created_at),
-                        "message": "Sin simbolos seleccionados",
+                        "message": "Sin símbolos seleccionados",
                     }
                 )
                 continue

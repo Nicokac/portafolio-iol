@@ -182,7 +182,7 @@ class RiskContributionService:
                         signal_key="risk_concentration_top_assets",
                         severity="high" if top_1 >= self.TOP_CONTRIBUTOR_THRESHOLD else "medium",
                         title="Riesgo concentrado en pocos activos",
-                        description="La contribucion al riesgo esta concentrada en uno o pocos activos dominantes.",
+                        description="La contribución al riesgo está concentrada en uno o pocos activos dominantes.",
                         affected_scope="portfolio",
                         evidence={
                             "top_1_contribution_pct": round(top_1, 2),
@@ -202,8 +202,8 @@ class RiskContributionService:
                 RecommendationSignal(
                     signal_key="risk_concentration_tech",
                     severity="medium",
-                    title="Riesgo concentrado en tecnologia",
-                    description="La exposicion al riesgo tecnologico supera el umbral del MVP.",
+                    title="Riesgo concentrado en tecnología",
+                    description="La exposición al riesgo tecnológico supera el umbral del MVP.",
                     affected_scope="sector",
                     evidence={
                         "sector": "technology",
@@ -222,7 +222,7 @@ class RiskContributionService:
                     signal_key="risk_concentration_argentina",
                     severity="high",
                     title="Riesgo concentrado en Argentina",
-                    description="La contribucion al riesgo argentino supera el umbral del MVP.",
+                    description="La contribución al riesgo argentino supera el umbral del MVP.",
                     affected_scope="country",
                     evidence={
                         "country": "Argentina",
@@ -246,7 +246,7 @@ class RiskContributionService:
                     signal_key="risk_vs_weight_divergence",
                     severity="medium",
                     title="Divergencia entre peso patrimonial y riesgo",
-                    description="Un activo explica mucho mas riesgo que su peso patrimonial relativo.",
+                    description="Un activo explica mucho más riesgo que su peso patrimonial relativo.",
                     affected_scope="asset",
                     evidence={
                         "symbol": max_divergence_item["symbol"],
@@ -266,7 +266,7 @@ class RiskContributionService:
                 RecommendationSignal(
                     signal_key="sector_risk_overconcentration",
                     severity="medium",
-                    title="Sector con sobre-contribucion de riesgo",
+                    title="Sector con sobre-contribución de riesgo",
                     description=(
                         f"El sector {sector_overconcentration['key']} explica "
                         f"{sector_overconcentration['contribution_pct']:.2f}% del riesgo con solo "
@@ -292,9 +292,9 @@ class RiskContributionService:
                 RecommendationSignal(
                     signal_key="country_risk_overconcentration",
                     severity="high",
-                    title="Pais con sobre-contribucion de riesgo",
+                    title="País con sobre-contribución de riesgo",
                     description=(
-                        f"El bloque {country_overconcentration['key']} concentra mas riesgo "
+                        f"El bloque {country_overconcentration['key']} concentra más riesgo "
                         "del que su peso patrimonial sugiere."
                     ),
                     affected_scope="country",
@@ -317,10 +317,10 @@ class RiskContributionService:
                 RecommendationSignal(
                     signal_key="country_risk_underconcentration",
                     severity="low",
-                    title="Pais con infra-contribucion de riesgo",
+                    title="País con infra-contribución de riesgo",
                     description=(
                         f"El bloque {country_underconcentration['key']} pesa significativamente "
-                        "mas en patrimonio que en contribucion al riesgo."
+                        "más en patrimonio que en contribución al riesgo."
                     ),
                     affected_scope="country",
                     evidence={

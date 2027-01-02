@@ -23,14 +23,14 @@ class ParametrosMacroLocal:
             "optional": True,
         },
         "riesgo_pais_arg": {
-            "title": "Riesgo pais Argentina",
+            "title": "Riesgo país Argentina",
             "source": "fx_json",
             "external_id": "riesgo_pais_arg",
             "frequency": "daily",
             "optional": True,
         },
         "uva": {
-            "title": "Indice UVA",
+            "title": "Índice UVA",
             "source": "fx_json",
             "external_id": "uva",
             "frequency": "daily",

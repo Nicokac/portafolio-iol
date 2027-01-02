@@ -189,12 +189,12 @@ class LocalMacroSignalsService:
             "metadata": AnalyticsMetadata(
                 methodology=(
                     "signals are derived from current normalized positions plus persisted local references "
-                    "for BADLAR, IPC, USDARS oficial and optional local external references such as USDARS MEP or riesgo pais"
+                    "for BADLAR, IPC, USDARS oficial and optional local external references such as USDARS MEP or riesgo país"
                 ),
                 data_basis="current_positions_market_value + MacroSeriesSnapshot",
                 limitations=(
                     "The module does not use breakeven inflation or sovereign spreads yet. "
-                    "MEP, FX gap and riesgo pais are only used when those series already exist in MacroSeriesSnapshot."
+                    "MEP, FX gap and riesgo país are only used when those series already exist in MacroSeriesSnapshot."
                 ),
                 confidence=self._derive_confidence(warnings),
                 warnings=warnings,
@@ -289,7 +289,7 @@ class LocalMacroSignalsService:
                     signal_key="local_fx_gap_high",
                     severity="high" if float(fx_gap_pct) >= self.VERY_HIGH_FX_GAP_THRESHOLD else "medium",
                     title="Brecha cambiaria local elevada",
-                    description="La exposicion argentina es material y la brecha entre dolar oficial y MEP agrega sensibilidad local.",
+                    description="La exposición argentina es material y la brecha entre dólar oficial y MEP agrega sensibilidad local.",
                     affected_scope="portfolio",
                     evidence={
                         "argentina_weight_pct": round(argentina_weight_pct, 2),
@@ -308,8 +308,8 @@ class LocalMacroSignalsService:
                 RecommendationSignal(
                     signal_key="local_fx_regime_tensioned",
                     severity="high" if float(fx_gap_pct or 0.0) >= self.VERY_HIGH_FX_GAP_THRESHOLD else "medium",
-                    title="Regimen FX local tensionado",
-                    description="El dolar financiero y la brecha cambiaria muestran una tension relevante para carteras con exposicion local.",
+                    title="Régimen FX local tensionado",
+                    description="El dólar financiero y la brecha cambiaria muestran una tensión relevante para carteras con exposición local.",
                     affected_scope="portfolio",
                     evidence={
                         "argentina_weight_pct": round(argentina_weight_pct, 2),
@@ -328,8 +328,8 @@ class LocalMacroSignalsService:
                 RecommendationSignal(
                     signal_key="local_fx_regime_divergent",
                     severity="high" if float(fx_mep_ccl_spread_pct) >= self.FX_MEP_CCL_DIVERGENCE_THRESHOLD * 2 else "medium",
-                    title="Regimen FX local divergente",
-                    description="MEP y CCL se abrieron entre si, senal de ruido cambiario adicional sobre la referencia financiera local.",
+                    title="Régimen FX local divergente",
+                    description="MEP y CCL se abrieron entre sí, señal de ruido cambiario adicional sobre la referencia financiera local.",
                     affected_scope="portfolio",
                     evidence={
                         "argentina_weight_pct": round(argentina_weight_pct, 2),
@@ -386,8 +386,8 @@ class LocalMacroSignalsService:
                 RecommendationSignal(
                     signal_key="inflation_accelerating",
                     severity="high" if float(uva_annualized_pct_30d) >= self.HIGH_UVA_ANNUALIZED_THRESHOLD + 15.0 else "medium",
-                    title="Inflacion indexada en aceleracion",
-                    description="La trayectoria reciente de UVA sugiere una nominalidad mas alta para la referencia local indexada.",
+                    title="Inflación indexada en aceleración",
+                    description="La trayectoria reciente de UVA sugiere una nominalidad más alta para la referencia local indexada.",
                     affected_scope="portfolio",
                     evidence={
                         "argentina_weight_pct": round(argentina_weight_pct, 2),
@@ -449,7 +449,7 @@ class LocalMacroSignalsService:
                     ),
                     title="Bloque soberano local concentrado en un solo bono",
                     description=(
-                        "La exposicion a soberanos locales depende demasiado de un instrumento puntual dentro del bloque argentino."
+                        "La exposición a soberanos locales depende demasiado de un instrumento puntual dentro del bloque argentino."
                     ),
                     affected_scope="portfolio",
                     evidence={
@@ -472,7 +472,7 @@ class LocalMacroSignalsService:
                     severity="medium",
                     title="Bloque soberano local sesgado a hard dollar",
                     description=(
-                        "Dentro de la renta fija local predomina la exposicion a soberanos hard dollar frente a CER."
+                        "Dentro de la renta fija local predomina la exposición a soberanos hard dollar frente a CER."
                     ),
                     affected_scope="portfolio",
                     evidence={

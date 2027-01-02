@@ -255,7 +255,7 @@ def dashboard_kpis(request):
         }
         return Response(kpis, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "metrics_returns")
+        return internal_error_response(e, "dashboard_kpis")
 
 @api_view(['GET'])
 def dashboard_concentracion_pais(request):
@@ -270,7 +270,7 @@ def dashboard_concentracion_pais(request):
         data = get_concentracion_pais(base=basis)
         return Response(data, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "metrics_volatility")
+        return internal_error_response(e, "dashboard_concentracion_pais")
 
 @api_view(['GET'])
 def dashboard_concentracion_sector(request):
@@ -279,7 +279,7 @@ def dashboard_concentracion_sector(request):
         data = get_concentracion_sector()
         return Response(data, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "metrics_performance")
+        return internal_error_response(e, "dashboard_concentracion_sector")
 
 @api_view(['GET'])
 def dashboard_senales_rebalanceo(request):
@@ -288,7 +288,7 @@ def dashboard_senales_rebalanceo(request):
         data = get_senales_rebalanceo()
         return Response(data, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "metrics_historical_comparison")
+        return internal_error_response(e, "dashboard_senales_rebalanceo")
 
 # Alerts API
 @api_view(['GET'])
@@ -299,7 +299,7 @@ def alerts_active(request):
         alerts = engine.generate_alerts()
         return Response(alerts, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "metrics_var")
+        return internal_error_response(e, "alerts_active")
 
 @api_view(['GET'])
 def alerts_by_severity(request):
@@ -310,7 +310,7 @@ def alerts_by_severity(request):
         alerts = engine.get_alerts_by_severity(severity)
         return Response(alerts, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "metrics_cvar")
+        return internal_error_response(e, "alerts_by_severity")
 
 # Rebalance API
 @api_view(['GET'])
@@ -321,7 +321,7 @@ def rebalance_suggestions(request):
         suggestions = engine.generate_rebalance_suggestions()
         return Response(suggestions, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "metrics_stress_test")
+        return internal_error_response(e, "rebalance_suggestions")
 
 @api_view(['GET'])
 def rebalance_critical_actions(request):
@@ -331,7 +331,7 @@ def rebalance_critical_actions(request):
         actions = engine.get_critical_actions()
         return Response(actions, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "metrics_attribution")
+        return internal_error_response(e, "rebalance_critical_actions")
 
 @api_view(['GET'])
 def rebalance_opportunity_actions(request):
@@ -341,7 +341,7 @@ def rebalance_opportunity_actions(request):
         actions = engine.get_opportunity_actions()
         return Response(actions, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "metrics_benchmarking")
+        return internal_error_response(e, "rebalance_opportunity_actions")
 
 # Temporal Metrics API
 @api_view(['GET'])
@@ -392,7 +392,7 @@ def metrics_returns(request):
         )
         return Response(returns, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "simulation_purchase")
+        return internal_error_response(e, "metrics_returns")
 
 @api_view(['GET'])
 def metrics_volatility(request):
@@ -425,7 +425,7 @@ def metrics_volatility(request):
         )
         return Response(volatility, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "simulation_sale")
+        return internal_error_response(e, "metrics_volatility")
 
 @api_view(['GET'])
 def metrics_performance(request):
@@ -449,7 +449,7 @@ def metrics_performance(request):
         )
         return Response(metrics, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "simulation_rebalance")
+        return internal_error_response(e, "metrics_performance")
 
 @api_view(['GET'])
 def metrics_historical_comparison(request):
@@ -473,7 +473,7 @@ def metrics_historical_comparison(request):
         )
         return Response(comparison, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "optimizer_risk_parity")
+        return internal_error_response(e, "metrics_historical_comparison")
 
 
 @api_view(['GET'])
@@ -483,7 +483,7 @@ def metrics_macro_comparison(request):
         days = int(request.query_params.get('days', 365))
     except ValueError:
         return Response(
-            {'error': 'Parametro days debe ser un numero entero valido'},
+            {'error': 'Parámetro days debe ser un número entero válido'},
             status=status.HTTP_400_BAD_REQUEST
         )
 
@@ -520,7 +520,7 @@ def metrics_var(request):
         )
         return Response(var_metrics, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "dashboard_kpis")
+        return internal_error_response(e, "metrics_var")
 
 
 @api_view(['GET'])
@@ -544,7 +544,7 @@ def metrics_cvar(request):
         )
         return Response(cvar_metrics, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "dashboard_concentracion_pais")
+        return internal_error_response(e, "metrics_cvar")
 
 
 @api_view(['GET'])
@@ -564,7 +564,7 @@ def metrics_stress_test(request):
             status=status.HTTP_200_OK
         )
     except Exception as e:
-        return internal_error_response(e, "dashboard_concentracion_sector")
+        return internal_error_response(e, "metrics_stress_test")
 
 
 @api_view(['GET'])
@@ -811,7 +811,7 @@ def metrics_attribution(request):
         )
         return Response(attribution, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "dashboard_senales_rebalanceo")
+        return internal_error_response(e, "metrics_attribution")
 
 
 @api_view(['GET'])
@@ -841,7 +841,7 @@ def metrics_benchmarking(request):
         )
         return Response(result, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "alerts_active")
+        return internal_error_response(e, "metrics_benchmarking")
 
 
 @api_view(['GET'])
@@ -851,7 +851,7 @@ def metrics_benchmark_curve(request):
         days = int(request.query_params.get('days', 365))
     except ValueError:
         return Response(
-            {'error': 'Parametro days debe ser un numero entero valido'},
+            {'error': 'Parámetro days debe ser un número entero válido'},
             status=status.HTTP_400_BAD_REQUEST
         )
 
@@ -900,7 +900,7 @@ def metrics_data_quality(request):
             extra={
                 "details": {
                     "unclassified": "Activos sin ParametroActivo",
-                    "inconsistent": "Sector/pais vacios o tipo patrimonial invalido",
+                    "inconsistent": "Sector/país vacíos o tipo patrimonial inválido",
                 }
             },
         )
@@ -916,7 +916,7 @@ def metrics_snapshot_integrity(request):
         days = int(request.query_params.get('days', 120))
     except ValueError:
         return Response(
-            {'error': 'Parametro days debe ser un numero entero valido'},
+            {'error': 'Parámetro days debe ser un número entero válido'},
             status=status.HTTP_400_BAD_REQUEST
         )
 
@@ -940,7 +940,7 @@ def metrics_sync_audit(request):
         hours = int(request.query_params.get('hours', 24))
     except ValueError:
         return Response(
-            {'error': 'Parametro hours debe ser un numero entero valido'},
+            {'error': 'Parámetro hours debe ser un número entero válido'},
             status=status.HTTP_400_BAD_REQUEST
         )
 
@@ -1048,7 +1048,7 @@ def historical_portfolio_evolution(request):
             )
         return Response(normalized, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "alerts_by_severity")
+        return internal_error_response(e, "historical_portfolio_evolution")
 
 @api_view(['GET'])
 def historical_portfolio_summary(request):
@@ -1077,7 +1077,7 @@ def historical_portfolio_summary(request):
 
         return Response(summary, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "rebalance_suggestions")
+        return internal_error_response(e, "historical_portfolio_summary")
 
 # P4 - Strategy & Optimization API
 
@@ -1108,7 +1108,7 @@ def simulation_purchase(request):
         result = simulator.simulate_purchase(activo_symbol, capital, current_portfolio)
         return Response(result, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "rebalance_critical_actions")
+        return internal_error_response(e, "simulation_purchase")
 
 @api_view(['POST'])
 def simulation_sale(request):
@@ -1136,7 +1136,7 @@ def simulation_sale(request):
         result = simulator.simulate_sale(activo_symbol, cantidad, current_portfolio)
         return Response(result, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "rebalance_opportunity_actions")
+        return internal_error_response(e, "simulation_sale")
 
 @api_view(['POST'])
 def simulation_rebalance(request):
@@ -1162,7 +1162,7 @@ def simulation_rebalance(request):
         result = simulator.simulate_rebalance(target_weights, current_portfolio)
         return Response(result, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "historical_portfolio_evolution")
+        return internal_error_response(e, "simulation_rebalance")
 
 # Optimization API
 @api_view(['POST'])
@@ -1190,7 +1190,7 @@ def optimizer_risk_parity(request):
         result = optimizer.optimize_risk_parity(activos, target_return)
         return Response(result, status=status.HTTP_200_OK)
     except Exception as e:
-        return internal_error_response(e, "historical_portfolio_summary")
+        return internal_error_response(e, "optimizer_risk_parity")
 
 @api_view(['POST'])
 def optimizer_markowitz(request):
@@ -1370,7 +1370,7 @@ def portfolio_parameters_update(request):
                 details={'reason': 'non_staff_user'},
             )
             return Response(
-                {'error': 'No autorizado para modificar parametros globales'},
+                {'error': 'No autorizado para modificar parámetros globales'},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -1416,7 +1416,7 @@ def portfolio_parameters_update(request):
             return Response(
                 {
                     'error': (
-                        'La asignacion objetivo debe sumar 100%. '
+                        'La asignación objetivo debe sumar 100%. '
                         f'Actualmente suma {params.total_target_allocation}%.'
                     ),
                     'total_allocation': float(params.total_target_allocation),
