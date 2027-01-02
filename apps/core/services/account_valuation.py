@@ -145,6 +145,23 @@ def has_usd_positions(portafolio: list) -> bool:
     return any(normalize_currency(getattr(activo, "moneda", None)) == "USD" for activo in portafolio)
 
 
+def get_cash_a_liquidar_sin_caucion(
+    pendiente_ars: Decimal, caucion: Decimal, *, sin_pendiente: Decimal = Decimal("0"), total: Decimal | None = None
+) -> Decimal:
+    """Pesos a liquidar sin la caucion, que IOL informa tambien como saldo a liquidar.
+
+    `sin_pendiente` es todo lo demas (con la caucion) y `total` el que informa IOL: si al sumar el pendiente
+    sobra una caucion, estaba incluida. Sin ese total, se supone incluida cuando el pendiente la cubre.
+    """
+    if caucion <= 0:
+        return pendiente_ars
+    if total:
+        incluida = sin_pendiente + pendiente_ars - total >= caucion / 2
+    else:
+        incluida = pendiente_ars >= caucion
+    return pendiente_ars - caucion if incluida else pendiente_ars
+
+
 def get_us_account_titles_usd(resumen: list) -> Decimal:
     """Titulos de la cuenta de Estados Unidos, cuyo detalle por activo no se sincroniza."""
     return sum(

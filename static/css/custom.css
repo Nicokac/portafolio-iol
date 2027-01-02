@@ -204,6 +204,11 @@ body {
 .resumen-alert-warning { border-left-color: var(--warning); }
 .resumen-alert-critical { border-left-color: var(--error); }
 
+.resumen-alertas-resto > summary { list-style: none; }
+.resumen-alertas-resto > summary::-webkit-details-marker { display: none; }
+.resumen-alertas-resto[open] .ver,
+.resumen-alertas-resto:not([open]) .ocultar { display: none; }
+
 @media (max-width: 576px) {
   /* En celular cada indicador ocupa dos renglones: nombre y valor, detalle y fecha. */
   .resumen-macro-table thead { display: none; }

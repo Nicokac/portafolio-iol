@@ -58,7 +58,7 @@ class TestDashboardView:
         response = auth_client.get(reverse('dashboard:dashboard'))
         body = response.content.decode()
         for label in (
-            'Patrimonio total', 'Rendimiento acumulado', 'Liquidez', 'Evolución del patrimonio', 'Alertas',
+            'Patrimonio total', 'Ganancia de lo que tenés hoy', 'Liquidez', 'Evolución del patrimonio', 'Alertas',
             'Composición', 'Portafolio invertido', 'Caución colocada', 'Cash en cuenta',
             'Exposición', 'Top 10 posiciones', 'Actividad',
             'Dólar oficial mayorista', 'Dólar financiero', 'Inflación mensual', 'Tasa BADLAR',

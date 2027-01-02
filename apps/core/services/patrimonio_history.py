@@ -16,6 +16,8 @@ from django.utils import timezone
 
 from apps.core.services.account_valuation import (
     convert_usd_positions_to_ars,
+    extract_resumen_cash_components,
+    get_cash_a_liquidar_sin_caucion,
     get_total_cuentas_ars,
     get_total_en_pesos,
     get_us_account_titles_usd,
@@ -52,15 +54,39 @@ def total_patrimonio_ars(resumen: list, portafolio: list, usd_ars_rate: Decimal 
     return sum(activo.valorizado for activo in portafolio) + cash_ars + cash_usd
 
 
-def get_titulos_eeuu_ars(fecha) -> Decimal:
-    """Titulos de la cuenta de EE.UU. en un dia. `PortfolioSnapshot` los suma al total, sin un campo propio."""
+def cash_a_liquidar_ars(
+    resumen: list, caucion: Decimal, usd_ars_rate: Decimal | None, *, sin_pendiente: Decimal, total: Decimal | None
+) -> Decimal:
+    """Cash a liquidar de un dia, en pesos y dolares, sin repetir la caucion."""
+    cash = extract_resumen_cash_components(resumen)
+    pendiente_usd = cash["cash_pending_usd"] * (usd_ars_rate or 1)
+    return pendiente_usd + get_cash_a_liquidar_sin_caucion(
+        cash["cash_pending_ars"], caucion, sin_pendiente=sin_pendiente + pendiente_usd, total=total
+    )
+
+
+def _get_cuentas_del_dia(fecha) -> list:
     cuentas = [
         cuenta
         for cuenta in ResumenCuentaSnapshot.objects.filter(fecha_extraccion__date=fecha)
         if dia_local(cuenta.fecha_extraccion) == fecha
     ]
-    cuentas = keep_latest_extraction(cuentas)
+    return keep_latest_extraction(cuentas)
+
+
+def get_titulos_eeuu_ars(fecha) -> Decimal:
+    """Titulos de la cuenta de EE.UU. en un dia. `PortfolioSnapshot` los suma al total, sin un campo propio."""
+    cuentas = _get_cuentas_del_dia(fecha)
     return get_us_account_titles_usd(cuentas) * (get_usd_ars_rate(cuentas, as_of=fecha) or 0)
+
+
+def get_cash_a_liquidar_de_foto(snapshot: PortfolioSnapshot, *, sin_pendiente: Decimal) -> Decimal:
+    """Cash a liquidar del dia de la foto, que tambien suma al total sin un campo propio."""
+    cuentas = _get_cuentas_del_dia(snapshot.fecha)
+    return cash_a_liquidar_ars(
+        cuentas, snapshot.caucion_colocada or Decimal("0"), get_usd_ars_rate(cuentas, as_of=snapshot.fecha),
+        sin_pendiente=sin_pendiente, total=snapshot.total_iol,
+    )
 
 
 def build_patrimonio_series(days: int = 365) -> pd.Series:

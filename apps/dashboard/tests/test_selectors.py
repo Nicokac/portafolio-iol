@@ -1757,7 +1757,11 @@ class TestDashboardSelectors(TestCase):
         assert kpis['cash_disponible_broker'] == Decimal('762.0700')
         assert kpis['total_broker_en_pesos'] == Decimal('26317309.04')
         assert kpis['total_iol'] == Decimal('26317309.04')
-        assert kpis['total_iol_legacy_calculated'] == Decimal('1360762.0700')
+        assert kpis['total_iol_legacy_calculated'] == Decimal('11424609.4300')
+        # Sin caucion colocada, todo el saldo a liquidar es plata propia.
+        assert kpis['cash_a_liquidar_sin_caucion'] == Decimal('10063847.36')
+        assert kpis['liquidez_total_combinada'] == Decimal('10064609.4300')
+        assert kpis['total_patrimonio_modelado'] == kpis['total_iol_legacy_calculated']
 
     def test_get_dashboard_kpis_with_percentages(self):
         """Test que los KPIs incluyen los porcentajes de los bloques patrimoniales."""

@@ -21,6 +21,7 @@ from apps.core.services.portfolio_snapshot_service import PortfolioSnapshotServi
 from apps.core.services.benchmark_series_service import BenchmarkSeriesService
 from apps.core.services.incremental_proposal_history_service import IncrementalProposalHistoryService
 from apps.core.services.security_audit import record_sensitive_action
+from apps.dashboard.historical_rebalance import build_huecos
 from apps.dashboard.monthly_contribution import resolve_monthly_contribution
 from apps.dashboard.objetivos_page import ObjetivosForm, SimulacionForm
 from apps.dashboard.selector_cache import invalidate_selector_cache
@@ -179,6 +180,7 @@ class DashboardEvolutionContextMixin(DashboardBaseContextMixin):
         evolucion_historica_obj = get_evolucion_historica(
             days=self.evolution_days, max_points=self.evolution_max_points
         )
+        evolucion_historica_obj = {**evolucion_historica_obj, **build_huecos(evolucion_historica_obj['fechas'])}
         context['evolucion_historica_obj'] = evolucion_historica_obj
         context['evolucion_historica'] = to_json(evolucion_historica_obj)
         return context

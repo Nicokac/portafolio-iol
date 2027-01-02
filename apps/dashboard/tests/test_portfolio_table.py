@@ -35,6 +35,13 @@ def test_rows_add_up_to_the_whole_patrimony_and_are_sorted():
     assert rows["EE.UU."]["ganancia"] is None
 
 
+def test_cash_to_settle_has_its_own_row():
+    kpis = {"total_patrimonio_modelado": 1000, "cash_disponible_broker": 50, "cash_a_liquidar_sin_caucion": 150}
+    rows = build_cartera_rows(portafolio={"inversion": [make_item("AAPL", 800)]}, kpis=kpis)
+
+    assert [(row["simbolo"], row["peso"]) for row in rows] == [("AAPL", 80), ("A liquidar", 15), ("Cash", 5)]
+
+
 def test_caucion_reports_a_rate_instead_of_a_loss():
     caucion = make_item(
         "CAUCIÓN COLOCADORA", 300, tipo="CAUCIONESPESOS", tipo_traducido="Caución", variacion=-40.74, disponible=0

@@ -1,5 +1,6 @@
 import unicodedata
 from collections import defaultdict
+from datetime import date
 from typing import Dict, List
 
 from django.utils import timezone
@@ -8,10 +9,18 @@ from dateutil.relativedelta import relativedelta
 from apps.core.models import PortfolioParameters
 from apps.core.services.account_valuation import (
     convert_usd_positions_to_ars,
+    get_total_cuentas_ars,
+    get_us_account_titles_usd,
     get_usd_ars_rate,
     normalize_currency,
 )
-from apps.core.services.patrimonio_history import dia_local, keep_latest_extraction, total_patrimonio_ars
+from apps.core.services.patrimonio_history import (
+    MAX_DAILY_GAP_DAYS,
+    cash_a_liquidar_ars,
+    dia_local,
+    keep_latest_extraction,
+    total_patrimonio_ars,
+)
 from apps.parametros.models import ParametroActivo
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 from apps.resumen_iol.models import ResumenCuentaSnapshot
@@ -118,7 +127,14 @@ def build_evolucion_historica(*, days: int = 30, max_points: int = 14) -> Dict[s
             for item in portafolio_clasificado.get("liquidez", [])
             if item["tipo_traducido"] == "Caucion"
         )
-        liquidez_operativa = caucion_valor + cash_ars + cash_usd
+        sin_pendiente = (
+            sum(activo.valorizado for activo in portafolio_fecha) + cash_ars + cash_usd
+            + get_us_account_titles_usd(resumen_fecha) * rate
+        )
+        liquidez_operativa = caucion_valor + cash_ars + cash_usd + cash_a_liquidar_ars(
+            resumen_fecha, caucion_valor, usd_ars_rate, sin_pendiente=sin_pendiente,
+            total=get_total_cuentas_ars(resumen_fecha, usd_ars_rate),
+        )
         portafolio_invertido = sum(
             item["activo"].valorizado for item in portafolio_clasificado.get("inversion", [])
         )
@@ -140,6 +156,24 @@ def build_evolucion_historica(*, days: int = 30, max_points: int = 14) -> Dict[s
         "portafolio_invertido": portafolio_vals,
         "cash_management": cash_vals,
     }
+
+
+def build_huecos(fechas: List[str]) -> Dict:
+    """Tramos del grafico sin datos, para no dibujarlos como si el patrimonio hubiera ido en linea recta."""
+    dias = [date.fromisoformat(fecha) for fecha in fechas]
+    huecos = [
+        (desde, hasta) for desde, hasta in zip(dias, dias[1:]) if (hasta - desde).days > MAX_DAILY_GAP_DAYS
+    ]
+    if not huecos:
+        return {"huecos": [], "huecos_texto": ""}
+    desde, hasta = max(huecos, key=lambda hueco: hueco[1] - hueco[0])
+    tramo = f"del {desde:%d/%m/%y} al {hasta:%d/%m/%y}"
+    texto = (
+        f"Línea punteada: sin datos {tramo}."
+        if len(huecos) == 1
+        else f"Línea punteada: {len(huecos)} tramos sin datos. El más largo, {tramo}."
+    )
+    return {"huecos": [desde.isoformat() for desde, _ in huecos], "huecos_texto": texto}
 
 
 def get_objetivos_rebalanceo(params: PortfolioParameters | None = None) -> Dict[str, Dict[str, float]]:

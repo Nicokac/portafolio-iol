@@ -162,7 +162,7 @@ def build_concentracion_patrimonial(*, kpis: Dict) -> Dict[str, float]:
     if total_iol == 0:
         return {}
     return {
-        'Liquidez': (kpis['liquidez_operativa'] / total_iol * 100),
+        'Liquidez': ((kpis['liquidez_operativa'] + kpis.get('cash_a_liquidar_sin_caucion', 0)) / total_iol * 100),
         'Cash Management': (kpis['fci_cash_management'] / total_iol * 100),
         'Invertido': ((kpis['portafolio_invertido'] + kpis.get('titulos_eeuu', 0)) / total_iol * 100),
     }
