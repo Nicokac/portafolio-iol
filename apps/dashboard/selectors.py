@@ -220,10 +220,12 @@ from apps.dashboard.ganancias_page import (
     build_ganancias_por_mes,
 )
 from apps.dashboard.risk_page import build_riesgo_page
+from apps.parametros.models import ParametroActivo
 from apps.dashboard.strategy_summary import (
     build_composicion,
     build_objetivos_sector,
     build_objetivos,
+    build_objetivos_tras_aporte,
     get_fragility_level,
 )
 from apps.dashboard.selector_cache import (
@@ -565,6 +567,27 @@ def get_objetivos_patrimonio() -> List[Dict]:
     kpis = get_dashboard_kpis()
     params = PortfolioParameters.get_active_or_default()
     return build_objetivos(
+        distribucion_pais=get_distribucion_pais(base="portafolio_invertido"),
+        liquidez=float(kpis.get("liquidez_total_combinada") or 0),
+        titulos_eeuu=float(kpis.get("titulos_eeuu") or 0),
+        targets=params.get_target_weights_dict(),
+        tolerancia=float(params.rebalance_threshold),
+    )
+
+
+def get_objetivos_tras_aporte(*, verdict: Dict, aporte: float) -> List[Dict]:
+    """Objetivos de Planeación si se sigue lo que dice la pagina. Sin compra, todo el aporte queda en liquidez."""
+    kpis = get_dashboard_kpis()
+    params = PortfolioParameters.get_active_or_default()
+    compras = verdict["purchase_plan"] if verdict.get("key") == "buy" else []
+    return build_objetivos_tras_aporte(
+        compras=compras,
+        aporte=float(aporte),
+        paises=dict(
+            ParametroActivo.objects.filter(simbolo__in=[compra["symbol"] for compra in compras])
+            .exclude(pais_exposicion="")
+            .values_list("simbolo", "pais_exposicion")
+        ),
         distribucion_pais=get_distribucion_pais(base="portafolio_invertido"),
         liquidez=float(kpis.get("liquidez_total_combinada") or 0),
         titulos_eeuu=float(kpis.get("titulos_eeuu") or 0),

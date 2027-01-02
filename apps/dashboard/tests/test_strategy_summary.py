@@ -7,6 +7,7 @@ from apps.dashboard.strategy_summary import (
     build_composicion,
     build_objetivos,
     build_objetivos_sector,
+    build_objetivos_tras_aporte,
     get_fragility_level,
 )
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
@@ -57,6 +58,40 @@ def test_objetivos_reports_excess_shortfall_and_in_range():
     assert (rows["liquidez"]["actual"], rows["liquidez"]["estado"]) == (10.0, "falta")
     assert rows["argentina"]["estado"] == "falta"
     assert (rows["emerging"]["actual"], rows["emerging"]["estado"]) == (5.0, "ok")
+
+
+def _tras_aporte(compras, aporte=100.0, **extra):
+    datos = {
+        "distribucion_pais": PAISES, "liquidez": 10.0, "titulos_eeuu": 20.0, "targets": TARGETS, "tolerancia": 5.0,
+        "paises": {"GGAL": "Argentina"}, **extra,
+    }
+    return {row["key"]: row for row in build_objetivos_tras_aporte(compras=compras, aporte=aporte, **datos)}
+
+
+def test_contribution_goes_to_each_country_and_the_rest_to_liquidity():
+    rows = _tras_aporte([{"symbol": "GGAL", "amount": 60.0}])
+
+    # De 100 a 200: Argentina pasa de 20 a 80 y la liquidez de 10 a 50.
+    assert (rows["argentina"]["antes"], rows["argentina"]["actual"], rows["argentina"]["se_acerca"]) == (20, 40, False)
+    assert (rows["liquidez"]["antes"], rows["liquidez"]["actual"], rows["liquidez"]["se_acerca"]) == (10, 25, True)
+    assert (rows["usa"]["antes"], rows["usa"]["actual"], rows["usa"]["se_acerca"]) == (65, 32.5, True)
+    assert sum(row["actual"] for row in rows.values()) == pytest.approx(100)
+
+
+def test_without_purchases_the_whole_contribution_is_liquidity():
+    assert _tras_aporte([])["liquidez"]["actual"] == pytest.approx(55)
+    assert PAISES["Argentina"] == 20.0
+
+
+def test_unclassified_purchase_only_changes_the_total():
+    rows = _tras_aporte([{"symbol": "NUEVO", "amount": 100.0}])
+
+    assert [rows[key]["actual"] for key in ("liquidez", "usa", "argentina", "emerging")] == [5, 32.5, 10, 2.5]
+
+
+def test_no_contribution_or_portfolio_has_no_rows():
+    assert _tras_aporte([], aporte=0) == {}
+    assert _tras_aporte([], distribucion_pais={}, liquidez=0.0, titulos_eeuu=0.0) == {}
 
 
 def test_empty_portfolio_has_no_rows():

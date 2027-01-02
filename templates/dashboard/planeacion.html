@@ -128,6 +128,27 @@
                 </div>
             </div>
 
+            {% if objetivos_tras_aporte %}
+            <div class="mt-4" id="planeacion-objetivos">
+                <h3 class="h6 mb-2">Cómo quedan tus objetivos</h3>
+                <table class="table table-sm align-middle planeacion-tabla mb-2">
+                    <thead><tr><th>Bloque</th><th class="text-end">Hoy</th><th class="text-end">Con el aporte</th><th class="text-end">Objetivo</th><th class="text-end">Después</th></tr></thead>
+                    <tbody>
+                        {% for fila in objetivos_tras_aporte %}
+                        <tr>
+                            <td><strong>{{ fila.label }}</strong></td>
+                            <td class="text-end" data-label="Hoy">{{ fila.antes|pct:1 }}</td>
+                            <td class="text-end" data-label="Con el aporte">{{ fila.actual|pct:1 }}</td>
+                            <td class="text-end" data-label="Objetivo">{{ fila.objetivo|pct:0 }}</td>
+                            <td class="text-end" data-label="Después"><span>{% if fila.estado == 'ok' %}<span class="text-muted">En rango</span>{% elif fila.estado == 'sobra' %}Sobran {{ fila.monto|currency:0 }}{% else %}Faltan {{ fila.monto|currency:0 }}{% endif %}{% if fila.estado != 'ok' %}<span class="small text-muted ms-1">{% if fila.se_acerca %}se acerca{% else %}se aleja{% endif %}</span>{% endif %}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <p class="small text-muted mb-0">{% if decision.verdict.key == 'buy' %}Si hacés esta compra y dejás el resto en liquidez.{% else %}Si dejás todo el aporte en liquidez.{% endif %} Los objetivos se cambian en <a href="{% url 'dashboard:laboratorio' %}#objetivos">Objetivos y simulador</a>.</p>
+            </div>
+            {% endif %}
+
             <details class="planeacion-detalle mt-3" id="planeacion-motivos">
                 <summary>Por qué</summary>
                 <div class="pt-3">

@@ -2,6 +2,7 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
+from django.template.loader import render_to_string
 
 from apps.dashboard.portfolio_table import build_cartera_rows
 
@@ -81,3 +82,12 @@ def test_collected_payments_are_shown_apart_from_the_gain():
 
 def test_empty_portfolio_has_no_rows():
     assert build_cartera_rows(portafolio={}, kpis={}) == []
+
+
+def test_daily_change_and_caucion_rate_are_visible_without_opening_the_row():
+    caucion = make_item("C", 300, tipo="CAUCIONESPESOS", tipo_traducido="Caución", variacion=-35.5, disponible=0)
+    rows = list(build(liquidez=[caucion], inversion=[make_item("AAPL", 200)]).values())
+    html = render_to_string("dashboard/cartera_detalle.html", {"cartera": rows, "kpis": {}})
+
+    assert html.count("Tasa 35,5%") == 1
+    assert "Hoy +1,5" in html

@@ -1099,3 +1099,20 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 ### Riesgo aceptado
 
 - `PortfolioSnapshot` no guarda el cash a liquidar en un campo: el control de integridad lo calcula desde el resumen de cuenta del dia
+
+---
+
+## D-040 - Planeacion muestra como quedan los objetivos con el aporte
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- la tabla sigue lo que dice la pagina: si recomienda comprar, suma cada compra al pais del activo y el resto a la liquidez; si no, todo el aporte va a la liquidez
+- usa el mismo calculo que Estrategia (`build_objetivos`), con el aporte sumado al patrimonio
+- en Cartera, la variacion del dia en el celular y la tasa de la caucion se ven junto al nombre, sin abrir la fila
+
+### Riesgo aceptado
+
+- una compra sin clasificar cambia el total, pero no suma a ningun bloque

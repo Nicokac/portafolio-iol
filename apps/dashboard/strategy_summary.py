@@ -8,6 +8,7 @@ LIQUIDITY_LABEL = "Liquidez"
 DEVELOPED_LABEL = "EE.UU. y Europa"
 US_ACCOUNT_LABEL = "Cuenta de EE.UU. (sin detalle)"
 OTHERS_LABEL = "Otros"
+UNCLASSIFIED_COUNTRY = "Sin clasificar"
 
 COUNTRY_LABELS = {"USA": "Estados Unidos", "EM": "Emergentes", "Latam": "Latinoamérica"}
 TYPE_LABELS = {
@@ -124,6 +125,46 @@ def build_objetivos(
             }
         )
     return rows
+
+
+def build_objetivos_tras_aporte(
+    *,
+    compras: List[Dict],
+    aporte: float,
+    paises: Dict[str, str],
+    distribucion_pais: Dict[str, float],
+    liquidez: float,
+    titulos_eeuu: float,
+    targets: Dict[str, float],
+    tolerancia: float,
+) -> List[Dict]:
+    """Objetivos con el aporte ya sumado: las compras, al pais de cada activo; el resto, a la liquidez.
+
+    `antes` es el porcentaje de hoy y `se_acerca` dice si la distancia al objetivo baja.
+    """
+    comun = {"titulos_eeuu": titulos_eeuu, "targets": targets, "tolerancia": tolerancia}
+    antes = {
+        fila["key"]: fila for fila in build_objetivos(distribucion_pais=distribucion_pais, liquidez=liquidez, **comun)
+    }
+    if not antes or aporte <= 0:
+        return []
+    distribucion = dict(distribucion_pais)
+    comprado = 0.0
+    for compra in compras:
+        pais = paises.get(compra["symbol"], UNCLASSIFIED_COUNTRY)
+        distribucion[pais] = float(distribucion.get(pais, 0.0)) + float(compra["amount"])
+        comprado += float(compra["amount"])
+    despues = build_objetivos(
+        distribucion_pais=distribucion, liquidez=liquidez + max(aporte - comprado, 0.0), **comun
+    )
+    return [
+        {
+            **fila,
+            "antes": antes[fila["key"]]["actual"],
+            "se_acerca": abs(fila["diferencia"]) < abs(antes[fila["key"]]["diferencia"]),
+        }
+        for fila in despues
+    ]
 
 
 def _estado(diferencia: float, tolerancia: float) -> str:

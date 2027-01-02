@@ -46,6 +46,7 @@ from apps.dashboard.selectors import (
     get_exposicion_resto,
     get_incremental_proposal_history,
     get_macro_local_context,
+    get_objetivos_tras_aporte,
     get_market_snapshot_feature_context,
     get_market_snapshot_history_feature_context,
     get_portfolio_parking_feature_context,
@@ -259,6 +260,10 @@ class PlaneacionView(
                 capital_amount=monthly_contribution["amount"],
                 history_limit=5,
             )
+        )
+        context['objetivos_tras_aporte'] = get_objetivos_tras_aporte(
+            verdict=context.get('decision_engine_summary', {}).get('verdict') or {},
+            aporte=monthly_contribution["amount"],
         )
         return context
 

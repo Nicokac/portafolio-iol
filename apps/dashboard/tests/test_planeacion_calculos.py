@@ -21,8 +21,9 @@ from apps.dashboard.decision_engine import (
 )
 from apps.dashboard.monthly_contribution import MIN_MONTHLY_CONTRIBUTION, resolve_monthly_contribution
 from apps.dashboard.portfolio_enrichment import build_portfolio_scope_summary
+from apps.dashboard.selectors import get_objetivos_tras_aporte, get_planeacion_incremental_context
 from apps.dashboard.tests.test_selectors import make_activo, make_resumen
-from apps.parametros.models import ConfiguracionDashboard
+from apps.parametros.models import ConfiguracionDashboard, ParametroActivo
 
 
 def _benchmark(fecha, close, *, interval="daily"):
@@ -272,3 +273,42 @@ def test_si_una_parte_va_a_liquidez_no_se_muestra_como_compra():
 
     assert [item["symbol"] for item in verdict["purchase_plan"]] == ["EEM"]
     assert (verdict["to_liquidity"], verdict["leftover"]) == (305000, 0)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("verdict", "texto"),
+    [
+        ({"key": "buy", "purchase_plan": [{"symbol": "EEM", "amount": 300000}]}, "Si hacés esta compra"),
+        ({"key": "liquidity"}, "Si dejás todo el aporte en liquidez"),
+    ],
+)
+def test_planeacion_muestra_como_quedan_los_objetivos(
+    client, django_user_model, monkeypatch, verdict, texto
+):
+    for simbolo, pais in (("AAPL", "USA"), ("EEM", "USA")):
+        ParametroActivo.objects.create(
+            simbolo=simbolo, sector="x", bloque_estrategico="Growth", pais_exposicion=pais, tipo_patrimonial="Equity"
+        )
+    fecha = timezone.now()
+    make_activo(fecha, "AAPL", 300000)
+    make_resumen(fecha, disponible=100000)
+    filas = {row["key"]: row for row in get_objetivos_tras_aporte(verdict=verdict, aporte=400000)}
+
+    comprado = 300000 if verdict["key"] == "buy" else 0
+    assert filas["usa"]["antes"] == 75
+    assert filas["usa"]["actual"] == (300000 + comprado) / 800000 * 100
+    assert filas["liquidez"]["actual"] == (500000 - comprado) / 800000 * 100
+
+    original = get_planeacion_incremental_context
+
+    def con_veredicto(*args, **kwargs):
+        context = original(*args, **kwargs)
+        return {**context, "decision_engine_summary": {**context["decision_engine_summary"], "verdict": verdict}}
+
+    monkeypatch.setattr("apps.dashboard.views.get_planeacion_incremental_context", con_veredicto)
+    client.force_login(django_user_model.objects.create_user("u", password="x"))
+    content = client.get(reverse("dashboard:planeacion")).content.decode()
+
+    assert "Cómo quedan tus objetivos" in content
+    assert texto in content

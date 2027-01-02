@@ -52,7 +52,7 @@
                 <tr>
                     <td>
                         {% if fila.tiene_detalle %}
-                        <button type="button" class="cartera-abrir" aria-expanded="false" aria-controls="cartera-detalle-{{ forloop.counter }}"><strong>{{ fila.simbolo }}</strong><span class="small text-muted">{{ fila.nombre }}</span></button>
+                        <button type="button" class="cartera-abrir" aria-expanded="false" aria-controls="cartera-detalle-{{ forloop.counter }}"><strong>{{ fila.simbolo }}</strong><span class="small text-muted">{{ fila.nombre }}</span>{% if fila.tasa is not None %}<span class="small">Tasa {{ fila.tasa|pct:1 }}</span>{% elif fila.variacion is not None %}<span class="small d-md-none {% if fila.variacion > 0 %}text-success{% elif fila.variacion < 0 %}text-danger{% endif %}">Hoy {{ fila.variacion|variacion }}%</span>{% endif %}</button>
                         {% else %}
                         <strong>{{ fila.simbolo }}</strong><div class="small text-muted">{{ fila.nombre }}</div>
                         {% endif %}
@@ -60,7 +60,7 @@
                     <td class="d-none d-md-table-cell">{{ fila.tipo }}</td>
                     <td class="text-end">{{ fila.valor|currency:0 }}<div class="small text-muted d-md-none">{{ fila.peso|pct:1 }}</div></td>
                     <td class="text-end d-none d-md-table-cell">{{ fila.peso|pct:1 }}</td>
-                    <td class="text-end d-none d-md-table-cell {% if fila.variacion > 0 %}text-success{% elif fila.variacion < 0 %}text-danger{% endif %}">{% if fila.tasa is not None %}<span class="text-muted">Tasa {{ fila.tasa|pct:1 }}</span>{% elif fila.variacion is not None %}{{ fila.variacion|variacion }}%{% else %}-{% endif %}</td>
+                    <td class="text-end d-none d-md-table-cell {% if fila.variacion > 0 %}text-success{% elif fila.variacion < 0 %}text-danger{% endif %}">{% if fila.variacion is not None %}{{ fila.variacion|variacion }}%{% else %}-{% endif %}</td>
                     <td class="text-end d-none d-md-table-cell {% if fila.ganancia > 0 %}text-success{% elif fila.ganancia < 0 %}text-danger{% endif %}">{% if fila.ganancia is not None %}{{ fila.ganancia|currency:0 }}{% else %}-{% endif %}</td>
                     <td class="text-end {% if fila.ganancia_pct > 0 %}text-success{% elif fila.ganancia_pct < 0 %}text-danger{% endif %}">{% if fila.ganancia_pct is not None %}{{ fila.ganancia_pct|pct:1 }}<div class="small d-md-none">{{ fila.ganancia|currency:0 }}</div>{% else %}-{% endif %}</td>
                 </tr>
@@ -68,7 +68,6 @@
                 <tr id="cartera-detalle-{{ forloop.counter }}" hidden>
                     <td colspan="7">
                         <dl class="cartera-detalle mb-0">
-                            <div class="d-md-none"><dt>Hoy</dt><dd>{% if fila.tasa is not None %}Tasa {{ fila.tasa|pct:1 }}{% else %}{{ fila.variacion|variacion }}%{% endif %}</dd></div>
                             <div class="d-md-none"><dt>Tipo</dt><dd>{{ fila.tipo }}</dd></div>
                             {% if fila.cantidad is not None %}
                             <div><dt>Cantidad</dt><dd>{{ fila.cantidad|floatformat:"-2g" }}</dd></div>
