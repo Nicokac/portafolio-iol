@@ -74,7 +74,7 @@
 <section id="objetivos" class="mb-4">
     <div class="card"><div class="card-body">
         <h2 class="h5 mb-1">Tus objetivos</h2>
-        <p class="small text-muted">Los usan Estrategia, Planeación y el simulador.</p>
+        <p class="small text-muted">Los usan Estrategia, Planeación y el simulador. Los de sector solo se ven en Estrategia.</p>
         {% for error in objetivos_form.non_field_errors %}
         <div class="alert alert-danger" role="alert">{{ error }}</div>
         {% endfor %}
@@ -82,7 +82,7 @@
             {% csrf_token %}
             <fieldset{% if not request.user.is_staff %} disabled{% endif %}>
                 <div class="row g-3">
-                    {% for field in objetivos_form %}
+                    {% for field in objetivos_form.campos_cartera %}
                     {% if field.name == 'max_single_position' %}
                     <div class="col-12"><strong>Suma de los cuatro: <span id="objetivos-suma" aria-live="polite">-</span></strong></div>
                     {% endif %}
@@ -94,6 +94,19 @@
                     </div>
                     {% endfor %}
                 </div>
+                <h3 class="h6 mt-4 mb-1">Por sector</h3>
+                <p class="small text-muted">Sobre lo invertido, sin la liquidez ni la cuenta de EE.UU. Si dejás uno vacío, ese sector no tiene objetivo.</p>
+                <div class="row g-3">
+                    {% for field in objetivos_form.campos_sector %}
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }} (%)</label>
+                        {{ field }}
+                        {% for error in field.errors %}<div class="small text-danger">{{ error }}</div>{% endfor %}
+                        {% if field.name == 'defensivos_target' %}<div class="form-text">Consumo básico, servicios públicos y salud.</div>{% endif %}
+                    </div>
+                    {% endfor %}
+                    <div class="col-12"><strong>Suma de los sectores: <span id="sectores-suma" aria-live="polite">-</span></strong></div>
+                </div>
                 {% if request.user.is_staff %}<button type="submit" class="btn btn-primary mt-3">Guardar objetivos</button>{% endif %}
             </fieldset>
         </form>
@@ -103,15 +116,26 @@
 
 {% block extra_js %}
 <script>
-const camposObjetivo = ['liquidez_target', 'usa_target', 'argentina_target', 'emerging_target'].map(name => document.getElementById(`id_${name}`));
+const buscarCampos = nombres => nombres.map(name => document.getElementById(`id_${name}`));
+const sumar = campos => Math.round(campos.reduce((total, campo) => total + (parseFloat(campo.value) || 0), 0) * 100) / 100;
+const camposObjetivo = buscarCampos(['liquidez_target', 'usa_target', 'argentina_target', 'emerging_target']);
+const camposSector = buscarCampos(['tecnologia_target', 'indices_target', 'bonos_target', 'defensivos_target']);
 const sumaObjetivos = document.getElementById('objetivos-suma');
+const sumaSectores = document.getElementById('sectores-suma');
 function mostrarSuma() {
-    const suma = camposObjetivo.reduce((total, campo) => total + (parseFloat(campo.value) || 0), 0);
-    const redondeada = Math.round(suma * 100) / 100;
+    const redondeada = sumar(camposObjetivo);
     sumaObjetivos.textContent = `${redondeada.toLocaleString('es-AR')}%${redondeada === 100 ? '' : ' (tiene que dar 100%)'}`;
     sumaObjetivos.className = redondeada === 100 ? 'text-success' : 'text-danger';
 }
+function mostrarSumaSectores() {
+    const suma = sumar(camposSector);
+    const resto = Math.round((100 - suma) * 100) / 100;
+    sumaSectores.textContent = `${suma.toLocaleString('es-AR')}% ${suma > 100 ? '(no puede pasar de 100%)' : `(queda ${resto.toLocaleString('es-AR')}% sin objetivo)`}`;
+    sumaSectores.className = suma > 100 ? 'text-danger' : 'text-success';
+}
 camposObjetivo.forEach(campo => campo.addEventListener('input', mostrarSuma));
+camposSector.forEach(campo => campo.addEventListener('input', mostrarSumaSectores));
 mostrarSuma();
+mostrarSumaSectores();
 </script>
 {% endblock %}

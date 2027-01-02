@@ -16,6 +16,10 @@ DATOS = {
     "emerging_target": "10",
     "max_single_position": "12",
     "rebalance_threshold": "4",
+    "tecnologia_target": "30",
+    "indices_target": "20",
+    "bonos_target": "0",
+    "defensivos_target": "",
 }
 URL = reverse("dashboard:laboratorio")
 KO = {"simbolo": "KO", "etiqueta": "KO", "pais": "USA", "valor": 100.0, "cantidad": 10.0, "precio": 10.0, "acepta_fracciones": False}
@@ -82,6 +86,13 @@ def test_targets_must_add_up_to_100():
     assert form.non_field_errors() == ["Los cuatro objetivos tienen que sumar 100%. Ahora suman 95,5%."]
 
 
+def test_sector_targets_cannot_exceed_100():
+    assert ObjetivosForm({**DATOS, "indices_target": "70"}).is_valid()
+    form = ObjetivosForm({**DATOS, "indices_target": "70.5"})
+
+    assert form.non_field_errors() == ["Los objetivos por sector no pueden sumar más de 100%. Ahora suman 100,5%."]
+
+
 @pytest.mark.django_db
 class TestLaboratorioView:
     @pytest.fixture
@@ -95,6 +106,8 @@ class TestLaboratorioView:
         params = PortfolioParameters.objects.get()
         assert params.liquidez_target == 25
         assert (params.max_single_position, params.rebalance_threshold) == (12, 4)
+        # Vacio es sin objetivo; cero es un objetivo.
+        assert params.get_sector_targets_dict() == {"Tecnologia": 30.0, "ETF core": 20.0, "Bonos": 0.0}
 
         staff.post(URL, {**DATOS, "max_single_position": "13.5"})
         assert PortfolioParameters.objects.get().max_single_position == Decimal("13.5")

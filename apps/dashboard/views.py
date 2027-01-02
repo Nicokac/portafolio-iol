@@ -298,7 +298,9 @@ class LaboratorioView(LoginRequiredMixin, DashboardBaseContextMixin, TemplateVie
             request,
             action='portfolio_parameters_update',
             status='success',
-            details={campo: float(valor) for campo, valor in form.cleaned_data.items()},
+            details={
+                campo: None if valor is None else float(valor) for campo, valor in form.cleaned_data.items()
+            },
         )
         messages.success(request, 'Objetivos guardados. Estrategia y Planeación ya los usan.')
         return redirect('dashboard:laboratorio')

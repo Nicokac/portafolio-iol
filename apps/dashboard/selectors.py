@@ -222,7 +222,7 @@ from apps.dashboard.ganancias_page import (
 from apps.dashboard.risk_page import build_riesgo_page
 from apps.dashboard.strategy_summary import (
     build_composicion,
-    build_desvios_sector,
+    build_objetivos_sector,
     build_objetivos,
     get_fragility_level,
 )
@@ -536,8 +536,7 @@ def get_evolucion_historica(days: int = 30, max_points: int = 14) -> Dict[str, l
 
 def get_objetivos_rebalanceo() -> Dict[str, Dict[str, float]]:
     """Define objetivos de asignacion por bloque patrimonial y sectorial."""
-    params = PortfolioParameters.get_active_or_default()
-    return _historical_get_objetivos_rebalanceo(liquidez=float(params.liquidez_target))
+    return _historical_get_objetivos_rebalanceo(PortfolioParameters.get_active_or_default())
 
 
 def mapear_sector_a_categoria(sector: str) -> str:
@@ -550,12 +549,14 @@ def get_senales_rebalanceo() -> Dict[str, list]:
     patrimonial = {clave: float(valor) for clave, valor in get_concentracion_patrimonial().items()}
     if patrimonial:
         patrimonial["Liquidez"] += patrimonial.pop("Cash Management", 0.0)
+    params = PortfolioParameters.get_active_or_default()
     return build_senales_rebalanceo(
         concentracion_patrimonial=patrimonial,
         concentracion_sectorial=get_concentracion_sectorial(),
         latest_portafolio_data=get_latest_portafolio_data(),
         objetivos=get_objetivos_rebalanceo(),
-        umbral_posicion_alta=float(PortfolioParameters.get_active_or_default().max_single_position),
+        umbral_posicion_alta=float(params.max_single_position),
+        tolerancia=float(params.rebalance_threshold),
     )
 
 
@@ -580,16 +581,21 @@ def get_estrategia_summary() -> Dict:
     titulos_eeuu = float(kpis.get("titulos_eeuu") or 0)
     senales = get_senales_rebalanceo()
     fragility_score = get_analytics_v2_dashboard_summary()["stress_testing"]["fragility_score"]
+    distribucion_sector = get_distribucion_sector(base="portafolio_invertido")
     return {
         "composicion": build_composicion(
-            distribucion_sector=get_distribucion_sector(base="portafolio_invertido"),
+            distribucion_sector=distribucion_sector,
             distribucion_pais=get_distribucion_pais(base="portafolio_invertido"),
             distribucion_tipo=get_distribucion_tipo_patrimonial(base="portafolio_invertido"),
             liquidez=liquidez,
             titulos_eeuu=titulos_eeuu,
         ),
         "objetivos": get_objetivos_patrimonio(),
-        "sectores": build_desvios_sector(senales),
+        "sectores": build_objetivos_sector(
+            distribucion_sector=distribucion_sector,
+            targets=params.get_sector_targets_dict(),
+            tolerancia=float(params.rebalance_threshold),
+        ),
         "posiciones": senales["posiciones_mayor_peso"],
         "tolerancia": float(params.rebalance_threshold),
         "max_posicion": float(params.max_single_position),

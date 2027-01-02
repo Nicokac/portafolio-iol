@@ -5,8 +5,8 @@ from apps.core.services.risk.stress_test_service import StressTestService
 from apps.dashboard.analytics_v2_builders import build_analytics_v2_dashboard_summary
 from apps.dashboard.strategy_summary import (
     build_composicion,
-    build_desvios_sector,
     build_objetivos,
+    build_objetivos_sector,
     get_fragility_level,
 )
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
@@ -65,18 +65,27 @@ def test_empty_portfolio_has_no_rows():
     ) == []
 
 
-def test_desvios_sector_ignores_sectors_without_target():
-    rows = build_desvios_sector(
-        {
-            "sectorial_sobreponderado": [],
-            "sectorial_subponderado": [
-                {"sector": "Salud", "porcentaje": 1.0, "objetivo": None},
-                {"sector": "ETF core", "porcentaje": 16.6, "objetivo": 22.5},
-            ],
-        }
+def test_objetivos_sector_groups_sectors_and_reports_the_rest():
+    resultado = build_objetivos_sector(
+        distribucion_sector={"Tecnología": 300.0, "Salud": 50.0, "Utilities": 50.0, "FCI": 400.0, "Minería": 200.0},
+        targets={"Tecnologia": 20.0, "Bonos": 10.0, "Defensivos": 12.0},
+        tolerancia=5.0,
     )
 
-    assert rows == [{"label": "Fondos de índice", "actual": 16.6, "objetivo": 22.5, "estado": "falta"}]
+    assert [(fila["label"], fila["actual"], fila["estado"]) for fila in resultado["filas"]] == [
+        ("Tecnología", 30.0, "sobra"),
+        ("Bonos", 0.0, "falta"),
+        ("Defensivos", 10.0, "ok"),
+    ]
+    assert [round(fila["monto"]) for fila in resultado["filas"]] == [100, 100, 20]
+    assert resultado["sin_objetivo_pct"] == pytest.approx(60.0)
+    assert resultado["sin_objetivo"] == ["Fondos comunes (FCI)", "Minería"]
+
+
+def test_objetivos_sector_without_positions_or_targets():
+    assert build_objetivos_sector(distribucion_sector={}, targets={"Bonos": 10.0}, tolerancia=5.0)["filas"] == []
+    resultado = build_objetivos_sector(distribucion_sector={"Índice": 10.0}, targets={}, tolerancia=5.0)
+    assert (resultado["filas"], resultado["sin_objetivo"]) == ([], ["Fondos de índice"])
 
 
 @pytest.mark.parametrize(("score", "level"), [(None, None), (10, "Baja"), (30, "Media"), (61.8, "Alta")])

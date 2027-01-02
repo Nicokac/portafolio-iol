@@ -8,11 +8,18 @@ from django import forms
 from apps.dashboard.strategy_summary import DEVELOPED_LABEL, build_objetivos
 
 CAMPOS_OBJETIVO = ("liquidez_target", "usa_target", "argentina_target", "emerging_target")
+CAMPOS_SECTOR = ("tecnologia_target", "indices_target", "bonos_target", "defensivos_target")
 
 
-def _campo_porcentaje(label: str) -> forms.DecimalField:
+def _campo_porcentaje(label: str, *, required: bool = True) -> forms.DecimalField:
     widget = forms.NumberInput(attrs={"class": "form-control", "step": "0.01"})
-    return forms.DecimalField(label=label, min_value=0, max_value=100, max_digits=5, decimal_places=2, widget=widget)
+    return forms.DecimalField(
+        label=label, required=required, min_value=0, max_value=100, max_digits=5, decimal_places=2, widget=widget
+    )
+
+
+def _formatear(numero: Decimal) -> str:
+    return f"{numero.normalize():f}".replace(".", ",")
 
 
 class ObjetivosForm(forms.Form):
@@ -22,15 +29,32 @@ class ObjetivosForm(forms.Form):
     emerging_target = _campo_porcentaje("Mercados emergentes")
     max_single_position = _campo_porcentaje("Máximo por posición")
     rebalance_threshold = _campo_porcentaje("Tolerancia")
+    tecnologia_target = _campo_porcentaje("Tecnología", required=False)
+    indices_target = _campo_porcentaje("Fondos de índice", required=False)
+    bonos_target = _campo_porcentaje("Bonos", required=False)
+    defensivos_target = _campo_porcentaje("Defensivos", required=False)
 
     def clean(self):
         datos = super().clean()
         if all(datos.get(campo) is not None for campo in CAMPOS_OBJETIVO):
             suma = sum(datos[campo] for campo in CAMPOS_OBJETIVO)
             if suma != Decimal("100"):
-                texto = f"{suma.normalize():f}".replace(".", ",")
-                raise forms.ValidationError(f"Los cuatro objetivos tienen que sumar 100%. Ahora suman {texto}%.")
+                self.add_error(
+                    None, f"Los cuatro objetivos tienen que sumar 100%. Ahora suman {_formatear(suma)}%."
+                )
+        suma_sectores = sum((datos.get(campo) or Decimal("0") for campo in CAMPOS_SECTOR), Decimal("0"))
+        if suma_sectores > 100:
+            self.add_error(
+                None,
+                f"Los objetivos por sector no pueden sumar más de 100%. Ahora suman {_formatear(suma_sectores)}%.",
+            )
         return datos
+
+    def campos_cartera(self) -> list:
+        return [campo for campo in self if campo.name not in CAMPOS_SECTOR]
+
+    def campos_sector(self) -> list:
+        return [self[nombre] for nombre in CAMPOS_SECTOR]
 
 
 class SimulacionForm(forms.Form):

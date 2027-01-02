@@ -1045,6 +1045,17 @@ class TestAPIPostEndpointsHappyPath:
         assert audit.status == 'success'
         assert audit.user.username == 'staffuser'
 
+    def test_portfolio_parameters_sector_targets(self, staff_auth_client):
+        url = reverse('portfolio-parameters-update')
+        assert staff_auth_client.post(url, {'tecnologia_target': 30, 'bonos_target': None}, format='json').status_code == 200
+
+        data = staff_auth_client.get(reverse('portfolio-parameters-get')).json()
+        assert (data['tecnologia_target'], data['indices_target'], data['bonos_target']) == (30.0, 22.5, None)
+
+        response = staff_auth_client.post(url, {'tecnologia_target': 80}, format='json')
+        assert response.status_code == 400
+        assert 'sector' in response.json()['error']
+
     def test_portfolio_parameters_update_invalid_range_returns_400(self, staff_auth_client):
         url = reverse('portfolio-parameters-update')
         response = staff_auth_client.post(

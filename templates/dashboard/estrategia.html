@@ -76,14 +76,23 @@
             </tbody>
         </table>
         <p class="small text-muted">Son los objetivos que usa <a href="{% url 'dashboard:planeacion' %}">Planeación</a>. Se avisa cuando la diferencia supera {{ estrategia.tolerancia|floatformat:0 }} puntos.</p>
-        {% if estrategia.sectores %}
-        <h3 class="h6 mb-2"><span data-bs-toggle="tooltip" title="Los objetivos por sector son fijos de la app.">Sectores fuera de rango</span> <span class="small fw-normal text-muted">sobre lo invertido</span></h3>
-        <ul class="mb-0 ps-3">
-            {% for fila in estrategia.sectores %}
-            <li><strong>{{ fila.label }}</strong>: {% if fila.estado == 'sobra' %}de más{% else %}de menos{% endif %}, {{ fila.actual|pct:1 }} con objetivo {{ fila.objetivo|pct:1 }}</li>
-            {% endfor %}
-        </ul>
+        <h3 class="h6 mb-2"><span data-bs-toggle="tooltip" title="No cuenta la liquidez ni la cuenta de EE.UU. Defensivos son consumo básico, servicios públicos y salud.">Por sector</span> <span class="small fw-normal text-muted">sobre lo invertido</span></h3>
+        {% if estrategia.sectores.filas %}
+        <table class="table table-sm align-middle planeacion-tabla mb-3" id="estrategia-sectores">
+            <thead><tr><th>Sector</th><th class="text-end">Hoy</th><th class="text-end">Objetivo</th><th class="text-end">Diferencia</th></tr></thead>
+            <tbody>
+                {% for fila in estrategia.sectores.filas %}
+                <tr>
+                    <td><strong>{{ fila.label }}</strong></td>
+                    <td class="text-end" data-label="Hoy">{{ fila.actual|pct:1 }}</td>
+                    <td class="text-end" data-label="Objetivo">{{ fila.objetivo|pct:1 }}</td>
+                    <td class="text-end" data-label="Diferencia">{% if fila.estado == 'ok' %}<span class="text-muted">En rango</span>{% elif fila.estado == 'sobra' %}<strong>Sobran {{ fila.monto|currency:0 }}</strong>{% else %}<strong>Faltan {{ fila.monto|currency:0 }}</strong>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
         {% endif %}
+        <p class="small text-muted mb-0">{% if estrategia.sectores.sin_objetivo %}Sin objetivo: {{ estrategia.sectores.sin_objetivo_pct|pct:1 }} de lo invertido. Lo que más pesa ahí: {{ estrategia.sectores.sin_objetivo|join:", " }}. {% endif %}Son solo una referencia: Planeación no los usa para repartir el aporte. <a href="{% url 'dashboard:laboratorio' %}#objetivos">Cambiar objetivos</a></p>
         {% else %}
         <p class="text-muted mb-0">Todavía no hay datos de cartera: actualizá IOL.</p>
         {% endif %}

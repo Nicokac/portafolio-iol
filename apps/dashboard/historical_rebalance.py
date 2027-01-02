@@ -5,6 +5,7 @@ from typing import Dict, List
 from django.utils import timezone
 from dateutil.relativedelta import relativedelta
 
+from apps.core.models import PortfolioParameters
 from apps.core.services.account_valuation import (
     convert_usd_positions_to_ars,
     get_usd_ars_rate,
@@ -141,19 +142,16 @@ def build_evolucion_historica(*, days: int = 30, max_points: int = 14) -> Dict[s
     }
 
 
-def get_objetivos_rebalanceo(*, liquidez: float = 20.0) -> Dict[str, Dict[str, float]]:
-    """La liquidez (con los FCI de cash management) es configurable; los sectores son fijos."""
+def get_objetivos_rebalanceo(params: PortfolioParameters | None = None) -> Dict[str, Dict[str, float]]:
+    """Objetivos de liquidez (con los FCI de cash management) y por sector. Sin parametros usa los iniciales."""
+    params = params or PortfolioParameters()
+    liquidez = float(params.liquidez_target)
     return {
         "patrimonial": {
             "Liquidez": liquidez,
             "Invertido": 100.0 - liquidez,
         },
-        "sectorial": {
-            "Tecnologia": 17.5,
-            "ETF core": 22.5,
-            "Bonos": 12.5,
-            "Defensivos": 12.5,
-        },
+        "sectorial": params.get_sector_targets_dict(),
     }
 
 
@@ -171,7 +169,7 @@ def mapear_sector_a_categoria(sector: str) -> str:
         "CER": "Bonos",
         "Consumo defensivo": "Defensivos",
         "Utilities": "Defensivos",
-        "Finanzas": "Defensivos",
+        "Salud": "Defensivos",
         "Argentina": "Argentina",
         "Tecnologia": "Tecnologia",
         "Tecnologia / E-commerce": "Tecnologia",
@@ -187,17 +185,16 @@ def build_senales_rebalanceo(
     latest_portafolio_data,
     objetivos: Dict[str, Dict[str, float]] | None = None,
     umbral_posicion_alta: float = 15.0,
+    tolerancia: float = 5.0,
 ) -> Dict[str, list]:
     objetivos = objetivos or get_objetivos_rebalanceo()
-    tolerancia_sobre = 5.0
-    tolerancia_sub = 3.0
     umbral_minimo = 2.0
 
     patrimonial_sobreponderado = []
     patrimonial_subponderado = []
     for categoria, actual in concentracion_patrimonial.items():
         objetivo = objetivos["patrimonial"].get(categoria, actual)
-        if actual > objetivo + tolerancia_sobre:
+        if actual > objetivo + tolerancia:
             patrimonial_sobreponderado.append(
                 {
                     "categoria": categoria,
@@ -206,7 +203,7 @@ def build_senales_rebalanceo(
                     "diferencia": float(actual) - float(objetivo),
                 }
             )
-        elif actual < objetivo - tolerancia_sub:
+        elif actual < objetivo - tolerancia:
             patrimonial_subponderado.append(
                 {
                     "categoria": categoria,
@@ -230,7 +227,7 @@ def build_senales_rebalanceo(
     for categoria, actual in concentracion_agrupada.items():
         objetivo = objetivos["sectorial"].get(categoria)
         if objetivo is not None:
-            if actual > objetivo + tolerancia_sobre:
+            if actual > objetivo + tolerancia:
                 sectorial_sobreponderado.append(
                     {
                         "sector": categoria,
@@ -239,7 +236,7 @@ def build_senales_rebalanceo(
                         "diferencia": float(actual) - float(objetivo),
                     }
                 )
-            elif actual < objetivo - tolerancia_sub:
+            elif actual < objetivo - tolerancia:
                 sectorial_subponderado.append(
                     {
                         "sector": categoria,

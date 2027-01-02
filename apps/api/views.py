@@ -30,6 +30,7 @@ from apps.core.services.risk.stress_test_service import StressTestService
 from apps.core.services.risk.var_service import VaRService
 from apps.core.services.temporal_metrics_service import TemporalMetricsService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
+from apps.dashboard.objetivos_page import CAMPOS_SECTOR
 from apps.dashboard.selectors import (
     get_concentracion_pais,
     get_concentracion_sector,
@@ -1338,6 +1339,10 @@ def portfolio_parameters_get(request):
             'usa_target': float(params.usa_target),
             'argentina_target': float(params.argentina_target),
             'emerging_target': float(params.emerging_target),
+            **{
+                campo: None if getattr(params, campo) is None else float(getattr(params, campo))
+                for campo in CAMPOS_SECTOR
+            },
             'max_single_position': float(params.max_single_position),
             'risk_free_rate': float(params.risk_free_rate),
             'rebalance_threshold': float(params.rebalance_threshold),
@@ -1384,6 +1389,10 @@ def portfolio_parameters_update(request):
         params.emerging_target = Decimal(
             str(request.data.get('emerging_target', params.emerging_target))
         )
+        for campo in CAMPOS_SECTOR:
+            valor = request.data.get(campo, getattr(params, campo))
+            # Vacio: ese sector queda sin objetivo.
+            setattr(params, campo, None if valor in (None, '') else Decimal(str(valor)))
         params.max_single_position = Decimal(
             str(request.data.get('max_single_position', params.max_single_position))
         )

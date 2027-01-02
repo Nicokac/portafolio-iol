@@ -104,6 +104,24 @@ class PortfolioParameters(models.Model):
         help_text="Porcentaje objetivo para mercados emergentes (%)"
     )
 
+    # Objetivos por sector, sobre lo invertido. Vacío: ese sector no tiene objetivo.
+    tecnologia_target = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("17.50"), null=True, blank=True,
+        help_text="Porcentaje objetivo para tecnología (%)"
+    )
+    indices_target = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("22.50"), null=True, blank=True,
+        help_text="Porcentaje objetivo para fondos de índice (%)"
+    )
+    bonos_target = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("12.50"), null=True, blank=True,
+        help_text="Porcentaje objetivo para bonos (%)"
+    )
+    defensivos_target = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("12.50"), null=True, blank=True,
+        help_text="Porcentaje objetivo para sectores defensivos (%)"
+    )
+
     # Parámetros de riesgo
     max_single_position = models.DecimalField(
         max_digits=5, decimal_places=2, default=15.00,
@@ -159,6 +177,19 @@ class PortfolioParameters(models.Model):
                 name="portfolio_params_risk_range_valid",
             ),
             models.CheckConstraint(
+                condition=models.Q(
+                    tecnologia_target__gte=0,
+                    tecnologia_target__lte=100,
+                    indices_target__gte=0,
+                    indices_target__lte=100,
+                    bonos_target__gte=0,
+                    bonos_target__lte=100,
+                    defensivos_target__gte=0,
+                    defensivos_target__lte=100,
+                ),
+                name="portfolio_params_sector_range_valid",
+            ),
+            models.CheckConstraint(
                 condition=models.expressions.RawSQL(
                     "(liquidez_target + usa_target + argentina_target + emerging_target) = 100",
                     params=[],
@@ -179,6 +210,10 @@ class PortfolioParameters(models.Model):
             "usa_target",
             "argentina_target",
             "emerging_target",
+            "tecnologia_target",
+            "indices_target",
+            "bonos_target",
+            "defensivos_target",
             "max_single_position",
             "rebalance_threshold",
         )
@@ -196,6 +231,8 @@ class PortfolioParameters(models.Model):
 
         if self.total_target_allocation != Decimal("100"):
             errors["__all__"] = "La asignacion objetivo debe sumar 100%."
+        elif sum(self.get_sector_targets_dict().values()) > 100:
+            errors["__all__"] = "Los objetivos por sector no pueden sumar mas de 100%."
 
         if errors:
             raise ValidationError(errors)
@@ -228,6 +265,16 @@ class PortfolioParameters(models.Model):
             'argentina': float(self.argentina_target),
             'emerging': float(self.emerging_target)
         }
+
+    def get_sector_targets_dict(self):
+        """Objetivos por categoría de sector, sin los que están vacíos."""
+        targets = {
+            'Tecnologia': self.tecnologia_target,
+            'ETF core': self.indices_target,
+            'Bonos': self.bonos_target,
+            'Defensivos': self.defensivos_target,
+        }
+        return {sector: float(valor) for sector, valor in targets.items() if valor is not None}
 
 
 class Alert(models.Model):

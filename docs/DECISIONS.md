@@ -1021,3 +1021,22 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - el porcentaje de ganancia es sobre lo comprado sin gastos
 - la ganancia que muestra Cartera es la que informa IOL y no cambia
+
+---
+
+## D-036 - Los objetivos por sector se editan en Laboratorio
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- los cuatro objetivos por sector se guardan en `PortfolioParameters`, con los mismos valores iniciales que tenia el codigo. Reemplaza lo que decia D-019
+- pueden sumar menos de 100%, pero no mas. Un objetivo vacio es un sector sin objetivo; cero es un objetivo
+- usan la misma tolerancia que los objetivos de la cartera, hacia arriba y hacia abajo. Antes eran 5 puntos de mas y 3 de menos
+- salud cuenta como defensivo, igual que en Planeacion. Finanzas no: la regla anterior no coincidia con ningun sector cargado
+- Estrategia muestra los cuatro sectores, lo que sobra o falta en pesos y cuanto de lo invertido no tiene objetivo
+
+### Riesgo aceptado
+
+- son una referencia: Planeacion no los usa para repartir el aporte mensual, porque pueden contradecir los objetivos de pais y liquidez

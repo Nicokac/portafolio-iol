@@ -1,6 +1,7 @@
 """Composicion y desvios de Estrategia, medidos sobre todo el patrimonio."""
 from typing import Dict, List
 
+from apps.dashboard.historical_rebalance import mapear_sector_a_categoria
 from apps.dashboard.portfolio_distribution import DEVELOPED_COUNTRIES, EMERGING_COUNTRIES
 
 LIQUIDITY_LABEL = "Liquidez"
@@ -131,20 +132,38 @@ def _estado(diferencia: float, tolerancia: float) -> str:
     return "sobra" if diferencia > 0 else "falta"
 
 
-def build_desvios_sector(senales: Dict[str, list]) -> List[Dict]:
-    """Sectores fuera de rango. Los que no tienen objetivo no generan aviso."""
-    rows = [
-        {
-            "label": SECTOR_CATEGORY_LABELS.get(item["sector"], item["sector"]),
-            "actual": item["porcentaje"],
-            "objetivo": item["objetivo"],
-            "estado": estado,
-        }
-        for estado, key in (("sobra", "sectorial_sobreponderado"), ("falta", "sectorial_subponderado"))
-        for item in senales.get(key, [])
-        if item.get("objetivo") is not None
-    ]
-    return sorted(rows, key=lambda row: -abs(row["actual"] - row["objetivo"]))
+def build_objetivos_sector(
+    *, distribucion_sector: Dict[str, float], targets: Dict[str, float], tolerancia: float
+) -> Dict:
+    """Compara lo invertido con los objetivos por sector. Lo que no tiene objetivo se informa aparte."""
+    total = sum(float(valor) for valor in distribucion_sector.values())
+    if total <= 0:
+        return {"filas": [], "sin_objetivo_pct": 0.0, "sin_objetivo": []}
+    montos: Dict[str, float] = {}
+    for sector, valor in distribucion_sector.items():
+        categoria = mapear_sector_a_categoria(sector)
+        montos[categoria] = montos.get(categoria, 0.0) + float(valor)
+    filas = []
+    for categoria, objetivo in targets.items():
+        actual = montos.pop(categoria, 0.0) / total * 100
+        diferencia = actual - objetivo
+        filas.append(
+            {
+                "label": SECTOR_CATEGORY_LABELS.get(categoria, categoria),
+                "actual": actual,
+                "objetivo": objetivo,
+                "monto": abs(diferencia) / 100 * total,
+                "estado": _estado(diferencia, tolerancia),
+            }
+        )
+    mayores = sorted(montos, key=lambda categoria: -montos[categoria])[:3]
+    return {
+        "filas": filas,
+        "sin_objetivo_pct": sum(montos.values()) / total * 100,
+        "sin_objetivo": [
+            SECTOR_CATEGORY_LABELS.get(categoria, SECTOR_LABELS.get(categoria, categoria)) for categoria in mayores
+        ],
+    }
 
 
 def get_fragility_level(score: float | None) -> str | None:
