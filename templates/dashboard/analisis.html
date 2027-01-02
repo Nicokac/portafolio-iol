@@ -196,18 +196,34 @@
 <section id="evolucion-metricas" class="mb-4">
     <div class="card"><div class="card-body">
         <h2 class="h5 mb-3">Riesgo y comparación con el mercado</h2>
+        {% with riesgo=evolucion.riesgo %}
+        {% if riesgo.pesos %}
+        <p class="small text-muted">Lo que pasó con tu patrimonio entre {{ riesgo.desde|date:"F Y" }} y {{ riesgo.hasta|date:"F Y" }}, mes a mes y sin contar aportes ni retiros. La volatilidad de la cartera que tenés hoy está en <a href="{% url 'dashboard:riesgo_avanzado' %}#riesgo-activos">Riesgo avanzado</a>.</p>
+        {% endif %}
         <dl class="planeacion-impacto mb-0">
-            <dt data-bs-toggle="tooltip" title="Cuánto varía el valor de tu patrimonio en un año.{% if not evolucion.es_rendimiento %} Los aportes y retiros también la mueven.{% endif %}">Volatilidad anual</dt>
-            <dd>{% if metricas.volatilidad is not None %}{{ metricas.volatilidad|pct:1 }}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
-            <dt data-bs-toggle="tooltip" title="Lo que subió por encima de la tasa BADLAR, en relación con lo que varió (índice de Sharpe). Más de 1 es bueno; menos de 0, la tasa rindió más.">Resultado según el riesgo</dt>
-            <dd>{% if metricas.volatilidad is not None and metricas.sharpe is not None %}{{ metricas.sharpe|floatformat:2 }}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
+            <dt data-bs-toggle="tooltip" title="Cuánto varió tu resultado de un mes a otro, llevado a un año.">Volatilidad anual</dt>
+            <dd>{% if riesgo.pesos %}{{ riesgo.pesos.volatilidad|pct:1 }} en pesos{% if riesgo.dolares %}<br>{{ riesgo.dolares.volatilidad|pct:1 }} en dólares{% endif %}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
+            <dt data-bs-toggle="tooltip" title="El mes de peor resultado de esos 12. En pesos y en dólares puede no ser el mismo.">Peor mes</dt>
+            <dd>{% if riesgo.pesos %}{{ riesgo.pesos.peor|pct:1 }} en pesos <span class="fw-normal text-muted">({{ riesgo.pesos.peor_mes|date:"M y" }})</span>{% if riesgo.dolares %}<br>{{ riesgo.dolares.peor|pct:1 }} en dólares <span class="fw-normal text-muted">({{ riesgo.dolares.peor_mes|date:"M y" }})</span>{% endif %}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
+            <dt data-bs-toggle="tooltip" title="Lo que subió por encima de la tasa BADLAR, en relación con lo que varió (índice de Sharpe), en pesos. Más de 1 es bueno; menos de 0, la tasa rindió más. Son 12 datos: tomalo como una idea, no como un valor exacto.">Resultado según el riesgo</dt>
+            <dd>{% if riesgo.sharpe is not None %}{{ riesgo.sharpe|floatformat:1 }}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
             <dt data-bs-toggle="tooltip" title="Mezcla en pesos de acciones de EE.UU. (SPY), bonos emergentes (EMB) y tasa BADLAR, con los pesos de tu cartera.">Frente al mercado</dt>
             <dd>{% if metricas.mercado_lista %}{{ metricas.mercado_cartera|pct:1 }} contra {{ metricas.mercado_referencia|pct:1 }}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
         </dl>
-        {% if metricas.volatilidad is None or not metricas.mercado_lista %}
+        {% if riesgo.falta %}
         <p class="small text-muted mt-3 mb-0">
-            {% if metricas.dias < metricas.dias_requeridos %}Se calculan con {{ metricas.dias_requeridos }} variaciones de un día hábil al siguiente; en el último año hay {{ metricas.dias }}.{% endif %}
-            {% if not metricas.mercado_lista %}{% if metricas.mercado_hasta %}Los precios del mercado llegan hasta el {{ metricas.mercado_hasta|date:"d/m/y" }}.{% else %}No hay precios del mercado cargados.{% endif %}{% endif %}
+            La volatilidad sale de tus ganancias en 12 meses completos.
+            {% if riesgo.falta == 'movimientos' %}Hace falta importar los movimientos de IOL desde tu primera operación.
+            {% elif riesgo.falta == 'meses' %}Por ahora hay {{ riesgo.meses }}.
+            {% elif riesgo.falta == 'precios' %}En alguno de los últimos 12 faltan precios de muchos activos.
+            {% else %}En los últimos 12 hay títulos transferidos sin valor conocido.{% endif %}
+        </p>
+        {% endif %}
+        {% endwith %}
+        {% if not metricas.mercado_lista %}
+        <p class="small text-muted mt-3 mb-0">
+            {% if metricas.dias < metricas.dias_requeridos %}La comparación con el mercado necesita {{ metricas.dias_requeridos }} variaciones de un día hábil al siguiente; en el último año hay {{ metricas.dias }}.{% endif %}
+            {% if metricas.mercado_hasta %}Los precios del mercado llegan hasta el {{ metricas.mercado_hasta|date:"d/m/y" }}.{% else %}No hay precios del mercado cargados.{% endif %}
         </p>
         {% endif %}
     </div></div>

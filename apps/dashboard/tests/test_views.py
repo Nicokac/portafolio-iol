@@ -293,15 +293,32 @@ class TestDashboardView:
         assert response.status_code == 200
         assert reverse('dashboard:riesgo_avanzado') in body
 
-    def test_estrategia_uses_snapshot_coverage_warning_for_main_badge(self, auth_client, monkeypatch):
+    @pytest.mark.parametrize(
+        ('volatilidad', 'estimados', 'texto'),
+        [
+            (12.34, ['FONDO1', 'FONDO2'], 'con volatilidad estimada: FONDO1, FONDO2.'),
+            (None, ['FONDO1'], 'Faltan precios de tus activos para medir la volatilidad.'),
+        ],
+    )
+    def test_estrategia_shows_the_volatility_of_riesgo_avanzado(
+        self, auth_client, monkeypatch, volatilidad, estimados, texto
+    ):
+        from apps.dashboard import selectors
+
+        cache.clear()
+        calcular = selectors.CovarianceAwareRiskContributionService.calculate
         monkeypatch.setattr(
-            'apps.dashboard.views.get_snapshot_coverage_summary',
-            lambda days=90: {'status': 'warning', 'days_available': 3, 'days_requested': 90},
+            selectors.CovarianceAwareRiskContributionService, 'calculate',
+            lambda self, **kwargs: {
+                **calcular(self, **kwargs),
+                'portfolio_volatility_proxy': volatilidad,
+                'excluded_symbols': estimados,
+            },
         )
-        response = auth_client.get(reverse('dashboard:estrategia'))
-        body = response.content.decode()
-        assert response.status_code == 200
-        assert 'Hay pocos días guardados en los últimos 90.' in body
+        body = auth_client.get(reverse('dashboard:estrategia')).content.decode()
+        cache.clear()
+        assert texto in body
+        assert ('12,3%' in body) == (volatilidad is not None)
 
     def test_planeacion_route_accessible_authenticated(self, auth_client):
         url = reverse('dashboard:planeacion')

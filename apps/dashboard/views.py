@@ -52,9 +52,7 @@ from apps.dashboard.selectors import (
     simular_operacion_actual,
     get_portafolio_enriquecido_actual,
     get_riesgo_page,
-    get_riesgo_portafolio,
     get_riesgo_portafolio_detallado,
-    get_snapshot_coverage_summary,
     get_unclassified_positions_summary,
     get_senales_rebalanceo,
 )
@@ -158,9 +156,7 @@ class DashboardRiskSignalsContextMixin(DashboardBaseContextMixin):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['senales_rebalanceo'] = get_senales_rebalanceo()
-        context['riesgo_portafolio'] = get_riesgo_portafolio()
         context['riesgo_portafolio_detallado'] = get_riesgo_portafolio_detallado()
-        context['snapshot_coverage'] = get_snapshot_coverage_summary(days=90)
         return context
 
 

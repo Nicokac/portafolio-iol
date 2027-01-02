@@ -60,7 +60,7 @@
         <h2 class="h5 mb-3">Historial diario</h2>
         <dl class="planeacion-impacto mb-0">
             <dt>Días guardados en el último año</dt><dd>{{ estado.dias_guardados }}</dd>
-            <dt data-bs-toggle="tooltip" title="Variaciones entre un día hábil y el siguiente. Con ellas Evolución calcula la volatilidad y la comparación con el mercado.">Días seguidos para medir el riesgo</dt><dd>{{ estado.variaciones }} de {{ estado.variaciones_requeridas }}</dd>
+            <dt data-bs-toggle="tooltip" title="Variaciones entre un día hábil y el siguiente. Con ellas Evolución compara tu cartera con el mercado.">Días seguidos para comparar con el mercado</dt><dd>{{ estado.variaciones }} de {{ estado.variaciones_requeridas }}</dd>
             <dt>Última actualización automática</dt><dd>{% if estado.ultima_automatica %}{{ estado.ultima_automatica.fecha|date:"d/m/y H:i" }}{% if not estado.ultima_automatica.ok %} <span class="text-danger">con fallas</span>{% endif %}{% else %}<span class="fw-normal text-muted">Nunca corrió</span>{% endif %}</dd>
         </dl>
         {% if not estado.ultima_automatica %}

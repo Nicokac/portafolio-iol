@@ -3,7 +3,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from apps.dashboard.evolucion_page import build_evolucion_page
+from apps.dashboard.evolucion_page import build_evolucion_page, build_riesgo_mensual
 
 
 def serie(**valores):
@@ -17,7 +17,7 @@ def build(**overrides):
         "patrimonio": vacia,
         "uva": vacia,
         "dolar": vacia,
-        "volatilidad": {"warning": "insufficient_history", "observations": 3},
+        "variaciones": 3,
         "mercado": {},
         "mercado_hasta": None,
         "dias_requeridos": 20,
@@ -120,3 +120,83 @@ def test_return_stops_where_the_imported_movements_end():
     sin_cobertura = build(patrimonio=patrimonio, cobertura=(date(2026, 1, 1), date(2026, 2, 1)))
     assert not sin_cobertura["es_rendimiento"]
     assert sin_cobertura["total"]["monto"] == 4000
+
+
+SUBAS = [0.02, -0.01] * 6
+
+
+def meses_de_prueba(subas=SUBAS, inicial=1000.0, aporte_en=None, **cambios):
+    """Un anio de meses con esas subas. En el mes `aporte_en` entran 500 a mitad de mes, que no son ganancia."""
+    valor, meses, flujos = inicial, [], []
+    for i, suba in enumerate(subas):
+        inicio = pd.Timestamp("2025-01-01") + pd.DateOffset(months=i)
+        fin = inicio + pd.offsets.MonthEnd(0)
+        aporte = 500.0 if i == aporte_en else 0.0
+        if aporte:
+            flujos.append({"fecha": inicio.date().replace(day=15), "simbolo": "", "monto": aporte})
+        ganancia = valor * suba
+        valor += ganancia + aporte
+        meses.append({"mes": inicio.date(), "hasta": fin.date(), "ganancia": ganancia,
+                      "estimado_al_inicio": False, "estimado_al_final": False, **cambios})  # fmt: skip
+    return meses, valor, flujos
+
+
+def medir_riesgo(meses, final, flujos=(), dolar=None, badlar=None):
+    dias = pd.date_range("2024-12-25", "2026-02-28")
+    return build_riesgo_mensual(
+        meses, final, list(flujos),
+        pd.Series(1000.0, index=dias) if dolar is None else dolar,
+        pd.Series(36.5, index=dias) if badlar is None else badlar,
+    )  # fmt: skip
+
+
+def test_monthly_risk_uses_the_gains_of_twelve_full_months():
+    meses, final, _ = meses_de_prueba()
+    riesgo = medir_riesgo(meses, final)
+    esperada = float(pd.Series([2.0, -1.0] * 6).std()) * 12**0.5
+
+    assert riesgo["falta"] is None
+    assert riesgo["pesos"]["volatilidad"] == pytest.approx(esperada)
+    assert riesgo["pesos"]["peor"] == pytest.approx(-1.0)
+    assert (riesgo["desde"], riesgo["hasta"]) == (date(2025, 1, 1), date(2025, 12, 1))
+    # Con el dolar quieto da lo mismo. La BADLAR de 36,5% son 36,5 puntos en los 365 dias.
+    assert riesgo["dolares"]["volatilidad"] == pytest.approx(esperada)
+    assert riesgo["sharpe"] == pytest.approx((0.5 * 12 - 36.5) / esperada)
+
+
+def test_a_contribution_is_not_a_rise_in_monthly_risk():
+    meses, final, flujos = meses_de_prueba([0.0] * 12, aporte_en=5)
+    riesgo = medir_riesgo(meses, final, flujos)
+    assert riesgo["pesos"]["volatilidad"] == pytest.approx(0)
+    assert riesgo["sharpe"] is None
+
+
+def test_a_dollar_jump_is_a_loss_only_in_dollars():
+    meses, final, _ = meses_de_prueba([0.0] * 12)
+    dolar = pd.Series(1000.0, index=pd.date_range("2024-12-25", "2025-12-31"))
+    dolar[dolar.index >= "2025-07-10"] = 1250.0
+    riesgo = medir_riesgo(meses, final, dolar=dolar)
+    assert riesgo["pesos"]["peor"] == pytest.approx(0)
+    assert riesgo["dolares"]["peor"] == pytest.approx(-20)
+    assert riesgo["dolares"]["peor_mes"] == date(2025, 7, 1)
+
+
+def test_the_current_month_is_left_out_of_monthly_risk():
+    meses, final, _ = meses_de_prueba([*SUBAS, -0.5])
+    meses[-1]["hasta"] = date(2026, 1, 15)
+    riesgo = medir_riesgo(meses, final)
+    assert riesgo["hasta"] == date(2025, 12, 1)
+    assert riesgo["pesos"]["peor"] == pytest.approx(-1.0)
+
+
+def test_monthly_risk_says_what_is_missing():
+    vacia = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
+    meses, final, _ = meses_de_prueba()
+    assert medir_riesgo(None, 1000.0) == {"falta": "movimientos"}
+    assert medir_riesgo(*meses_de_prueba(SUBAS[:5])[:2]) == {"falta": "meses", "meses": 5}
+    assert medir_riesgo(*meses_de_prueba(estimado_al_final=True)[:2]) == {"falta": "precios"}
+    sin_valor = [{"fecha": date(2025, 3, 10), "simbolo": "AAA", "monto": None}]
+    assert medir_riesgo(meses, final, sin_valor) == {"falta": "aportes"}
+    # Sin dolar o sin tasa se muestra lo demas.
+    riesgo = medir_riesgo(meses, final, dolar=vacia, badlar=vacia)
+    assert riesgo["pesos"] and riesgo["dolares"] is None and riesgo["sharpe"] is None

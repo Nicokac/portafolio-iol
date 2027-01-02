@@ -957,3 +957,25 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - supone que el dolar sube casi a la par de la inflacion. Si sube menos, lo que esta en dolares rinde menos; la pagina lo avisa
 - todas las acciones usan la bolsa de EE.UU., tambien las argentinas y las de emergentes
 - no se sabe en que invierte cada fondo
+
+---
+
+## D-033 - La volatilidad sale de los precios y de las ganancias por mes
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- Estrategia muestra la misma volatilidad que Riesgo avanzado: la de la cartera de hoy, sobre lo invertido, con los precios del ultimo anio. Nombra los activos con volatilidad estimada
+- Evolucion mide lo que paso: la variacion mensual del patrimonio en los ultimos 12 meses completos, sin aportes ni retiros, en pesos y en dolares. Muestra tambien el peor mes
+- el valor al empezar cada mes se calcula hacia atras desde el patrimonio de hoy, restando lo ganado y lo aportado
+- el resultado segun el riesgo (Sharpe) usa esos 12 meses contra la BADLAR
+- sin 12 meses completos, o si en alguno falta el precio de muchos activos, dice "Falta historial" y por que
+- antes las dos paginas necesitaban 20 dias habiles seguidos sincronizados. Solo la comparacion con el mercado los sigue usando
+
+### Riesgo aceptado
+
+- 12 datos dan una idea, no un valor exacto
+- las variaciones mensuales no muestran caidas que se recuperaron dentro del mes
+- comisiones y dolares en cuenta no estan en la ganancia de cada mes, asi que el valor inicial es aproximado

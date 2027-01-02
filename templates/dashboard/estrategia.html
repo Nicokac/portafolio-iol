@@ -150,12 +150,16 @@
         <dd>{% if analytics_v2_summary.risk_contribution.top_asset %}{{ analytics_v2_summary.risk_contribution.top_asset.symbol }} ({{ analytics_v2_summary.risk_contribution.top_asset.contribution_pct|pct:1 }} del riesgo){% else %}-{% endif %}</dd>
         <dt>Estilo de inversión principal</dt>
         <dd>{% if analytics_v2_summary.factor_exposure.dominant_factor %}{{ analytics_v2_summary.factor_exposure.dominant_factor|codigo_claro }} ({{ analytics_v2_summary.factor_exposure.dominant_factor_exposure_pct|pct:1 }}){% else %}-{% endif %}</dd>
-        <dt data-bs-toggle="tooltip" title="Cuánto varía el valor de la cartera en un año, según los últimos 90 días.">Volatilidad anual</dt>
-        <dd>{% if riesgo_portafolio.volatilidad_estimada is not None %}{{ riesgo_portafolio.volatilidad_estimada|pct:1 }}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
+        <dt data-bs-toggle="tooltip" title="Cuánto suele moverse en un año, en pesos, lo que tenés invertido hoy. Sale de los precios del último año, igual que en Riesgo avanzado.">Volatilidad anual de lo invertido</dt>
+        <dd>{% if analytics_v2_summary.risk_contribution.portfolio_volatility is not None %}{{ analytics_v2_summary.risk_contribution.portfolio_volatility|pct:1 }}{% else %}<span class="fw-normal text-muted">Falta historial</span>{% endif %}</dd>
     </dl>
-    {% if snapshot_coverage.status != 'ok' %}
-    <p class="small text-muted mt-3 mb-0">Hay pocos días guardados en los últimos 90. La volatilidad aparece cuando sincronizás con más frecuencia.</p>
+    {% with riesgo=analytics_v2_summary.risk_contribution %}
+    {% if riesgo.portfolio_volatility is None %}
+    <p class="small text-muted mt-3 mb-0">Faltan precios de tus activos para medir la volatilidad. Podés traerlos desde <a href="{% url 'dashboard:ops' %}">Estado de los datos</a>.</p>
+    {% else %}
+    <p class="small text-muted mt-3 mb-0">La volatilidad es de la cartera que tenés hoy. La que tuviste en los últimos 12 meses está en <a href="{% url 'dashboard:analisis' %}#evolucion-metricas">Evolución</a>.{% if riesgo.estimated_symbols %} Sin precios suficientes, con volatilidad estimada: {{ riesgo.estimated_symbols|join:", " }}.{% endif %}</p>
     {% endif %}
+    {% endwith %}
 </details>
 
 {% with macro=analytics_v2_summary.local_macro %}

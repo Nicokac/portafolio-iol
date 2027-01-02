@@ -152,9 +152,10 @@ class TestDashboardFeatureFlows:
         assert "<strong>30 días</strong>" in content
         assert "30,0%" in content
         assert "comparar 90, 180 y 365 días" in content
-        # Con 30 variaciones hay volatilidad; sin precios de SPY no hay comparacion.
+        # Alcanzan los dias, pero sin precios de SPY no hay comparacion, ni volatilidad sin movimientos.
         assert "No hay precios del mercado cargados." in content
-        assert "Se calculan con" not in content
+        assert "La comparación con el mercado necesita" not in content
+        assert "Hace falta importar los movimientos de IOL desde tu primera operación." in content
 
     def test_evolucion_hides_finviz_without_data(self, auth_client):
         cache.clear()

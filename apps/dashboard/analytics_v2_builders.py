@@ -398,6 +398,8 @@ def build_analytics_v2_dashboard_summary(
             "covariance_observations": covariance_observations,
             "coverage_pct": covariance_coverage_pct,
             "covariance_warning": covariance_warning,
+            "portfolio_volatility": covariance_risk_result.get("portfolio_volatility_proxy"),
+            "estimated_symbols": covariance_risk_result.get("excluded_symbols", []),
             "interpretation": explanation_service.build_risk_contribution_explanation(risk_result),
         },
         "scenario_analysis": {
