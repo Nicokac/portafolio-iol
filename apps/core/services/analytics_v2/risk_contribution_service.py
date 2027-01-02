@@ -7,6 +7,7 @@ from django.db.models import Max
 
 from apps.core.services.account_valuation import convert_latest_positions_to_ars
 from apps.core.services.fci_classification import CASH_MANAGEMENT_FCI_SYMBOLS
+from apps.core.services.analytics_v2.fund_mix import get_fund_mix
 from apps.core.services.analytics_v2.helpers import (
     aggregate_numeric_items,
     build_data_quality_flags,
@@ -417,6 +418,9 @@ class RiskContributionService:
         asset_type = self._resolve_asset_type(position, param)
         fallback_key = asset_type.lower()
         fallback_value = self.FALLBACK_VOLATILITY.get(fallback_key, self.FALLBACK_VOLATILITY["unknown"])
+        mix = get_fund_mix(position.simbolo)
+        if mix and mix.volatility is not None:
+            fallback_value = mix.volatility
         return _VolatilityResolution(
             value=fallback_value,
             used_fallback=True,

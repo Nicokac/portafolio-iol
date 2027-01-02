@@ -105,7 +105,7 @@
             </table>
         </details>
         {% endif %}
-        {% if riesgo.activos_sin_historial %}<p class="small text-muted mt-3 mb-0">Estimada: faltan precios de ese activo y se usa un valor fijo según el tipo (por ejemplo, 35% para acciones y 5% para fondos).</p>{% endif %}
+        {% if riesgo.activos_sin_historial %}<p class="small text-muted mt-3 mb-0">Estimada: faltan precios de ese activo y se usa un valor fijo según el tipo (por ejemplo, 35% para acciones y 5% para fondos) o la ficha del fondo.</p>{% endif %}
         {% if riesgo.por_sector %}
         <details class="planeacion-detalle mt-3 mb-0">
             <summary>Por sector y país</summary>

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from apps.core.services.analytics_v2.fund_mix import get_fund_mix, split_position
 from apps.core.services.analytics_v2.helpers import normalize_country_label
 from apps.core.services.analytics_v2.scenario_catalog import DEVALUATION_USD_ARS_CHANGE, ScenarioCatalogService
 from apps.core.services.analytics_v2.schemas import NormalizedPosition
@@ -27,7 +28,15 @@ class ScenarioSensitivityService:
             "em_stress": self._em_stress,
             "usa_rates_up_200bps": self._usa_rates_up_200bps,
         }
-        return handlers[scenario_key](position)
+        handler = handlers[scenario_key]
+        mix = get_fund_mix(position.symbol)
+        if mix is None:
+            return handler(position)
+        multiplier = 0.0
+        for part, asset in split_position(position, mix):
+            change = handler(asset)["shock_multiplier"]
+            multiplier += part.weight * change * (part.fall_share if change < 0 else 1.0)
+        return self._response(round(multiplier, 4), "fund_mix")
 
     def _spy_down_10(self, position: NormalizedPosition) -> dict:
         if self._is_cash_like(position):
@@ -134,7 +143,7 @@ class ScenarioSensitivityService:
 
     @staticmethod
     def _is_dollar_fund(position: NormalizedPosition) -> bool:
-        """Los fondos en dolares de la cartera son de liquidez: no caen con los activos argentinos."""
+        """Sin ficha, un fondo en dolares se toma como liquidez: no cae con los activos argentinos."""
         return (position.asset_type or "").strip().lower() == "fci" and (position.currency or "").upper() == "USD"
 
     @staticmethod

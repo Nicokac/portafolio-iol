@@ -1059,3 +1059,24 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 ### Riesgo aceptado
 
 - un dividendo en titulos que justo multiplique la tenencia por 1,5, 2, 2,5... se toma como split
+
+---
+
+## D-038 - Las crisis miran que tiene adentro cada fondo de IOL
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- `fund_mix.py` guarda la composicion de `IOLPORA` e `IOLDOLD` segun su ficha publica, con la fecha. Corrige lo que decia D-029 para esos dos fondos
+- en cada escenario el fondo cambia como sus partes: CEDEARs, acciones argentinas, bonos en dolares, bonos en pesos y efectivo
+- `IOLDOLD` tiene bonos argentinos en dolares cortos: cae un tercio que uno largo, 10% en una crisis argentina. Antes no caia
+- la volatilidad de `IOLPORA` es 11%, la de sus ultimos 12 rendimientos mensuales, hasta que haya 60 ruedas propias
+- `ADBAICA` no cambia: en 2026 rindio lo mismo que la inflacion, como supone la app, y no hay una ficha actual
+
+### Riesgo aceptado
+
+- el tercio es un criterio, no un dato
+- `IOLPORA` cambia seguido lo que tiene: hay que actualizar la tabla a mano con cada ficha
+- por pais y por sector los fondos siguen contando como argentinos
