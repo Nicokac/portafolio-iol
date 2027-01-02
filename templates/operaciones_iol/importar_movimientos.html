@@ -44,6 +44,7 @@
     {% endif %}
     {% if vista_previa.operaciones_repetidas %}<p class="small text-muted">Otras {{ vista_previa.operaciones_repetidas }} ya estaban guardadas.</p>{% endif %}
     {% if vista_previa.gastos %}<p class="small text-muted">A {{ vista_previa.gastos }} de esas se les agregan las comisiones e impuestos que les faltaban. Lo demás no se modifica.</p>{% endif %}
+    {% if vista_previa.titulos %}<p class="small text-muted">En {{ vista_previa.titulos }} pagos guardados se completa la cantidad de títulos que recibiste, por una división de acciones o un dividendo en títulos.</p>{% endif %}
 
     {% if vista_previa.cauciones %}<h3 class="h6 mt-3">Movimientos de caución nuevos: {{ vista_previa.cauciones }}</h3>{% endif %}
     {% if vista_previa.cauciones_repetidas %}<p class="small text-muted">Otros {{ vista_previa.cauciones_repetidas }} de caución ya estaban guardados.</p>{% endif %}

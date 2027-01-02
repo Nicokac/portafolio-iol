@@ -161,6 +161,30 @@ def test_splits_are_explained_but_missing_operations_are_reported():
     assert resultado["sin_explicar"] == ["FALTA"]
 
 
+def test_titles_received_as_a_payment_explain_the_holding_without_changing_the_gain():
+    posicion(2, "BONO", 500, 5000)
+    posicion(30, "BONO", 501, 5010)
+    posicion(2, "SPLIT", 4, 400)
+    posicion(30, "SPLIT", 12, 480)
+    # La cartera ya mostraba el split cuando IOL lo anoto.
+    posicion(2, "TARDE", 12, 480)
+    posicion(30, "TARDE", 12, 480)
+    operacion(10, "Pago de Dividendos", "SPLIT", None, 8)
+    operacion(10, "Pago de Dividendos", "TARDE", None, 8)
+    assert medir()[1]["sin_explicar"] == ["BONO"]
+
+    operacion(10, "Pago de Dividendos", "BONO", None, 1)
+    filas, resultado = medir()
+
+    assert resultado["sin_explicar"] == []
+    assert (filas["BONO"]["ganancia"], filas["SPLIT"]["ganancia"]) == pytest.approx((10, 80))
+
+    # Con plata, la cantidad es la tenencia que genero el pago: no entran titulos.
+    operacion(12, "Pago de Renta", "BONO", 30, 501)
+    filas, resultado = medir()
+    assert (filas["BONO"]["cobros"], resultado["sin_explicar"]) == (30, [])
+
+
 def test_us_account_is_reported_apart_and_missing_rates_are_flagged():
     posicion(2, "AAA", 10, 1000)
     posicion(30, "AAA", 10, 1000)

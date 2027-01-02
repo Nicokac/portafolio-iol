@@ -132,7 +132,7 @@ def test_importing_twice_adds_nothing_and_keeps_existing_operations():
     assert (segunda.operaciones_nuevas, segunda.flujos_nuevos) == (0, 0)
     assert OperacionIOL.objects.get(numero="5").monto_operado == 1
     assert OperacionIOL.objects.get(numero="6").cantidad_operada == Decimal("4.9086")
-    assert separar_nuevos(datos) == {"operaciones": [], "gastos": {}, "flujos": [], "cauciones": []}
+    assert separar_nuevos(datos) == {"operaciones": [], "gastos": {}, "titulos": {}, "flujos": [], "cauciones": []}
 
 
 GASTOS = [
@@ -163,6 +163,30 @@ def test_fees_are_read_unless_the_amount_already_includes_them():
         "24": ("15.5000", "0.0000"),
         "25": (None, None),  # El cobro llego neto.
     }
+
+
+@pytest.mark.django_db
+def test_titles_received_as_a_payment_keep_their_quantity_and_complete_saved_ones():
+    datos = leer_planilla(
+        planilla(
+            [
+                mov(30, "Pago de Dividendos(AAA)", 0, cantidad=9),
+                mov(31, "Pago de Amortización(LETRA)", 0, cantidad=-500),
+                mov(32, "Pago de Dividendos(AAA)", 80),
+                mov(33, "Pago de Dividendos(AAA)", 80, cantidad=7),  # Con plata, es la tenencia.
+            ]
+        )
+    )
+    cantidades = {item["numero"]: item["cantidad_operada"] for item in datos["operaciones"]}
+    assert cantidades == {"30": "9.0000", "31": None, "32": None, "33": None}
+
+    OperacionIOL.objects.create(
+        numero="30", fecha_orden=timezone.now(), tipo="Pago de Dividendos", estado="terminada", mercado="BCBA",
+        simbolo="AAA", modalidad="",
+    )  # fmt: skip
+    assert guardar(datos).titulos_completados == 1
+    assert OperacionIOL.objects.get(numero="30").cantidad_operada == 9
+    assert guardar(datos).titulos_completados == 0
 
 
 @pytest.mark.django_db

@@ -130,6 +130,22 @@ def test_a_split_is_not_a_gain_whether_or_not_the_source_adjusts_old_prices(corr
     assert por_mes == pytest.approx([0, 0, 0, 130])
 
 
+def test_a_reported_split_uses_its_own_date_and_titles_as_dividend_enter_that_month():
+    """Dos splits y un dividendo en titulos: la cantidad final sola no alcanza para deducirlos."""
+    operacion(1, 10, "Compra", "AAA", 1200, 2)
+    operacion(2, 10, "Pago de Dividendos", "AAA", None, 2)
+    operacion(3, 10, "Pago de Dividendos", "AAA", None, 8)
+    operacion(3, 20, "Compra", "AAA", 800, 8)
+    operacion(4, 10, "Pago de Dividendos", "AAA", None, 1)
+    for mes, dia, cierre in ((1, 9, 100), (1, 30, 100), (2, 27, 110), (3, 31, 110)):
+        precio("AAA", mes, dia, cierre)
+    posicion("AAA", 21, 2310)
+
+    por_mes, _ = medir("AAA")
+
+    assert por_mes == pytest.approx([0, 120, 80, 110])
+
+
 def test_bond_prices_are_quoted_per_hundred_and_unrelated_prices_are_ignored():
     operacion(1, 10, "Compra", "AL30", 900, 1000)
     operacion(1, 10, "Compra", "RARO", 1000, 10)

@@ -79,14 +79,14 @@ def get_precios_necesarios(hasta: date) -> List[Dict]:
     mercados = dict(OperacionIOL.objects.order_by("fecha_orden").values_list("simbolo", "mercado"))
     fechas = defaultdict(list)
     for item in historia["movimientos"]:
-        if item.clase != "cobro":
+        if item.clase != "cobro" or item.cantidad:
             fechas[(item.simbolo, item.en_eeuu)].append((dia_local(item.momento), item))
     for flujo in historia["flujos"]:
         if flujo["simbolo"]:
             fechas[(flujo["simbolo"], False)].append((flujo["fecha"], None))
     pedidos = []
     for (simbolo, en_eeuu), operaciones in sorted(fechas.items()):
-        cantidad = sum(item.cantidad if item.clase == "compra" else -item.cantidad for _, item in operaciones if item)
+        cantidad = sum(item.cambio for _, item in operaciones if item)
         sigue = cantidad > TOLERANCIA_CANTIDAD if en_eeuu else simbolo in historia["posiciones"]
         cobros = [
             dia_local(item.momento)
@@ -128,9 +128,8 @@ def _valuar_activos(historia: Dict, cortes: List[date], hasta: date) -> tuple[Di
         if item.gasto:
             gastos[(item.simbolo, item.en_eeuu)].append((dia_local(item.momento), item.gasto))
         signo = 1 if item.clase == "compra" else -1
-        cantidad = 0.0 if item.clase == "cobro" else signo * item.cantidad
         cambios[(item.simbolo, item.en_eeuu)].append(
-            (dia_local(item.momento), cantidad, signo * item.monto, item.clase, item.es_amortizacion)
+            (dia_local(item.momento), item.cambio, signo * item.monto, item.clase, item.es_amortizacion)
         )
     for flujo in historia["flujos"]:
         if flujo["simbolo"]:
@@ -177,7 +176,7 @@ def _valuar(
     fuentes: Dict[str, pd.Series], cortes: List[date], dolar: pd.Series | None,
 ) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
     """Valor en pesos en cada corte, y cuanto de el se estimo. Todo en titulos de hoy, despues de los splits."""
-    operadas = [fila for fila in filas if abs(fila[1]) > TOLERANCIA_CANTIDAD / 100]
+    operadas = _aplicar_splits_informados([fila for fila in filas if abs(fila[1]) > TOLERANCIA_CANTIDAD / 100])
     fechas = [fila[0] for fila in operadas]
     cantidades = _ajustar_splits([fila[1] for fila in operadas], [abs(fila[2]) for fila in operadas], cantidad_final)
     conocidos = {
@@ -226,6 +225,22 @@ def _valuar(
         valores[i] = cantidad * precio * (nivel_del_dia(dolar, corte) or 0 if dolar is not None else 1)
         estimados[i] = valores[i] if estimar else 0.0
     return valores, estimados
+
+
+def _aplicar_splits_informados(operadas: List[tuple]) -> List[tuple]:
+    """Un split llega como titulos recibidos: pasa lo anterior a titulos de despues y saca esa fila.
+
+    Los que no multiplican la tenencia son un dividendo en titulos y quedan como una entrada sin costo.
+    """
+    resultado = []
+    for fila in operadas:
+        antes = sum(anterior[1] for anterior in resultado)
+        if fila[3] == "cobro" and antes > 0 and es_razon_de_split((antes + fila[1]) / antes):
+            razon = (antes + fila[1]) / antes
+            resultado = [(dia, cantidad * razon, *resto) for dia, cantidad, *resto in resultado]
+        else:
+            resultado.append(fila)
+    return resultado
 
 
 def _ajustar_splits(cantidades: List[float], montos: List[float], final: float) -> List[float]:

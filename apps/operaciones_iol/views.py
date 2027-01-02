@@ -142,13 +142,15 @@ class ImportarMovimientosView(StaffRequiredMixin, View):
                 'operaciones_nuevas': importacion.operaciones_nuevas,
                 'flujos_nuevos': importacion.flujos_nuevos,
                 'gastos_completados': importacion.gastos_completados,
+                'titulos_completados': importacion.titulos_completados,
             },
         )
         messages.success(
             request,
             f'Importación lista. Operaciones nuevas: {importacion.operaciones_nuevas}. '
             f'Aportes y retiros nuevos: {importacion.flujos_nuevos}. '
-            f'Operaciones con gastos completados: {importacion.gastos_completados}.',
+            f'Operaciones con gastos completados: {importacion.gastos_completados}. '
+            f'Pagos en títulos completados: {importacion.titulos_completados}.',
         )
         return redirect('dashboard:analisis')
 

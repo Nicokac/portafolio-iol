@@ -115,12 +115,15 @@ def leer_planilla(archivo) -> Dict:
 
 
 def separar_nuevos(datos: Dict) -> Dict:
-    """Lo que todavia no esta en la base. `gastos` son los de operaciones guardadas que no los tenian."""
+    """Lo que todavia no esta en la base. `gastos` y `titulos` completan operaciones guardadas que no los tenian."""
     numeros = [operacion["numero"] for operacion in datos["operaciones"]]
     guardadas = OperacionIOL.objects.filter(numero__in=numeros)
     existentes = set(guardadas.values_list("numero", flat=True))
     sin_gastos = set(
         guardadas.filter(aranceles_ars__isnull=True, aranceles_usd__isnull=True).values_list("numero", flat=True)
+    )
+    sin_titulos = set(
+        guardadas.filter(tipo__istartswith="pago", cantidad_operada__isnull=True).values_list("numero", flat=True)
     )
     flujos_existentes = set(FlujoExterno.objects.values_list("numero", "tipo", "moneda"))
     cauciones_existentes = set(MovimientoCaucion.objects.values_list("numero", "tipo"))
@@ -130,6 +133,11 @@ def separar_nuevos(datos: Dict) -> Dict:
             item["numero"]: {campo: item[campo] for campo in _GASTOS}
             for item in datos["operaciones"]
             if item["numero"] in sin_gastos and item.get("aranceles_ars") is not None
+        },
+        "titulos": {
+            item["numero"]: item["cantidad_operada"]
+            for item in datos["operaciones"]
+            if item["numero"] in sin_titulos and item["cantidad_operada"] is not None
         },
         "flujos": [
             item for item in datos["flujos"] if (item["numero"], item["tipo"], item["moneda"]) not in flujos_existentes
@@ -158,6 +166,7 @@ def armar_vista_previa(datos: Dict) -> Dict:
         "cauciones_repetidas": len(datos["cauciones"]) - len(nuevos["cauciones"]),
         "operaciones": len(nuevos["operaciones"]),
         "gastos": len(nuevos["gastos"]),
+        "titulos": len(nuevos["titulos"]),
         "operaciones_repetidas": len(datos["operaciones"]) - len(nuevos["operaciones"]),
         "operaciones_por_tipo": sorted(por_tipo.items(), key=lambda item: -item[1]),
         "ignorados": sorted(datos["ignorados"].items(), key=lambda item: -item[1]),
@@ -169,6 +178,7 @@ def guardar(datos: Dict) -> ImportacionMovimientos:
     nuevos = separar_nuevos(datos)
     OperacionIOL.objects.bulk_create([_operacion_desde_datos(item) for item in nuevos["operaciones"]])
     _completar_gastos(nuevos["gastos"])
+    _completar_titulos(nuevos["titulos"])
     FlujoExterno.objects.bulk_create([FlujoExterno(**item) for item in nuevos["flujos"]])
     MovimientoCaucion.objects.bulk_create([MovimientoCaucion(**item) for item in nuevos["cauciones"]])
     importacion = ImportacionMovimientos.objects.create(
@@ -179,6 +189,7 @@ def guardar(datos: Dict) -> ImportacionMovimientos:
         con_cauciones=True,
     )
     importacion.gastos_completados = len(nuevos["gastos"])
+    importacion.titulos_completados = len(nuevos["titulos"])
     return importacion
 
 
@@ -188,6 +199,13 @@ def _completar_gastos(gastos: Dict[str, Dict]) -> None:
         for campo in _GASTOS:
             setattr(operacion, campo, Decimal(gastos[operacion.numero][campo]))
     OperacionIOL.objects.bulk_update(operaciones, _GASTOS, batch_size=200)
+
+
+def _completar_titulos(titulos: Dict[str, str]) -> None:
+    operaciones = list(OperacionIOL.objects.filter(numero__in=titulos))
+    for operacion in operaciones:
+        operacion.cantidad_operada = Decimal(titulos[operacion.numero])
+    OperacionIOL.objects.bulk_update(operaciones, ["cantidad_operada"], batch_size=200)
 
 
 def _leer_hojas(archivo):
@@ -287,6 +305,10 @@ def _armar_operacion(numero: str, fecha: datetime, texto: str, fila: Dict, bolet
     monto = _decimal(detalle.get("monto")) or _decimal(fila["monto"])
     if not es_compra_venta and _es_negativo(fila["monto"]):
         monto = None  # Solo los gastos del pago: el cobro esta en otra fila.
+    if es_compra_venta:
+        cantidad = _decimal(detalle.get("cantidad")) or _decimal(fila.get("cant. titulos"))
+    else:
+        cantidad = _leer_titulos_recibidos(fila)
     return {
         "numero": numero,
         "tipo": partes["tipo"].strip()[:50],
@@ -295,15 +317,19 @@ def _armar_operacion(numero: str, fecha: datetime, texto: str, fila: Dict, bolet
         "mercado": mercado[:50],
         "moneda": "dolar_Estadounidense" if _es_dolar(fila) else "peso_Argentino",
         "plazo": "inmediata" if inmediata else "a24horas",
-        "cantidad_operada": (_decimal(detalle.get("cantidad")) or _decimal(fila.get("cant. titulos")))
-        if es_compra_venta
-        else None,
+        "cantidad_operada": cantidad,
         # IOL redondea el precio de los fondos en la hoja de operaciones.
         "precio_operado": (_decimal(fila.get("precio")) or _decimal(detalle.get("precio ponderado")))
         if es_compra_venta
         else None,
         "monto_operado": monto if monto and Decimal(monto) else None,
     }
+
+
+def _leer_titulos_recibidos(fila: Dict) -> str | None:
+    """Un split o un dividendo en titulos llega como un pago sin plata. En negativo es el bono que vencio."""
+    cantidad, monto = _a_decimal(fila.get("cant. titulos")), _a_decimal(fila["monto"])
+    return _decimal(cantidad) if cantidad and cantidad > 0 and not monto else None
 
 
 def _leer_gasto(operacion: Dict, fila: Dict, boletos: Dict) -> Decimal | None:

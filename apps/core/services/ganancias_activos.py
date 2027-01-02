@@ -42,12 +42,17 @@ class Movimiento:
     simbolo: str
     clase: str  # compra, venta o cobro
     monto: float | None  # En pesos; None si no hay dolar cercano.
-    cantidad: float
+    cantidad: float  # En un cobro, los titulos recibidos: por un split o como dividendo.
     en_dolares: bool
     en_eeuu: bool
     es_amortizacion: bool
     gasto: float = 0.0  # Comision, IVA y derechos, en pesos. No estan en el monto.
     sin_gasto: bool = False  # Compra o venta de la que todavia no se saben los gastos.
+
+    @property
+    def cambio(self) -> float:
+        """Titulos que entran (+) o salen (-)."""
+        return -self.cantidad if self.clase == "venta" else self.cantidad
 
 
 def get_ganancias(desde: date, hasta: date) -> Dict | None:
@@ -293,21 +298,22 @@ def _valor_sin_explicar(
     if not final and vencio:
         # Vencio algo que nunca se compro.
         return 0.0 if invertido else valor
-    cambios = [
-        (item.momento.date(), item.cantidad if item.clase == "compra" else -item.cantidad)
-        for item in movimientos
-        if item.clase != "cobro"
-    ] + [
+    transferidos = [
         (flujo["fecha"], flujo["cantidad"] if flujo["tipo"] == FlujoExterno.Tipo.TITULOS_RECIBIDOS else -flujo["cantidad"])
         for flujo in transferencias
     ]
-    cambios = [cambio for _, cambio in sorted(cambios, key=lambda item: item[0])]
-    esperada = inicial + sum(cambios)
-    if abs(esperada - final) <= TOLERANCIA_CANTIDAD:
-        return 0.0
-    if buscar_splits(inicial, cambios, final):
-        return 0.0
-    return valor * min(1.0, abs(esperada - final) / max(final, abs(esperada)))
+    faltantes = []
+    # Un split puede verse en la cartera antes de que IOL lo anote: se prueba tambien sin los titulos recibidos.
+    for con_recibidos in (True, False):
+        operados = [
+            (item.momento.date(), item.cambio) for item in movimientos if con_recibidos or item.clase != "cobro"
+        ]
+        cambios = [cambio for _, cambio in sorted([*operados, *transferidos], key=lambda item: item[0])]
+        esperada = inicial + sum(cambios)
+        if abs(esperada - final) <= TOLERANCIA_CANTIDAD or buscar_splits(inicial, cambios, final):
+            return 0.0
+        faltantes.append(abs(esperada - final) / max(final, abs(esperada)))
+    return valor * min(1.0, *faltantes)
 
 
 def buscar_splits(inicial: float, cambios: List[float], final: float) -> List[tuple]:
@@ -387,7 +393,8 @@ def _leer_operaciones(consulta) -> List[Movimiento]:
     operaciones = [
         operacion
         for operacion in consulta.filter(estado__iexact="terminada").order_by("fecha")
-        if _clase(operacion.tipo) and (operacion.monto_operado is not None or _tiene_gastos(operacion))
+        if _clase(operacion.tipo)
+        and (operacion.monto_operado is not None or _tiene_gastos(operacion) or _titulos_recibidos(operacion))
     ]
     if not operaciones:
         return []
@@ -400,9 +407,10 @@ def _leer_operaciones(consulta) -> List[Movimiento]:
     movimientos = []
     for operacion in operaciones:
         en_dolares = _es_en_dolares(operacion, fondos_en_dolares)
-        # Sin monto es el gasto de un cobro que esta en otra operacion.
+        # Sin monto es el gasto de un cobro que esta en otra operacion, o un cobro en titulos.
         solo_gasto = operacion.monto_operado is None
         monto = float(operacion.monto_operado or 0)
+        clase = _clase(operacion.tipo)
         gasto, gasto_en_dolares = float(operacion.aranceles_ars or 0), float(operacion.aranceles_usd or 0)
         if en_dolares or gasto_en_dolares:
             cotizacion = nivel_del_dia(dolar, dia_local(operacion.fecha))
@@ -413,9 +421,9 @@ def _leer_operaciones(consulta) -> List[Movimiento]:
             Movimiento(
                 momento=operacion.fecha,
                 simbolo=_simbolo_base(operacion.simbolo, en_dolares),
-                clase=_clase(operacion.tipo),
+                clase=clase,
                 monto=monto,
-                cantidad=float(operacion.cantidad_operada or 0),
+                cantidad=_titulos_recibidos(operacion) if clase == "cobro" else float(operacion.cantidad_operada or 0),
                 en_dolares=en_dolares,
                 en_eeuu=_es_de_eeuu(operacion),
                 es_amortizacion="amortiza" in operacion.tipo.lower() and not solo_gasto,
@@ -434,6 +442,13 @@ def _clase(tipo: str) -> str | None:
         if texto.startswith(prefijo):
             return clase
     return None
+
+
+def _titulos_recibidos(operacion: OperacionIOL) -> float:
+    """Titulos que entraron con un pago. Si el pago trae plata, la cantidad es la tenencia que lo genero."""
+    if operacion.monto_operado is not None or _clase(operacion.tipo) != "cobro":
+        return 0.0
+    return float(operacion.cantidad_operada or 0)
 
 
 def _tiene_gastos(operacion: OperacionIOL) -> bool:

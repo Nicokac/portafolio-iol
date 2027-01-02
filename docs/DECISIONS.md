@@ -1040,3 +1040,22 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 ### Riesgo aceptado
 
 - son una referencia: Planeacion no los usa para repartir el aporte mensual, porque pueden contradecir los objetivos de pais y liquidez
+
+---
+
+## D-037 - Los titulos recibidos como pago se guardan con su cantidad
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- IOL informa un split y un dividendo en titulos igual: un pago sin plata, con la cantidad de titulos que entro. El importador la guarda en `cantidad_operada` y la completa en los pagos ya guardados
+- esos titulos explican la tenencia y entran sin costo: no cambian la ganancia total
+- en la ganancia por mes, si multiplican la tenencia son un split y corrigen lo anterior; si no, son un dividendo que suma en el mes en que llego
+- en un pago con plata la cantidad no se usa: seria la tenencia que lo genero
+- sin ese dato, el split se sigue deduciendo de la cantidad final
+
+### Riesgo aceptado
+
+- un dividendo en titulos que justo multiplique la tenencia por 1,5, 2, 2,5... se toma como split

@@ -174,6 +174,9 @@ class IOLSyncService:
             # Los gastos pueden venir de la planilla: que IOL no los informe no los borra.
             if defaults['aranceles_ars'] is None and defaults['aranceles_usd'] is None:
                 del defaults['aranceles_ars'], defaults['aranceles_usd']
+            # Lo mismo con los titulos recibidos como pago.
+            if defaults['cantidad_operada'] is None:
+                del defaults['cantidad_operada']
             OperacionIOL.objects.update_or_create(numero=str(data["numero"]), defaults=defaults)
         except KeyError as e:
             logger.error("Missing key in operacion detail data: %s, data: %s", e, data)
