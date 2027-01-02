@@ -44,23 +44,20 @@
     <div class="col-md-4">
         <div class="card h-100 kpi-card">
             <div class="card-body">
-                <div class="text-muted" data-bs-toggle="tooltip" title="Ganancia de las posiciones que tenés hoy sobre lo que costaron. No incluye la cuenta de EE.UU. ni posiciones ya vendidas.">Rendimiento acumulado</div>
+                <div class="text-muted" data-bs-toggle="tooltip" title="Ganancia de las posiciones que tenés hoy sobre lo que costaron. No incluye la cuenta de EE.UU. ni posiciones ya vendidas.">Ganancia de lo que tenés hoy</div>
                 <div class="kpi-value kpi-value-main {% if kpis.rendimiento_total_porcentaje > 0 %}text-success{% elif kpis.rendimiento_total_porcentaje < 0 %}text-danger{% endif %}">{{ kpis.rendimiento_total_porcentaje|pct:2 }}</div>
                 <div class="text-muted small">{{ kpis.rendimiento_total_dinero|currency:0 }} sobre el costo de lo invertido</div>
-                <div class="text-muted small">
-                    <span data-bs-toggle="tooltip" title="Variación del patrimonio en el año, descontada la inflación. Incluye aportes y retiros, porque IOL no los informa.">Real en el año</span>:
-                    {% if macro_local.portfolio_return_ytd_real is not None %}{{ macro_local.portfolio_return_ytd_real|pct:2 }}{% elif macro_local.portfolio_return_ytd_nominal is None or macro_local.portfolio_return_ytd_is_partial %}sin foto de cierre de diciembre{% else %}falta la inflación del período{% endif %}
-                </div>
+                <div class="small"><a href="{% url 'dashboard:analisis' %}">Ver el rendimiento sin aportes ni retiros</a></div>
             </div>
         </div>
     </div>
     <div class="col-md-4">
         <div class="card h-100 kpi-card">
             <div class="card-body">
-                <div class="text-muted" data-bs-toggle="tooltip" title="Cash en cuenta, caución colocada y FCI de liquidez.">Liquidez</div>
+                <div class="text-muted" data-bs-toggle="tooltip" title="Cash en cuenta y a liquidar, caución colocada y FCI de liquidez.">Liquidez</div>
                 <div class="kpi-value kpi-value-main">{{ kpis.liquidez_total_combinada|currency:0 }}</div>
                 <div class="text-muted small">{{ kpis.pct_liquidez_total_combinada|pct:1 }} del patrimonio</div>
-                <div class="text-muted small">{{ kpis.cash_disponible_broker|currency:0 }} en cuenta, el resto colocado</div>
+                <div class="text-muted small">{{ kpis.cash_disponible_broker|currency:0 }} en cuenta, {% if kpis.cash_a_liquidar_sin_caucion %}{{ kpis.cash_a_liquidar_sin_caucion|currency:0 }} a liquidar, {% endif %}el resto colocado</div>
             </div>
         </div>
     </div>
@@ -72,7 +69,7 @@
             <div class="card-body">
                 <h2 class="h5 mb-1">Evolución del patrimonio</h2>
                 {% if evolucion_historica_obj.tiene_datos %}
-                <p class="text-muted small mb-3">Último año · {{ evolucion_historica_obj.fechas|length }} días con datos. Entre puntos alejados, la línea solo los une.</p>
+                <p class="text-muted small mb-3">Último año · {{ evolucion_historica_obj.fechas|length }} días con datos. {{ evolucion_historica_obj.huecos_texto }}</p>
                 <div class="chart-container">
                     <canvas id="evolucionResumenChart" role="img" aria-label="Evolución del patrimonio total en pesos"></canvas>
                 </div>
@@ -93,13 +90,18 @@
                     </div>
                 </div>
                 {% for alert in alerts|slice:":5" %}
-                <div class="resumen-alert resumen-alert-{{ alert.severidad }}">
-                    <div class="fw-semibold">{{ alert.tipo_label }}</div>
-                    <div class="small text-muted">{{ alert.mensaje }}</div>
-                </div>
+                {% include 'dashboard/resumen_alert.html' %}
                 {% empty %}
                 <div class="fw-semibold">Sin alertas activas</div>
                 {% endfor %}
+                {% if alerts|length > 5 %}
+                <details class="resumen-alertas-resto">
+                    <summary class="btn btn-sm btn-outline-secondary mt-3"><span class="ver">Ver las {{ alerts|length }} alertas</span><span class="ocultar">Ver menos</span></summary>
+                    {% for alert in alerts|slice:"5:" %}
+                    {% include 'dashboard/resumen_alert.html' %}
+                    {% endfor %}
+                </details>
+                {% endif %}
                 <div class="small text-muted mt-3">Se avisa si el top 10 supera 50%, la liquidez 40%, un país 60%, un sector 30% o un activo pierde más de 20%.</div>
                 {% if unclassified_positions.symbols %}
                 <div class="small text-muted border-top pt-2 mt-2">
@@ -148,6 +150,13 @@
                             <td class="text-end">{{ kpis.cash_disponible_broker|currency:0 }}</td>
                             <td class="text-end text-muted">{{ kpis.pct_liquidez_operativa|pct:1 }}</td>
                         </tr>
+                        {% if kpis.cash_a_liquidar_sin_caucion %}
+                        <tr>
+                            <td><span data-bs-toggle="tooltip" title="Plata de ventas que todavía no entró a la cuenta. Es negativa si compraste y falta que se descuente.">Cash a liquidar</span>{% if kpis.cash_a_liquidar_usd %}<div class="small text-muted">Incluye US$ {{ kpis.cash_a_liquidar_usd|floatformat:"2g" }}</div>{% endif %}</td>
+                            <td class="text-end">{{ kpis.cash_a_liquidar_sin_caucion|currency:0 }}</td>
+                            <td class="text-end text-muted">{{ kpis.pct_cash_a_liquidar|pct:1 }}</td>
+                        </tr>
+                        {% endif %}
                     </tbody>
                     <tfoot>
                         <tr class="fw-semibold">
@@ -157,9 +166,6 @@
                         </tr>
                     </tfoot>
                 </table>
-                {% if kpis.cash_a_liquidar_sin_caucion %}
-                <div class="small text-muted mt-2">Además, cash a liquidar: {{ kpis.cash_a_liquidar_sin_caucion|currency:0 }}. Todavía no suma al total.</div>
-                {% endif %}
             </div>
         </div>
     </div>
@@ -332,6 +338,7 @@ function createResumenEvolutionChart() {
                 borderColor: '#2563EB',
                 backgroundColor: gradient,
                 fill: true,
+                segment: window.dashedGaps(resumenEvolution.huecos),
                 tension: 0,
                 pointRadius: 3,
             }]

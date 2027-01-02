@@ -49,7 +49,7 @@
     </div>
     <div class="col-sm-6 col-lg-3">
         <div class="card h-100 kpi-card"><div class="card-body">
-            <div class="text-muted" data-bs-toggle="tooltip" title="Cash en cuenta, caución colocada y FCI de liquidez, sobre todo tu patrimonio.">Liquidez</div>
+            <div class="text-muted" data-bs-toggle="tooltip" title="Cash en cuenta y a liquidar, caución colocada y FCI de liquidez, sobre todo tu patrimonio.">Liquidez</div>
             <div class="kpi-value">{{ kpis.pct_liquidez_total_combinada|pct:1 }}</div>
             <div class="small">{{ kpis.liquidez_total_combinada|currency:0 }}</div>
             <div class="text-muted small">Objetivo: {{ estrategia.liquidez_objetivo|pct:0 }}</div>
@@ -190,7 +190,7 @@
     <summary>Evolución por bloque<span>Último año</span></summary>
     <div class="pt-3">
         {% if evolucion_historica_obj.tiene_datos %}
-        <p class="small text-muted">{{ evolucion_historica_obj.fechas|length }} días con datos. Entre puntos alejados, la línea solo los une.</p>
+        <p class="small text-muted">{{ evolucion_historica_obj.fechas|length }} días con datos. {{ evolucion_historica_obj.huecos_texto }}</p>
         <div class="estrategia-grafico"><canvas id="evolucionChart" role="img" aria-label="Evolución del patrimonio, lo invertido y la liquidez en el último año"></canvas></div>
         {% else %}
         <p class="text-muted mb-0">{{ evolucion_historica_obj.mensaje }}</p>
@@ -216,11 +216,12 @@ function createEvolutionChart() {
     new Chart(canvas.getContext('2d'), {
         type: 'line',
         data: {
+            // Las tres líneas comparten las fechas y, entonces, los huecos.
             datasets: [
                 { label: 'Patrimonio', data: serie(evolucionData.total_iol), borderColor: '#2563EB', backgroundColor: '#2563EB' },
                 { label: 'Invertido', data: serie(evolucionData.portafolio_invertido), borderColor: '#B45309', backgroundColor: '#B45309' },
                 { label: 'Liquidez', data: serie(liquidez), borderColor: '#0F766E', backgroundColor: '#0F766E' }
-            ]
+            ].map(dataset => ({ ...dataset, segment: window.dashedGaps(evolucionData.huecos) }))
         },
         options: {
             responsive: true,

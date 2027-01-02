@@ -23,6 +23,9 @@ def build_cartera_rows(
     cash = float(kpis.get("cash_disponible_broker") or 0)
     if cash:
         rows.append(_build_balance_row("Cash", "Saldo en cuenta", "Liquidez", cash))
+    cash_a_liquidar = float(kpis.get("cash_a_liquidar_sin_caucion") or 0)
+    if cash_a_liquidar:
+        rows.append(_build_balance_row("A liquidar", "Operaciones sin liquidar", "Liquidez", cash_a_liquidar))
     titulos_eeuu = float(kpis.get("titulos_eeuu") or 0)
     if titulos_eeuu:
         rows.append(_build_balance_row("EE.UU.", "Cuenta de EE.UU. (sin detalle)", "Cuenta EE.UU.", titulos_eeuu))

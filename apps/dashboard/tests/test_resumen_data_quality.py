@@ -7,8 +7,10 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.dashboard.historical_rebalance import build_huecos
 from apps.dashboard.portfolio_analytics import _process_operaciones
-from apps.dashboard.portfolio_enrichment import build_dashboard_kpis
+from apps.dashboard.portfolio_distribution import build_concentracion_patrimonial
+from apps.dashboard.portfolio_enrichment import build_dashboard_kpis, build_liquidity_contract_summary
 from apps.dashboard.selectors import get_actividad_reciente, get_data_freshness, get_exposicion_resto
 from apps.dashboard.tests.test_selectors import make_activo, make_resumen
 from apps.operaciones_iol.models import OperacionIOL
@@ -63,6 +65,94 @@ def test_caucion_is_not_repeated_as_cash_to_settle(pendiente, esperado):
 
     assert kpis["cash_a_liquidar_sin_caucion"] == Decimal(esperado)
     assert kpis["cash_a_liquidar_broker"] == Decimal(pendiente)
+    assert kpis["total_patrimonio_modelado"] == kpis["liquidez_total_combinada"] == Decimal(1000 + esperado)
+
+
+def _account(moneda, total, *, disponible=0, pendiente=0):
+    return SimpleNamespace(
+        moneda=moneda, disponible=Decimal(disponible), total=Decimal(total), total_en_pesos=Decimal("18000"),
+        saldos_detalle=[
+            {"liquidacion": "inmediato", "disponible": disponible}, {"liquidacion": "hrs24", "disponible": pendiente},
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    "pendiente,acciones,esperado",
+    [(4000, 2000, 3000), (700, 5300, -300)],
+    ids=["venta", "compra que deja el saldo por debajo de la caucion"],
+)
+def test_cash_to_settle_counts_in_the_same_total_that_iol_reports(pendiente, acciones, esperado):
+    # IOL: 6.000 pesos + US$ 12 a 1.000 = 18.000. De los dolares, 5 estan a liquidar.
+    caucion = SimpleNamespace(simbolo="C", tipo="CAUCIONESPESOS", valorizado=Decimal("1000"), ganancia_dinero=0)
+    accion = SimpleNamespace(simbolo="A", tipo="ACCIONES", valorizado=Decimal(acciones), ganancia_dinero=0)
+    clasificado = {
+        "liquidez": [{"activo": caucion, "tipo_traducido": "Caución"}], "fci_cash_management": [],
+        "inversion": [{"activo": accion}],
+    }
+    resumen = [
+        _account("peso_Argentino", 6000, pendiente=pendiente),
+        _account("dolar_Estadounidense", 12, disponible=7, pendiente=5),
+    ]
+
+    kpis = build_dashboard_kpis([caucion, accion], clasificado, resumen, Decimal("1000"))
+
+    assert kpis["cash_a_liquidar_sin_caucion"] == Decimal(esperado + 5000)
+    assert kpis["total_patrimonio_modelado"] == kpis["total_iol"] == Decimal("18000")
+    assert build_liquidity_contract_summary(kpis)["liquidez_desplegable_total"] == kpis["liquidez_total_combinada"]
+    assert sum(build_concentracion_patrimonial(kpis=kpis).values()) == Decimal("100")
+
+
+@pytest.mark.parametrize("fechas,huecos,texto", [
+    (["2026-03-20", "2026-03-24"], [], ""),
+    (["2026-03-20", "2026-03-25"], ["2026-03-20"], "Línea punteada: sin datos del 20/03/26 al 25/03/26."),
+    (
+        ["2026-01-01", "2026-01-10", "2026-03-10"], ["2026-01-01", "2026-01-10"],
+        "Línea punteada: 2 tramos sin datos. El más largo, del 10/01/26 al 10/03/26.",
+    ),
+    ([], [], ""),
+])
+def test_chart_gaps_longer_than_four_days(fechas, huecos, texto):
+    assert build_huecos(fechas) == {"huecos": huecos, "huecos_texto": texto}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("cantidad,visible", [(5, False), (7, True)])
+def test_remaining_alerts_are_behind_a_button(client, django_user_model, monkeypatch, cantidad, visible):
+    alerts = [
+        {"severidad": "warning", "tipo_label": "Aviso", "mensaje": f"mensaje {i}."} for i in range(cantidad)
+    ]
+    monkeypatch.setattr("apps.dashboard.views.get_active_alerts", lambda: alerts)
+    client.force_login(django_user_model.objects.create_user("u", password="x"))
+
+    body = client.get(reverse("dashboard:dashboard")).content.decode()
+
+    assert all(body.count(alert["mensaje"]) == 1 for alert in alerts)
+    assert (f"Ver las {cantidad} alertas" in body) is visible
+
+
+@pytest.mark.django_db
+def test_gain_card_links_to_the_period_return(client, django_user_model):
+    client.force_login(django_user_model.objects.create_user("u", password="x"))
+
+    body = client.get(reverse("dashboard:dashboard")).content.decode()
+
+    assert f'href="{reverse("dashboard:analisis")}">Ver el rendimiento sin aportes' in body
+    assert "Real en el año" not in body
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("pagina", ["dashboard:dashboard", "dashboard:estrategia"])
+def test_charts_say_which_days_have_no_data(client, django_user_model, pagina):
+    client.force_login(django_user_model.objects.create_user("u", password="x"))
+    for days in (200, 100):
+        make_activo(timezone.now() - timedelta(days=days), "A", Decimal("100"))
+        make_resumen(timezone.now() - timedelta(days=days), disponible=1)
+
+    body = client.get(reverse(pagina)).content.decode()
+
+    assert "Línea punteada: sin datos del" in body
+    assert "window.dashedGaps" in body
 
 
 @pytest.mark.django_db

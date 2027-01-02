@@ -3,6 +3,7 @@ from typing import Dict, List
 
 from apps.core.services.account_valuation import (
     extract_resumen_cash_components,
+    get_cash_a_liquidar_sin_caucion,
     get_total_cuentas_ars,
     get_us_account_titles_usd,
 )
@@ -128,14 +129,22 @@ def build_dashboard_kpis(
     total_broker_en_pesos = cash_components['total_broker_en_pesos']
 
     total_activos_valorizados = sum(activo.valorizado for activo in portafolio)
-    total_iol_calculado = total_activos_valorizados + cash_ars + cash_usd_en_pesos + titulos_eeuu
-    total_iol = get_total_cuentas_ars(resumen, usd_ars_rate) or total_iol_calculado
-
     caucion_valor = sum(
         item['activo'].valorizado
         for item in portafolio_clasificado['liquidez']
         if item['tipo_traducido'] == 'Caución'
     )
+    total_cuentas = get_total_cuentas_ars(resumen, usd_ars_rate)
+    sin_pendiente = total_activos_valorizados + cash_ars + cash_usd_en_pesos + titulos_eeuu
+    cash_a_liquidar_usd_en_pesos = cash_a_liquidar_usd * rate
+    otros_a_liquidar_ars = get_cash_a_liquidar_sin_caucion(
+        cash_a_liquidar_ars, caucion_valor,
+        sin_pendiente=sin_pendiente + cash_a_liquidar_usd_en_pesos, total=total_cuentas,
+    )
+    cash_a_liquidar = otros_a_liquidar_ars + cash_a_liquidar_usd_en_pesos
+    total_iol_calculado = sin_pendiente + cash_a_liquidar
+    total_iol = total_cuentas or total_iol_calculado
+
     liquidez_operativa = caucion_valor + cash_ars + cash_usd_en_pesos
     fci_cash_valor = sum(item['activo'].valorizado for item in portafolio_clasificado['fci_cash_management'])
     portafolio_invertido = sum(item['activo'].valorizado for item in portafolio_clasificado['inversion'])
@@ -143,20 +152,14 @@ def build_dashboard_kpis(
     cash_disponible_broker = cash_ars + cash_usd_en_pesos
     caucion_colocada = caucion_valor
     liquidez_estrategica = fci_cash_valor
-    liquidez_total_combinada = cash_disponible_broker + caucion_colocada + liquidez_estrategica
-    total_patrimonio_modelado = (
-        portafolio_invertido + liquidez_estrategica + cash_disponible_broker + caucion_colocada + titulos_eeuu
-    )
-
-    # IOL informa la caucion tambien como saldo a liquidar: se descuenta para no mostrarla dos veces.
-    caucion_incluida = caucion_valor > 0 and cash_a_liquidar_ars >= caucion_valor
-    otros_a_liquidar_ars = cash_a_liquidar_ars - caucion_valor if caucion_incluida else cash_a_liquidar_ars
+    liquidez_total_combinada = cash_disponible_broker + cash_a_liquidar + caucion_colocada + liquidez_estrategica
+    total_patrimonio_modelado = portafolio_invertido + liquidez_total_combinada + titulos_eeuu
 
     titulos_valorizados = sum(
         activo.valorizado for activo in portafolio
         if activo.tipo in ['CEDEARS', 'ACCIONES', 'TitulosPublicos'] or 'ETF' in activo.simbolo.upper()
     )
-    capital_invertido_real = total_iol - liquidez_operativa - fci_cash_valor - titulos_eeuu
+    capital_invertido_real = total_iol - liquidez_operativa - cash_a_liquidar - fci_cash_valor - titulos_eeuu
 
     inversion = portafolio_clasificado['inversion']
     rendimiento_total_dinero = sum(item['activo'].ganancia_dinero for item in inversion)
@@ -178,7 +181,7 @@ def build_dashboard_kpis(
 
     pct_fci_cash_management = (fci_cash_valor / total_iol * 100) if total_iol else 0
     pct_portafolio_invertido = (portafolio_invertido / total_iol * 100) if total_iol else 0
-    pct_liquidez_total = ((liquidez_operativa + fci_cash_valor) / total_iol * 100) if total_iol else 0
+    pct_liquidez_total = ((liquidez_operativa + cash_a_liquidar + fci_cash_valor) / total_iol * 100) if total_iol else 0
     pct_liquidez_operativa = (cash_disponible_broker / total_patrimonio_modelado * 100) if total_patrimonio_modelado else 0
     pct_caucion_colocada = (caucion_colocada / total_patrimonio_modelado * 100) if total_patrimonio_modelado else 0
     pct_liquidez_estrategica = (liquidez_estrategica / total_patrimonio_modelado * 100) if total_patrimonio_modelado else 0
@@ -202,8 +205,12 @@ def build_dashboard_kpis(
         ),
         'cash_a_liquidar_ars': cash_a_liquidar_ars,
         'cash_a_liquidar_usd': cash_a_liquidar_usd,
-        'cash_a_liquidar_broker': cash_a_liquidar_ars + cash_a_liquidar_usd * rate,
-        'cash_a_liquidar_sin_caucion': otros_a_liquidar_ars + cash_a_liquidar_usd * rate,
+        'cash_a_liquidar_broker': cash_a_liquidar_ars + cash_a_liquidar_usd_en_pesos,
+        'cash_a_liquidar_sin_caucion': cash_a_liquidar,
+        'otros_a_liquidar_ars': otros_a_liquidar_ars,
+        'pct_cash_a_liquidar': (
+            cash_a_liquidar / total_patrimonio_modelado * 100 if total_patrimonio_modelado else 0
+        ),
         'cash_disponible_broker': cash_disponible_broker,
         'caucion_valor': caucion_valor,
         'caucion_colocada': caucion_colocada,
@@ -253,14 +260,14 @@ def build_dashboard_kpis(
             'rendimiento_total_basis': 'portafolio_invertido_costo_estimado',
             'performance_family_current': 'acumulado sobre costo estimado del portafolio invertido',
             'performance_family_comparison': 'retorno temporal sobre patrimonio total usando PortfolioSnapshot.total_iol',
-            'pct_liquidez_total': '(liquidez operativa + cash management) / total iol',
+            'pct_liquidez_total': '(liquidez operativa + cash a liquidar + cash management) / total iol',
             'pct_portafolio_invertido': 'portafolio invertido / total iol',
-            'total_iol': 'total_en_pesos de estadocuenta + cuenta EE.UU., con los dolares al MEP; si no existe, fallback a activos + cash inmediato',
-            'total_patrimonio_modelado': 'portafolio invertido + cash disponible broker + caucion colocada + fci cash management',
+            'total_iol': 'total_en_pesos de estadocuenta + cuenta EE.UU., con los dolares al MEP; si no existe, fallback a activos + cash inmediato y a liquidar',
+            'total_patrimonio_modelado': 'portafolio invertido + cash disponible broker + cash a liquidar + caucion colocada + fci cash management + cuenta EE.UU.',
             'pct_liquidez_operativa': 'cash disponible broker / total patrimonio modelado',
             'pct_caucion_colocada': 'caucion colocada / total patrimonio modelado',
             'pct_liquidez_estrategica': 'fci cash management / total patrimonio modelado',
-            'pct_liquidez_total_combinada': '(cash disponible broker + caucion colocada + fci cash management) / total patrimonio modelado',
+            'pct_liquidez_total_combinada': '(cash disponible broker + cash a liquidar + caucion colocada + fci cash management) / total patrimonio modelado',
             'pct_portafolio_invertido_modelado': 'portafolio invertido / total patrimonio modelado',
         },
     }
@@ -285,10 +292,12 @@ def build_liquidity_contract_summary(kpis: Dict) -> Dict:
         cash_operativo = float(kpis.get('liquidez_operativa') or 0.0)
         caucion_tactica = 0.0
 
-    liquidez_desplegable_total = cash_operativo + caucion_tactica + fci_estrategico
+    cash_a_liquidar = float(kpis.get('cash_a_liquidar_sin_caucion') or 0.0)
+    liquidez_desplegable_total = cash_operativo + cash_a_liquidar + caucion_tactica + fci_estrategico
 
     return {
         'cash_operativo': cash_operativo,
+        'cash_a_liquidar': cash_a_liquidar,
         'caucion_tactica': caucion_tactica,
         'fci_estrategico': fci_estrategico,
         'liquidez_desplegable_total': liquidez_desplegable_total,
@@ -301,7 +310,7 @@ def build_liquidity_contract_summary(kpis: Dict) -> Dict:
             'cash_operativo': 'cash disponible broker',
             'caucion_tactica': 'caucion colocada',
             'fci_estrategico': 'fci cash management',
-            'liquidez_desplegable_total': 'cash operativo + caucion tactica + fci estrategico',
+            'liquidez_desplegable_total': 'cash operativo + cash a liquidar + caucion tactica + fci estrategico',
             'total_base': 'total patrimonio modelado',
         },
     }
@@ -318,12 +327,10 @@ def build_portfolio_scope_summary(kpis: Dict, cash_components: Dict) -> Dict:
     caucion_colocada = float(kpis.get('caucion_colocada') or 0.0)
     cash_management_fci = float(kpis.get('fci_cash_management') or 0.0)
     cash_available_broker = cash_ars
-    # IOL informa la caucion tambien como saldo a liquidar: se descuenta para no mostrarla dos veces.
-    cash_settling_sin_caucion = (
-        cash_a_liquidar_ars - caucion_colocada
-        if 0 < caucion_colocada <= cash_a_liquidar_ars
-        else cash_a_liquidar_ars
-    )
+    cash_settling_sin_caucion = kpis.get('otros_a_liquidar_ars')
+    if cash_settling_sin_caucion is None:
+        cash_settling_sin_caucion = get_cash_a_liquidar_sin_caucion(cash_a_liquidar_ars, caucion_colocada)
+    cash_settling_sin_caucion = float(cash_settling_sin_caucion)
 
     cash_ratio_total = (cash_available_broker / portfolio_total_broker) if portfolio_total_broker > 0 else 0.0
     caucion_ratio_total = (caucion_colocada / portfolio_total_broker) if portfolio_total_broker > 0 else 0.0

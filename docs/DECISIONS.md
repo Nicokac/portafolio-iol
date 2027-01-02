@@ -1080,3 +1080,22 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - el tercio es un criterio, no un dato
 - `IOLPORA` cambia seguido lo que tiene: hay que actualizar la tabla a mano con cada ficha
 - por pais y por sector los fondos siguen contando como argentinos
+
+---
+
+## D-039 - El cash a liquidar suma al patrimonio y los huecos del historial se ven
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- el cash a liquidar, en pesos y en dolares, suma al patrimonio y a la liquidez en todas las paginas, con su propia linea en Composicion y en Cartera. Antes una venta bajaba el total en pesos hasta liquidarse, pero no el total en dolares
+- IOL informa la caucion tambien como saldo a liquidar: se descuenta si, al compararlo con el total de IOL, estaba contada dos veces
+- en los graficos de Resumen y Estrategia, mas de `MAX_DAILY_GAP_DAYS` (4) dias sin datos se dibujan punteados y sin relleno, con las fechas al lado
+- Resumen muestra la ganancia de lo que hay en cartera hoy. El rendimiento por periodo, sin aportes ni retiros, queda solo en Evolucion
+- desde la sexta, las alertas se abren con un boton. Hoy no aparece: hay cinco reglas y cada una da una alerta como maximo
+
+### Riesgo aceptado
+
+- `PortfolioSnapshot` no guarda el cash a liquidar en un campo: el control de integridad lo calcula desde el resumen de cuenta del dia
