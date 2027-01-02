@@ -36,6 +36,7 @@ from apps.dashboard.selectors import (
     get_dashboard_kpis,
     get_data_freshness,
     get_evolucion_historica,
+    get_patrimonio_historico,
     get_evolucion_page,
     get_finviz_candidate_shortlist,
     get_finviz_opportunity_watchlist,
@@ -336,6 +337,7 @@ class ResumenView(
         context = super().get_context_data(**kwargs)
         context['freshness'] = get_data_freshness(context['macro_local'])
         context['exposicion_resto'] = get_exposicion_resto()
+        context['patrimonio_historico'] = get_patrimonio_historico()
         context['actividad_reciente'] = get_actividad_reciente(days=30)
         return context
 

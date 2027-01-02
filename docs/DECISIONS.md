@@ -1169,3 +1169,22 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 ### Riesgo aceptado
 
 - el estado de una operacion se ve solo si no esta terminada
+
+---
+
+## D-044 - Resumen muestra el patrimonio desde la primera operacion
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- la app guarda el patrimonio de cada dia desde marzo de 2026. Los cierres de mes anteriores, y los que faltan despues, se calculan: titulos a su precio, mas la plata en cuenta que dejan los movimientos (`patrimonio_reconstruido.py`)
+- un dia con foto guardada usa la foto; los calculados se distinguen en el grafico
+- se puede ver en pesos o en dolares, desde el principio o el ultimo anio
+- si lo calculado difiere mas de 5% de la ultima foto comparable, falta importar algo y queda el grafico anterior
+- solo se usa en Resumen: riesgo y rendimiento siguen con las fotos
+
+### Riesgo aceptado
+
+- sin precio historico, como en los fondos, el valor se estima entre los dos precios conocidos mas cercanos

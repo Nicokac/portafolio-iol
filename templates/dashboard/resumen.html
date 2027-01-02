@@ -68,7 +68,22 @@
         <div class="card h-100">
             <div class="card-body">
                 <h2 class="h5 mb-1">Evolución del patrimonio</h2>
-                {% if evolucion_historica_obj.tiene_datos %}
+                {% if patrimonio_historico %}
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Período">
+                        <button type="button" class="btn btn-outline-secondary active" data-evolucion-periodo="todo" aria-pressed="true">Desde el principio</button>
+                        <button type="button" class="btn btn-outline-secondary" data-evolucion-periodo="anio" aria-pressed="false">Último año</button>
+                    </div>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Moneda">
+                        <button type="button" class="btn btn-outline-secondary active" data-evolucion-moneda="pesos" aria-pressed="true">Pesos</button>
+                        <button type="button" class="btn btn-outline-secondary" data-evolucion-moneda="dolares" aria-pressed="false">Dólares</button>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="evolucionResumenChart" role="img" aria-label="Evolución del patrimonio total desde la primera operación"></canvas>
+                </div>
+                <p class="text-muted small mt-2 mb-0">La app guarda tu patrimonio desde el {{ patrimonio_historico.primera_foto|date:"d/m/y" }}. Los círculos vacíos son cierres de mes calculados con tus movimientos y los precios de cada fecha. Incluye tus aportes y retiros.</p>
+                {% elif evolucion_historica_obj.tiene_datos %}
                 <p class="text-muted small mb-3">Último año · {{ evolucion_historica_obj.fechas|length }} días con datos. {{ evolucion_historica_obj.huecos_texto }}</p>
                 <div class="chart-container">
                     <canvas id="evolucionResumenChart" role="img" aria-label="Evolución del patrimonio total en pesos"></canvas>
@@ -313,8 +328,10 @@
 {% endblock %}
 
 {% block extra_js %}
+{{ patrimonio_historico|json_script:"patrimonio-historico" }}
 <script>
 const resumenEvolution = {{ evolucion_historica|safe }};
+const patrimonioHistorico = JSON.parse(document.getElementById('patrimonio-historico').textContent);
 
 document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
 
@@ -323,24 +340,36 @@ const formatResumenDate = value => new Date(value).toLocaleDateString('es-AR', {
 
 function createResumenEvolutionChart() {
     const canvas = document.getElementById('evolucionResumenChart');
-    if (!canvas || !resumenEvolution.tiene_datos) return;
+    if (!canvas) return;
+    const historico = patrimonioHistorico.fechas ? patrimonioHistorico : null;
+    const vista = { periodo: 'todo', moneda: 'pesos' };
+    const armarPuntos = () => {
+        const ultima = Date.parse(historico.fechas[historico.fechas.length - 1]);
+        const desde = vista.periodo === 'anio' ? ultima - 365 * 86400000 : 0;
+        return historico.fechas
+            .map((fecha, i) => ({ x: Date.parse(fecha), y: historico[vista.moneda][i], calculado: historico.calculado[i] }))
+            .filter(punto => punto.x >= desde && punto.y !== null);
+    };
+    const formatear = value => window.formatCurrencyAr(value, 0, historico && vista.moneda === 'dolares' ? 'US$' : '$');
+    const esCalculado = ctx => Boolean(ctx.raw && ctx.raw.calculado);
     const ctx = canvas.getContext('2d');
     const gradient = ctx.createLinearGradient(0, 0, 0, 320);
     gradient.addColorStop(0, 'rgba(37,99,235,0.32)');
     gradient.addColorStop(1, 'rgba(37,99,235,0.02)');
 
-    new Chart(ctx, {
+    const chart = new Chart(ctx, {
         type: 'line',
         data: {
             datasets: [{
                 label: 'Patrimonio',
-                data: resumenEvolution.fechas.map((fecha, i) => ({ x: Date.parse(fecha), y: resumenEvolution.total_iol[i] })),
+                data: historico ? armarPuntos() : resumenEvolution.fechas.map((fecha, i) => ({ x: Date.parse(fecha), y: resumenEvolution.total_iol[i] })),
                 borderColor: '#2563EB',
                 backgroundColor: gradient,
                 fill: true,
-                segment: window.dashedGaps(resumenEvolution.huecos),
+                segment: historico ? undefined : window.dashedGaps(resumenEvolution.huecos),
                 tension: 0,
-                pointRadius: 3,
+                pointRadius: ctx => esCalculado(ctx) ? 2.5 : 3,
+                pointBackgroundColor: ctx => esCalculado(ctx) ? '#fff' : '#2563EB',
             }]
         },
         options: {
@@ -352,16 +381,29 @@ function createResumenEvolutionChart() {
                 tooltip: {
                     callbacks: {
                         title: items => formatResumenDate(items[0].parsed.x),
-                        label: function(ctx) { return ` ${window.formatCurrencyAr(ctx.parsed.y, 0)}`; }
+                        label: function(ctx) { return ` ${formatear(ctx.parsed.y)}${esCalculado(ctx) ? ' (calculado)' : ''}`; }
                     }
                 }
             },
             scales: {
-                x: { type: 'linear', grid: { display: false }, ticks: { maxTicksLimit: 7, callback: value => formatResumenDate(value) } },
-                y: { grid: { color: 'rgba(148,163,184,0.2)' }, ticks: { callback: value => window.formatCurrencyAr(value, 0) } }
+                x: { type: 'linear', bounds: 'data', grid: { display: false }, ticks: { maxTicksLimit: 7, maxRotation: 0, callback: value => formatResumenDate(value) } },
+                y: { grid: { color: 'rgba(148,163,184,0.2)' }, ticks: { callback: formatear } }
             }
         }
     });
+
+    for (const opcion of ['periodo', 'moneda']) {
+        const botones = document.querySelectorAll(`[data-evolucion-${opcion}]`);
+        botones.forEach(boton => boton.addEventListener('click', () => {
+            vista[opcion] = boton.getAttribute(`data-evolucion-${opcion}`);
+            botones.forEach(otro => {
+                otro.classList.toggle('active', otro === boton);
+                otro.setAttribute('aria-pressed', String(otro === boton));
+            });
+            chart.data.datasets[0].data = armarPuntos();
+            chart.update();
+        }));
+    }
 }
 
 createResumenEvolutionChart();

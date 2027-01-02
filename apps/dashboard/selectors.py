@@ -35,6 +35,7 @@ from apps.core.services.ganancias_activos import (
 )
 from apps.core.services.ganancias_mensuales import get_ganancias_mensuales
 from apps.core.services.patrimonio_history import build_patrimonio_series
+from apps.core.services.patrimonio_reconstruido import get_patrimonio_desde_inicio
 from apps.core.services.iol_mep_service import IOLMEPService
 from apps.core.services.finviz import (
     FinvizOpportunityWatchlistService,
@@ -526,9 +527,20 @@ def get_portafolio_clasificado_fecha(portafolio_fecha) -> Dict[str, List[Dict]]:
     return build_portafolio_clasificado_fecha(portafolio_fecha)
 
 
+# Todas las fotos guardadas, no solo el ultimo anio.
+_DIAS_DE_HISTORIA = 3650
+
+
 def get_evolucion_historica(days: int = 30, max_points: int = 14) -> Dict[str, list]:
     """Obtiene evolucion historica consolidada por dia calendario."""
     return build_evolucion_historica(days=days, max_points=max_points)
+
+
+def get_patrimonio_historico() -> Dict:
+    """Patrimonio desde la primera operacion, para Resumen. Vacio si los movimientos importados no alcanzan."""
+    return _get_cached_selector_result(
+        "patrimonio_historico", lambda: get_patrimonio_desde_inicio(build_patrimonio_series(_DIAS_DE_HISTORIA)) or {}
+    )
 
 
 def get_objetivos_rebalanceo() -> Dict[str, Dict[str, float]]:

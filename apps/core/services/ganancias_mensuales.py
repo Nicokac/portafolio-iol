@@ -43,8 +43,8 @@ def get_ganancias_mensuales(hasta: date) -> List[Dict] | None:
     if not historia:
         return None
     unidades = historia["unidades"]
-    cortes = _get_cortes(historia["primero"], hasta)
-    activos, estimados = _valuar_activos(historia, cortes, hasta)
+    cortes = get_cortes(historia["primero"], hasta)
+    activos, estimados = valuar_activos(historia, cortes, hasta)
     filas = {simbolo: _medir_meses(item, cortes, hasta, unidades) for simbolo, item in activos.items()}
     cauciones = get_cauciones(historia["antes_de_todo"], hasta) or []
     total_valores = np.sum([item["valores"] for item in activos.values()], axis=0)
@@ -106,7 +106,7 @@ def get_precios_necesarios(hasta: date) -> List[Dict]:
     return pedidos
 
 
-def _get_cortes(primero: date, hasta: date) -> List[date]:
+def get_cortes(primero: date, hasta: date) -> List[date]:
     """Ultimo dia de cada mes; el primero es anterior a toda operacion y el ultimo es `hasta`."""
     cortes = [primero.replace(day=1) - timedelta(days=1)]
     while True:
@@ -116,7 +116,7 @@ def _get_cortes(primero: date, hasta: date) -> List[date]:
         cortes.append(fin)
 
 
-def _valuar_activos(historia: Dict, cortes: List[date], hasta: date) -> tuple[Dict, np.ndarray]:
+def valuar_activos(historia: Dict, cortes: List[date], hasta: date) -> tuple[Dict, np.ndarray]:
     """Valor de cada activo en cada corte y que se puso en el, y cuanto de ese valor total es estimado."""
     dolar = historia["unidades"]["dolares"]
     movimientos = [item for item in historia["movimientos"] if item.monto is not None]
