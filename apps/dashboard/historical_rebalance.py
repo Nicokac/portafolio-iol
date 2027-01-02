@@ -1,6 +1,5 @@
 import unicodedata
 from collections import defaultdict
-from datetime import timedelta
 from typing import Dict, List
 
 from django.utils import timezone
@@ -13,7 +12,7 @@ from apps.core.services.account_valuation import (
 )
 from apps.core.services.patrimonio_history import dia_local, keep_latest_extraction, total_patrimonio_ars
 from apps.parametros.models import ParametroActivo
-from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
+from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 from apps.resumen_iol.models import ResumenCuentaSnapshot
 
 
@@ -294,52 +293,4 @@ def build_senales_rebalanceo(
         "sectorial_subponderado": sectorial_subponderado,
         "activos_sin_metadata": activos_sin_metadata,
         "posiciones_mayor_peso": posiciones_altas,
-    }
-
-
-def build_snapshot_coverage_summary(*, days: int = 90) -> Dict[str, float | int | str | bool | None]:
-    end_date = timezone.now().date()
-    start_date = end_date - timedelta(days=days)
-    snapshots = list(PortfolioSnapshot.objects.filter(fecha__range=(start_date, end_date)).order_by("fecha"))
-
-    count = len(snapshots)
-    if count == 0:
-        return {
-            "requested_days": days,
-            "snapshots_count": 0,
-            "latest_snapshot_date": None,
-            "history_span_days": 0,
-            "missing_days_estimate": days,
-            "max_gap_days": None,
-            "is_sufficient_for_volatility": False,
-            "status": "insufficient_history",
-        }
-
-    latest_snapshot = snapshots[-1]
-    earliest_snapshot = snapshots[0]
-    history_span_days = (latest_snapshot.fecha - earliest_snapshot.fecha).days if count >= 2 else 0
-
-    max_gap_days = 0
-    for prev, curr in zip(snapshots, snapshots[1:]):
-        gap_days = (curr.fecha - prev.fecha).days
-        if gap_days > max_gap_days:
-            max_gap_days = gap_days
-
-    missing_days_estimate = max(days - count, 0)
-    is_sufficient = count >= 5 and history_span_days >= 7
-
-    return {
-        "requested_days": days,
-        "snapshots_count": count,
-        "latest_snapshot_date": latest_snapshot.fecha.isoformat() if latest_snapshot else None,
-        "latest_snapshot_at": (
-            timezone.localtime(latest_snapshot.updated_at).strftime("%Y-%m-%d %H:%M")
-            if latest_snapshot and latest_snapshot.updated_at
-            else None
-        ),
-        "history_span_days": history_span_days,
-        "missing_days_estimate": missing_days_estimate,
-        "max_gap_days": max_gap_days if count >= 2 else None,
-        "is_sufficient_for_volatility": is_sufficient,
-        "status": "ok" if is_sufficient else "insufficient_history",
     }

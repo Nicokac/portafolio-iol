@@ -144,19 +144,3 @@ def build_riesgo_portafolio_detallado_payload(
         liquidez_operativa=kpis.get("liquidez_operativa", 0),
         total_iol=kpis.get("total_iol", 0),
     )
-
-
-def build_riesgo_portafolio_payload(
-    *,
-    get_activos_invertidos_fn: Callable[[], List[Dict]],
-    get_dashboard_kpis_fn: Callable[[], Dict],
-    build_riesgo_portafolio_fn: Callable[..., Dict[str, float]],
-) -> Dict[str, float]:
-    portafolio = [item["activo"] for item in get_activos_invertidos_fn()]
-    kpis = get_dashboard_kpis_fn()
-    return build_riesgo_portafolio_fn(
-        portafolio=portafolio,
-        total_portafolio=sum(activo.valorizado for activo in portafolio),
-        liquidez_operativa=kpis.get("liquidez_operativa", 0),
-        total_iol=kpis.get("total_iol", 0),
-    )

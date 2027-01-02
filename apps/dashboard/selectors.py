@@ -39,13 +39,8 @@ from apps.core.services.finviz import (
     FinvizPortfolioOverlayService,
     FinvizScoringService,
 )
-from apps.core.services.risk.cvar_service import CVaRService
-from apps.core.services.risk.stress_test_service import StressTestService
-from apps.core.services.risk.var_service import VaRService
 from apps.core.services.risk.volatility_service import VolatilityService
 from apps.core.services.performance.tracking_error import TrackingErrorService
-from apps.core.services.liquidity.liquidity_service import LiquidityService
-from apps.core.services.data_quality.metadata_audit import MetadataAuditService
 from apps.core.services.local_macro_series_service import LocalMacroSeriesService
 from apps.core.services.candidate_asset_ranking_service import CandidateAssetRankingService
 from apps.core.services.incremental_proposal_contracts import (
@@ -156,7 +151,6 @@ from apps.dashboard.historical_rebalance import (
     build_evolucion_historica,
     build_portafolio_clasificado_fecha,
     build_senales_rebalanceo,
-    build_snapshot_coverage_summary,
     get_objetivos_rebalanceo as _historical_get_objetivos_rebalanceo,
     mapear_sector_a_categoria as _historical_mapear_sector_a_categoria,
 )
@@ -180,7 +174,6 @@ from apps.dashboard.portfolio_distribution import (
     build_resumen_cash_distribution_by_country,
 )
 from apps.dashboard.portfolio_risk import (
-    build_riesgo_portafolio,
     build_riesgo_portafolio_detallado,
 )
 from apps.dashboard.estado_datos import build_estado_datos, build_fila
@@ -247,7 +240,6 @@ from apps.dashboard.dashboard_overview import (
     build_distribucion_tipo_patrimonial_payload,
     build_macro_local_context_payload,
     build_riesgo_portafolio_detallado_payload,
-    build_riesgo_portafolio_payload,
     fetch_latest_portafolio_data,
     fetch_latest_resumen_data,
 )
@@ -511,13 +503,6 @@ def get_riesgo_portafolio_detallado() -> Dict[str, float]:
     )
 
 
-def get_riesgo_portafolio() -> Dict[str, float]:
-    return build_riesgo_portafolio_payload(
-        get_activos_invertidos_fn=_get_activos_invertidos,
-        get_dashboard_kpis_fn=get_dashboard_kpis,
-        build_riesgo_portafolio_fn=build_riesgo_portafolio,
-    )
-
 def get_analytics_mensual() -> Dict[str, float]:
     return _build_operations_activity()
 
@@ -612,11 +597,6 @@ def get_estrategia_summary() -> Dict:
         "fragilidad_nivel": get_fragility_level(fragility_score),
         "liquidez_objetivo": float(params.liquidez_target),
     }
-
-
-def get_snapshot_coverage_summary(days: int = 90) -> Dict[str, float | int | str | bool | None]:
-    """Resume la cobertura reciente de snapshots para diagnosticar metricas temporales."""
-    return build_snapshot_coverage_summary(days=days)
 
 
 def get_active_alerts() -> list:
@@ -1009,14 +989,3 @@ def get_analytics_v2_dashboard_summary() -> Dict:
         )
 
     return _get_cached_selector_result("analytics_v2_dashboard_summary", build)
-
-
-
-
-
-
-
-
-
-
-

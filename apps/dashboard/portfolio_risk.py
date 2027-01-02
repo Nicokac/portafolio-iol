@@ -1,12 +1,5 @@
 from typing import Dict
 
-from apps.core.services.data_quality.metadata_audit import MetadataAuditService
-from apps.core.services.liquidity.liquidity_service import LiquidityService
-from apps.core.services.performance.tracking_error import TrackingErrorService
-from apps.core.services.risk.cvar_service import CVaRService
-from apps.core.services.risk.stress_test_service import StressTestService
-from apps.core.services.risk.var_service import VaRService
-from apps.core.services.risk.volatility_service import VolatilityService
 from apps.dashboard.portfolio_distribution import _is_technology_sector
 from apps.parametros.models import ParametroActivo
 
@@ -83,54 +76,3 @@ def build_riesgo_portafolio_detallado(
             'pct_liquidez': 'liquidez operativa / total iol',
         },
     }
-
-
-def build_riesgo_portafolio(
-    *,
-    portafolio: list,
-    total_portafolio,
-    liquidez_operativa,
-    total_iol,
-) -> Dict:
-    """Calcula metricas de riesgo completas del portafolio (version para dashboard)."""
-    simbolos = [activo.simbolo for activo in portafolio]
-    parametros = {p.simbolo: p for p in ParametroActivo.objects.filter(simbolo__in=simbolos)}
-    exposures = _compute_portfolio_exposures(portafolio, parametros, total_portafolio)
-    pct_liquidez = (float(liquidez_operativa) / float(total_iol) * 100) if total_iol > 0 else 0.0
-
-    volatility_metrics = VolatilityService().calculate_volatility(days=90, permitir_proxy=False)
-    var_metrics = VaRService().calculate_var_set(confidence=0.95, lookback_days=252)
-    cvar_metrics = CVaRService().calculate_cvar_set(confidence=0.95, lookback_days=252)
-    stress_metrics = StressTestService().run_all()
-    benchmarking = TrackingErrorService().calculate(days=90)
-    liquidity = LiquidityService().analyze_portfolio_liquidity()
-    metadata_quality = MetadataAuditService().run_audit()
-    volatilidad_pct = volatility_metrics.get('annualized_volatility')
-
-    result = {
-        'volatilidad_estimada': volatilidad_pct,
-        'volatilidad_status': 'ok' if volatilidad_pct is not None else 'insufficient_history',
-        'volatilidad_warning': volatility_metrics.get('warning'),
-        'volatilidad_observations': volatility_metrics.get('observations'),
-        'volatilidad_required_min_observations': volatility_metrics.get('required_min_observations'),
-        'exposicion_usa': exposures['pct_usa'],
-        'exposicion_argentina': exposures['pct_argentina'],
-        'liquidez': pct_liquidez,
-    }
-    result.update(var_metrics)
-    result.update(cvar_metrics)
-    result.update(benchmarking)
-    if liquidity:
-        result['liquidity_score'] = liquidity.get('portfolio_liquidity_score')
-        result['days_to_liquidate'] = liquidity.get('days_to_liquidate')
-    if metadata_quality:
-        result['metadata_unclassified_count'] = metadata_quality.get('unclassified_assets_count', 0)
-        result['metadata_inconsistent_count'] = metadata_quality.get('inconsistent_assets_count', 0)
-    if stress_metrics:
-        worst_case = min(
-            stress_metrics.values(),
-            key=lambda scenario: scenario.get('impact_portfolio_pct', 0),
-        )
-        result['stress_worst_case_label'] = worst_case['label']
-        result['stress_worst_case_pct'] = worst_case['impact_portfolio_pct']
-    return result

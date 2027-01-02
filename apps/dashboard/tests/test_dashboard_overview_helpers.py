@@ -3,7 +3,6 @@ from types import SimpleNamespace
 from apps.dashboard.dashboard_overview import (
     build_current_enriched_portfolio,
     build_dashboard_kpis_payload,
-    build_riesgo_portafolio_payload,
     build_riesgo_portafolio_detallado_payload,
 )
 
@@ -58,20 +57,6 @@ def test_build_current_enriched_portfolio_passes_mep_profiles_for_cedears(db):
     )
 
     assert result["mep_profiles"] == {"AAPL": {"mep_price_ars": 1392.26}}
-
-
-def test_build_riesgo_portafolio_payload_uses_kpis_liquidity_and_total():
-    captured = {}
-
-    build_riesgo_portafolio_payload(
-        get_activos_invertidos_fn=lambda: [{"activo": SimpleNamespace(valorizado=100)}, {"activo": SimpleNamespace(valorizado=50)}],
-        get_dashboard_kpis_fn=lambda: {"liquidez_operativa": 20, "total_iol": 170},
-        build_riesgo_portafolio_fn=lambda **kwargs: captured.update(kwargs) or {"ok": True},
-    )
-
-    assert captured["total_portafolio"] == 150
-    assert captured["liquidez_operativa"] == 20
-    assert captured["total_iol"] == 170
 
 
 def test_build_riesgo_portafolio_detallado_payload_uses_same_contract():

@@ -1,10 +1,9 @@
 from decimal import Decimal
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from apps.dashboard.portfolio_risk import (
     _compute_portfolio_exposures,
-    build_riesgo_portafolio,
     build_riesgo_portafolio_detallado,
 )
 
@@ -132,95 +131,3 @@ def test_build_riesgo_detallado_alias_bonos_soberanos(MockParam):
         portafolio=[], total_portafolio=0, liquidez_operativa=0, total_iol=0,
     )
     assert result['pct_bonos_soberanos'] == result['pct_renta_fija_ar']
-
-
-# --- build_riesgo_portafolio ---
-
-def _patch_all_services(extra=None):
-    mocks = {
-        'VolatilityService': MagicMock(return_value=MagicMock(
-            calculate_volatility=MagicMock(return_value={'annualized_volatility': None})
-        )),
-        'VaRService': MagicMock(return_value=MagicMock(
-            calculate_var_set=MagicMock(return_value={})
-        )),
-        'CVaRService': MagicMock(return_value=MagicMock(
-            calculate_cvar_set=MagicMock(return_value={})
-        )),
-        'StressTestService': MagicMock(return_value=MagicMock(
-            run_all=MagicMock(return_value={})
-        )),
-        'TrackingErrorService': MagicMock(return_value=MagicMock(
-            calculate=MagicMock(return_value={})
-        )),
-        'LiquidityService': MagicMock(return_value=MagicMock(
-            analyze_portfolio_liquidity=MagicMock(return_value=None)
-        )),
-        'MetadataAuditService': MagicMock(return_value=MagicMock(
-            run_audit=MagicMock(return_value=None)
-        )),
-        'ParametroActivo': MagicMock(**{'objects.filter.return_value': []}),
-    }
-    if extra:
-        mocks.update(extra)
-    return mocks
-
-
-def test_build_riesgo_portafolio_status_insufficient_history():
-    with patch.multiple('apps.dashboard.portfolio_risk', **_patch_all_services()):
-        result = build_riesgo_portafolio(
-            portafolio=[], total_portafolio=0, liquidez_operativa=0, total_iol=0,
-        )
-    assert result['volatilidad_estimada'] is None
-    assert result['volatilidad_status'] == 'insufficient_history'
-
-
-def test_build_riesgo_portafolio_status_ok_con_volatilidad():
-    overrides = {'VolatilityService': MagicMock(return_value=MagicMock(
-        calculate_volatility=MagicMock(return_value={'annualized_volatility': 0.18})
-    ))}
-    with patch.multiple('apps.dashboard.portfolio_risk', **_patch_all_services(overrides)):
-        result = build_riesgo_portafolio(
-            portafolio=[], total_portafolio=0, liquidez_operativa=0, total_iol=0,
-        )
-    assert result['volatilidad_estimada'] == 0.18
-    assert result['volatilidad_status'] == 'ok'
-
-
-def test_build_riesgo_portafolio_stress_worst_case():
-    overrides = {'StressTestService': MagicMock(return_value=MagicMock(
-        run_all=MagicMock(return_value={
-            'crash_usa': {'label': 'Crash USA', 'impact_portfolio_pct': -0.15},
-            'crisis_ar': {'label': 'Crisis AR', 'impact_portfolio_pct': -0.30},
-        })
-    ))}
-    with patch.multiple('apps.dashboard.portfolio_risk', **_patch_all_services(overrides)):
-        result = build_riesgo_portafolio(
-            portafolio=[], total_portafolio=0, liquidez_operativa=0, total_iol=0,
-        )
-    assert result['stress_worst_case_label'] == 'Crisis AR'
-    assert result['stress_worst_case_pct'] == -0.30
-
-
-def test_build_riesgo_portafolio_liquidity_incluida():
-    overrides = {'LiquidityService': MagicMock(return_value=MagicMock(
-        analyze_portfolio_liquidity=MagicMock(return_value={
-            'portfolio_liquidity_score': 0.85,
-            'days_to_liquidate': 3,
-        })
-    ))}
-    with patch.multiple('apps.dashboard.portfolio_risk', **_patch_all_services(overrides)):
-        result = build_riesgo_portafolio(
-            portafolio=[], total_portafolio=0, liquidez_operativa=0, total_iol=0,
-        )
-    assert result['liquidity_score'] == 0.85
-    assert result['days_to_liquidate'] == 3
-
-
-def test_build_riesgo_portafolio_stress_vacio_no_rompe():
-    with patch.multiple('apps.dashboard.portfolio_risk', **_patch_all_services()):
-        result = build_riesgo_portafolio(
-            portafolio=[], total_portafolio=0, liquidez_operativa=0, total_iol=0,
-        )
-    assert 'stress_worst_case_label' not in result
-    assert 'stress_worst_case_pct' not in result

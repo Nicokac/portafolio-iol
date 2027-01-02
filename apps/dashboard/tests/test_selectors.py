@@ -57,8 +57,6 @@ from apps.dashboard.selectors import (
     get_risk_contribution_detail,
     get_scenario_analysis_detail,
     get_stress_fragility_detail,
-    get_riesgo_portafolio,
-    get_snapshot_coverage_summary,
     get_riesgo_portafolio_detallado,
     get_senales_rebalanceo,
 )
@@ -6002,27 +6000,6 @@ class TestDashboardSelectors(TestCase):
 
         assert abs(float(riesgo['pct_tech']) - 80.0) < 0.01
 
-    def test_riesgo_portafolio_con_parametros(self):
-        """Test métricas de riesgo simplificadas con ParametroActivo."""
-        fecha = timezone.now()
-
-        ParametroActivo.objects.create(
-            simbolo='AAPL',
-            sector='Tecnología',
-            bloque_estrategico='Growth',
-            pais_exposicion='USA',
-            tipo_patrimonial='Growth',
-        )
-        make_activo(fecha, 'AAPL', valorizado=1000.00, tipo='CEDEARS', moneda='USD')
-        make_resumen(fecha, disponible=200.00)
-
-        riesgo = get_riesgo_portafolio()
-        assert 'volatilidad_estimada' in riesgo
-        assert 'exposicion_usa' in riesgo
-        assert riesgo['exposicion_usa'] > 0
-        assert riesgo['volatilidad_status'] == 'insufficient_history'
-        assert riesgo['volatilidad_estimada'] is None
-
     def test_distribucion_sector_con_datos(self):
         """Test distribución por sector con ParametroActivo."""
         fecha = timezone.now()
@@ -6073,37 +6050,6 @@ class TestDashboardSelectors(TestCase):
 
         distribucion = get_distribucion_moneda()
         assert 'Hard Assets' in distribucion or 'ARS' in distribucion
-
-    def test_riesgo_portafolio_ramas_volatilidad(self):
-        """Sin snapshots suficientes no debe inventar una volatilidad robusta."""
-        fecha = timezone.now()
-
-        ParametroActivo.objects.create(
-            simbolo='ORO', sector='Commodities', bloque_estrategico='Defensivo',
-            pais_exposicion='Global', tipo_patrimonial='Hard Assets',
-        )
-        ParametroActivo.objects.create(
-            simbolo='AL30', sector='Bonos', bloque_estrategico='Renta Fija',
-            pais_exposicion='Argentina', tipo_patrimonial='Bond',
-        )
-        ParametroActivo.objects.create(
-            simbolo='CASH', sector='Liquidez', bloque_estrategico='Liquidez',
-            pais_exposicion='Argentina', tipo_patrimonial='Cash',
-        )
-        ParametroActivo.objects.create(
-            simbolo='GGAL', sector='Financiero', bloque_estrategico='Growth',
-            pais_exposicion='Argentina', tipo_patrimonial='Equity',
-        )
-        make_activo(fecha, 'ORO', valorizado=1000.00)
-        make_activo(fecha, 'AL30', valorizado=1000.00)
-        make_activo(fecha, 'CASH', valorizado=500.00)
-        make_activo(fecha, 'GGAL', valorizado=500.00)
-        make_resumen(fecha, disponible=200.00)
-
-        riesgo = get_riesgo_portafolio()
-        assert 'volatilidad_estimada' in riesgo
-        assert riesgo['volatilidad_estimada'] is None
-        assert riesgo['volatilidad_status'] == 'insufficient_history'
 
     def test_senales_rebalanceo_sin_metadata(self):
         """Cubre rama de activos sin metadata completa."""
@@ -6158,27 +6104,3 @@ class TestDashboardSelectors(TestCase):
 
         assert len(first_call_queries) > 0
         assert len(second_call_queries) < len(first_call_queries)
-
-    def test_snapshot_coverage_summary_with_sparse_history(self):
-        fecha = timezone.now().date()
-
-        from apps.portafolio_iol.models import PortfolioSnapshot
-
-        for offset, total in [(5, 1000), (1, 1100), (0, 1200)]:
-            PortfolioSnapshot.objects.create(
-                fecha=fecha - timedelta(days=offset),
-                total_iol=total,
-                liquidez_operativa=200,
-                cash_management=100,
-                portafolio_invertido=700,
-                rendimiento_total=0,
-                exposicion_usa=50,
-                exposicion_argentina=50,
-            )
-
-        summary = get_snapshot_coverage_summary(days=30)
-        assert summary['snapshots_count'] == 3
-        assert summary['status'] == 'insufficient_history'
-        assert summary['max_gap_days'] >= 1
-        assert summary['latest_snapshot_at'] is not None
-
