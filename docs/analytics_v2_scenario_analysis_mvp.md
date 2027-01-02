@@ -7,7 +7,7 @@ Calcular el impacto heuristico de un escenario MVP sobre las posiciones actuales
 ## Base de calculo
 
 - posiciones actuales a valor de mercado
-- excluye cash libre de cuenta fuera de `ActivoPortafolioSnapshot`
+- suma el efectivo y la cuenta de EE.UU. desde el resumen de cuenta, para medir sobre todo el patrimonio (D-029)
 - incluye posiciones cash-like, pero con sensibilidad nula o muy baja segun el motor heuristico
 
 ## Salida
@@ -30,5 +30,5 @@ Calcular el impacto heuristico de un escenario MVP sobre las posiciones actuales
 
 - no modela correlaciones
 - no modela efectos de segundo orden
-- no incorpora cash libre de resumen de cuenta
+- la cuenta de EE.UU. se trata como una sola posicion en acciones de EE.UU.
 - usa heuristicas de transmision, no calibracion estadistica

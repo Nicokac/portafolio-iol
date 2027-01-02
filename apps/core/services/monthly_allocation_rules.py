@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from apps.core.services.analytics_v2.helpers import get_loss_pct
+
 
 def _format_pct(value) -> str:
     return f"{float(value):.2f}%".replace(".", ",")
@@ -126,7 +128,7 @@ def apply_risk_and_stress_rules(candidates: dict, avoided_blocks: dict, analytic
         boost(candidates, "global_index", Decimal("1"), "mueve el aporte hacia diversificación internacional", signal="diversification_needed", source="scenario_analysis")
 
     vulnerable_country = str(((stress_result.get("vulnerable_countries") or [{}])[0]).get("key", "")).lower()
-    if "argentina" in vulnerable_country or float(stress_result.get("total_loss_pct") or 0.0) <= -12.0:
+    if "argentina" in vulnerable_country or get_loss_pct(stress_result) <= -12.0:
         avoided_blocks.setdefault("local_crisis", {"bucket": "local_crisis", "label": "Argentina (fragilidad local)", "reason": "la crisis local severa sigue explicando una fragilidad alta del portafolio"})
         penalize(candidates, "fixed_income_ar", Decimal("2"), "la fragilidad local actual hace prudente no reforzar el bloque argentino", signal="stress_fragility_local_crisis", source="stress_fragility", block=True)
         boost(candidates, "defensive", Decimal("2"), "reduce la fragilidad en escenarios extremos", signal="stress_fragility_high", source="stress_fragility")

@@ -1,9 +1,12 @@
 from decimal import Decimal
 from typing import Dict, List
 
-from apps.core.services.account_valuation import get_total_cuentas_ars, get_us_account_titles_usd
+from apps.core.services.account_valuation import (
+    extract_resumen_cash_components,
+    get_total_cuentas_ars,
+    get_us_account_titles_usd,
+)
 from apps.core.services.fci_classification import CASH_MANAGEMENT_FCI_SYMBOLS, INVESTMENT_FCI_SYMBOLS
-from apps.dashboard.portfolio_distribution import _normalize_account_currency
 
 
 _TIPO_TRADUCCIONES = {
@@ -101,69 +104,6 @@ def _build_position_mep_profile(activo, mep_profile: dict | None) -> dict | None
     enriched = dict(mep_profile)
     enriched['implicit_usd_value'] = round(valorizado / mep_price, 2)
     return enriched
-
-
-def extract_resumen_cash_components(resumen: list) -> Dict[str, Decimal]:
-    """Desglosa el cash disponible e inmediato por moneda a partir del resumen de cuentas."""
-    cash_immediate_ars = Decimal('0')
-    cash_immediate_usd = Decimal('0')
-    cash_pending_ars = Decimal('0')
-    cash_pending_usd = Decimal('0')
-    fallback_cash_ars = Decimal('0')
-    fallback_cash_usd = Decimal('0')
-    total_broker_en_pesos = None
-
-    for cuenta in resumen:
-        currency_code = _normalize_account_currency(cuenta.moneda)
-        disponible = Decimal(cuenta.disponible or 0)
-        if currency_code == 'ARS':
-            fallback_cash_ars += disponible
-        elif currency_code == 'USD':
-            fallback_cash_usd += disponible
-
-        if total_broker_en_pesos is None and getattr(cuenta, 'total_en_pesos', None) is not None:
-            total_broker_en_pesos = Decimal(cuenta.total_en_pesos)
-
-        saldos_detalle = getattr(cuenta, 'saldos_detalle', None) or []
-        if not saldos_detalle:
-            continue
-
-        immediate_found = False
-        for saldo_row in saldos_detalle:
-            liquidacion = str(saldo_row.get('liquidacion') or '').strip()
-            disponible_row = Decimal(str(saldo_row.get('disponible', 0) or 0))
-            if liquidacion == 'inmediato':
-                immediate_found = True
-                if currency_code == 'ARS':
-                    cash_immediate_ars += disponible_row
-                elif currency_code == 'USD':
-                    cash_immediate_usd += disponible_row
-            else:
-                if currency_code == 'ARS':
-                    cash_pending_ars += disponible_row
-                elif currency_code == 'USD':
-                    cash_pending_usd += disponible_row
-
-        if not immediate_found:
-            if currency_code == 'ARS':
-                cash_immediate_ars += disponible
-            elif currency_code == 'USD':
-                cash_immediate_usd += disponible
-
-    if cash_immediate_ars == 0 and fallback_cash_ars > 0:
-        cash_immediate_ars = fallback_cash_ars
-    if cash_immediate_usd == 0 and fallback_cash_usd > 0:
-        cash_immediate_usd = fallback_cash_usd
-
-    return {
-        'cash_immediate_ars': cash_immediate_ars,
-        'cash_immediate_usd': cash_immediate_usd,
-        'cash_pending_ars': cash_pending_ars,
-        'cash_pending_usd': cash_pending_usd,
-        'cash_disponible_ars': fallback_cash_ars,
-        'cash_disponible_usd': fallback_cash_usd,
-        'total_broker_en_pesos': total_broker_en_pesos or Decimal('0'),
-    }
 
 
 def build_dashboard_kpis(

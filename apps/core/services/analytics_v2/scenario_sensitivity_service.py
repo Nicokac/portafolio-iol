@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 from apps.core.services.analytics_v2.helpers import normalize_country_label
-from apps.core.services.analytics_v2.scenario_catalog import ScenarioCatalogService
+from apps.core.services.analytics_v2.scenario_catalog import DEVALUATION_USD_ARS_CHANGE, ScenarioCatalogService
 from apps.core.services.analytics_v2.schemas import NormalizedPosition
 
 
 class ScenarioSensitivityService:
     """Motor heuristico de sensibilidad por activo para escenarios MVP."""
+
+    EMERGING_COUNTRIES = frozenset({"Argentina", "Brasil", "China", "EM", "Latam"})
+    # Bonos argentinos que pagan en dolares: soberanos y corporativos. Los CER pagan en pesos.
+    DOLLAR_BOND_SECTORS = frozenset({"soberano", "corporativo"})
 
     def __init__(self, catalog_service: ScenarioCatalogService | None = None):
         self.catalog_service = catalog_service or ScenarioCatalogService()
@@ -57,7 +61,7 @@ class ScenarioSensitivityService:
         return self._response(0.0, "non_tech_or_cash")
 
     def _argentina_stress(self, position: NormalizedPosition) -> dict:
-        if self._is_cash_like(position):
+        if self._is_cash_like(position) or self._is_dollar_fund(position):
             return self._response(0.0, "cash_like")
         if normalize_country_label(position.country) == "Argentina":
             if self._is_bond(position):
@@ -66,8 +70,8 @@ class ScenarioSensitivityService:
         return self._response(0.0, "non_argentina")
 
     def _ars_devaluation(self, position: NormalizedPosition) -> dict:
-        if self._is_us_exposure(position):
-            return self._response(0.20, "usd_exposure")
+        if self._is_priced_in_dollars(position):
+            return self._response(DEVALUATION_USD_ARS_CHANGE, "usd_exposure")
         if self._is_cash_like(position):
             return self._response(0.0, "cash_like")
         if normalize_country_label(position.country) == "Argentina":
@@ -75,10 +79,9 @@ class ScenarioSensitivityService:
         return self._response(0.0, "neutral_fx")
 
     def _em_stress(self, position: NormalizedPosition) -> dict:
-        if self._is_cash_like(position):
+        if self._is_cash_like(position) or self._is_dollar_fund(position):
             return self._response(0.0, "cash_like")
-        country = normalize_country_label(position.country)
-        if country in {"Argentina", "Brasil", "EM"}:
+        if normalize_country_label(position.country) in self.EMERGING_COUNTRIES:
             if self._is_bond(position):
                 return self._response(-0.12, "em_bond")
             return self._response(-0.10, "em_equity")
@@ -118,11 +121,21 @@ class ScenarioSensitivityService:
     def _is_global_equity(position: NormalizedPosition) -> bool:
         return (position.asset_type or "").strip().lower() in {"equity", "etf"}
 
-    @staticmethod
-    def _is_us_exposure(position: NormalizedPosition) -> bool:
+    def _is_priced_in_dollars(self, position: NormalizedPosition) -> bool:
+        """Su precio en pesos sigue al dolar, aunque se compre en pesos: CEDEARs y bonos en dolares."""
+        if (position.currency or "").strip().upper() == "USD":
+            return True
+        if (position.instrument_type or "").strip().lower() == "cedears":
+            return True
         country = normalize_country_label(position.country)
-        currency = (position.currency or "").strip().upper()
-        return country == "USA" or currency == "USD"
+        if country == "Argentina":
+            return self._is_bond(position) and (position.sector or "").strip().lower() in self.DOLLAR_BOND_SECTORS
+        return country != "unknown"
+
+    @staticmethod
+    def _is_dollar_fund(position: NormalizedPosition) -> bool:
+        """Los fondos en dolares de la cartera son de liquidez: no caen con los activos argentinos."""
+        return (position.asset_type or "").strip().lower() == "fci" and (position.currency or "").upper() == "USD"
 
     @staticmethod
     def _is_technology(position: NormalizedPosition) -> bool:

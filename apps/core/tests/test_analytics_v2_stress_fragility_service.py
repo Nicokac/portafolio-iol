@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from apps.core.services.analytics_v2.schemas import NormalizedPosition
 from apps.core.services.analytics_v2.stress_fragility_service import StressFragilityService
 
 
@@ -69,6 +70,10 @@ def test_stress_fragility_combines_multiple_scenarios_and_groups():
             "legacy_mapping_keys": ["argentina_crisis", "usd_plus_20"],
         }
     )
+    positions = [
+        NormalizedPosition(symbol=symbol, description=symbol, market_value=1000.0, weight_pct=50.0, country="Argentina")
+        for symbol in ("AL30", "YPFD")
+    ]
     scenario_results = {
         "argentina_stress": _scenario_result(
             "argentina_stress",
@@ -121,14 +126,16 @@ def test_stress_fragility_combines_multiple_scenarios_and_groups():
     }
     scenario_service = SimpleNamespace(
         analyze=lambda key: scenario_results[key],
-        _load_current_positions=lambda: [],
+        _load_patrimonio_positions=lambda: positions,
+        _to_usd=lambda money: None,
         _get_cash_like_weight_pct=lambda positions: 5.0,
     )
     service = StressFragilityService(catalog, scenario_service)
 
     result = service.calculate("local_crisis_severe")
 
-    assert result["total_loss_money"] == -710.0
+    # Un golpe sobre el otro: 1000 x 0,70 x 0,92 y 1000 x 0,75 x 0,92.
+    assert result["total_loss_money"] == -666.0
     assert result["vulnerable_assets"][0]["symbol"] == "AL30"
     assert result["vulnerable_assets"][0]["transmission_channel"] == "country_argentina+fx_ars"
     assert result["vulnerable_countries"][0]["key"] == "Argentina"
@@ -155,12 +162,14 @@ def test_stress_fragility_high_liquidity_reduces_score_relative_to_low_liquidity
             by_country=[{"key": "USA", "impact_pct": -4.0, "impact_money": -200.0}],
             warnings=[],
         ),
-        _load_current_positions=lambda: [],
+        _load_patrimonio_positions=lambda: [],
+        _to_usd=lambda money: None,
         _get_cash_like_weight_pct=lambda positions: 30.0,
     )
     low_liquidity_service = SimpleNamespace(
         analyze=high_liquidity_service.analyze,
-        _load_current_positions=lambda: [],
+        _load_patrimonio_positions=lambda: [],
+        _to_usd=lambda money: None,
         _get_cash_like_weight_pct=lambda positions: 5.0,
     )
     high_service = StressFragilityService(catalog, high_liquidity_service)
@@ -192,7 +201,8 @@ def test_stress_fragility_degrades_confidence_with_missing_metadata_warning():
             by_country=[{"key": "unknown", "impact_pct": -5.0, "impact_money": -500.0}],
             warnings=["missing_metadata:UNK"],
         ),
-        _load_current_positions=lambda: [],
+        _load_patrimonio_positions=lambda: [],
+        _to_usd=lambda money: None,
         _get_cash_like_weight_pct=lambda positions: 12.0,
     )
     service = StressFragilityService(catalog, scenario_service)
@@ -222,7 +232,8 @@ def test_stress_fragility_score_is_bounded_between_zero_and_hundred():
             by_country=[{"key": "USA", "impact_pct": -100.0, "impact_money": -5000.0}],
             warnings=[],
         ),
-        _load_current_positions=lambda: [],
+        _load_patrimonio_positions=lambda: [],
+        _to_usd=lambda money: None,
         _get_cash_like_weight_pct=lambda positions: 0.0,
     )
     service = StressFragilityService(catalog, scenario_service)
@@ -302,7 +313,8 @@ def test_stress_fragility_top3_loss_share_uses_gross_negative_losses_not_net_los
     }
     scenario_service = SimpleNamespace(
         analyze=lambda key: scenario_results[key],
-        _load_current_positions=lambda: [],
+        _load_patrimonio_positions=lambda: [],
+        _to_usd=lambda money: None,
         _get_cash_like_weight_pct=lambda positions: 30.0,
     )
     service = StressFragilityService(catalog, scenario_service)

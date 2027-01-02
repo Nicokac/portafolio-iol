@@ -74,3 +74,22 @@ def test_empty_details_build_an_empty_page():
     page = build()
 
     assert page["escenarios"] == page["crisis"] == page["activos"] == page["activos_mas_afectados"] == []
+
+
+def test_worst_scenario_with_devaluation_measures_losses_in_dollars():
+    worst = {
+        "label": "Devaluación",
+        "total_impact_pct": 5.0,
+        "total_impact_usd_pct": -12.5,
+        "usd_ars_change": 0.25,
+        "by_asset": [
+            {"symbol": "CAUCION", "market_value": 100.0, "estimated_impact_pct": 0.0, "estimated_impact_money": 0.0},
+            {"symbol": "CEDEAR", "market_value": 100.0, "estimated_impact_pct": 25.0, "estimated_impact_money": 25.0},
+        ],
+    }
+    page = build(escenarios={"scenarios": [worst], "worst_scenario": worst})
+
+    assert page["peor_escenario"] == "Devaluación"
+    assert page["peor_escenario_en_dolares"] is True
+    assert [(item["symbol"], round(item["estimated_impact_money"], 2)) for item in page["activos_mas_afectados"]] == [("CAUCION", -20.0)]
+    assert (page["escenarios"][0]["pct"], page["escenarios"][0]["pct_dolar"]) == (5.0, -12.5)

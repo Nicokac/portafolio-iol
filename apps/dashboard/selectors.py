@@ -857,6 +857,8 @@ def get_stress_fragility_detail() -> Dict:
                     "fragility_score": result.get("fragility_score"),
                     "total_loss_pct": float(result.get("total_loss_pct") or 0.0),
                     "total_loss_money": float(result.get("total_loss_money") or 0.0),
+                    "total_loss_usd_pct": result.get("total_loss_usd_pct"),
+                    "total_loss_usd_money": result.get("total_loss_usd_money"),
                     "top_sector": (result.get("vulnerable_sectors") or [{}])[0] if result.get("vulnerable_sectors") else None,
                     "top_country": (result.get("vulnerable_countries") or [{}])[0] if result.get("vulnerable_countries") else None,
                     "vulnerable_assets": result.get("vulnerable_assets", []),

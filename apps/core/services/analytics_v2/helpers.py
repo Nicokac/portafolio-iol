@@ -11,6 +11,22 @@ def safe_percentage(numerator: float, denominator: float) -> float:
     return (float(numerator) / float(denominator)) * 100.0
 
 
+def to_usd_change(change: float, usd_ars_change: float) -> float:
+    """Variacion en dolares de algo que en pesos varia `change` mientras el dolar varia `usd_ars_change`."""
+    return (1 + change) / (1 + usd_ars_change) - 1
+
+
+def get_loss_pct(result: dict) -> float:
+    """Variacion de un escenario o una crisis en dolares, para comparar unos con otros.
+
+    En pesos, una crisis con devaluacion parece ganancia aunque la cartera valga menos.
+    """
+    for key in ("total_impact_usd_pct", "total_loss_usd_pct", "total_impact_pct", "total_loss_pct"):
+        if result.get(key) is not None:
+            return float(result[key])
+    return 0.0
+
+
 def normalize_percentage_allocation(allocation: dict[str, float]) -> dict[str, float]:
     cleaned = {
         key: float(value)

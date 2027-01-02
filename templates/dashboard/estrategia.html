@@ -20,10 +20,10 @@
 <section id="estrategia-riesgo" class="row g-3 mb-4">
     <div class="col-sm-6 col-lg-3">
         <div class="card h-100 kpi-card"><div class="card-body">
-            <div class="text-muted" data-bs-toggle="tooltip" title="La mayor caída estimada entre los escenarios simulados. Es una estimación por tipo de activo; no incluye la cuenta de EE.UU. ni el cash.">Peor escenario</div>
-            {% if escenario.worst_impact_pct < 0 %}
-            <div class="kpi-value">{{ escenario.worst_impact_pct|pct:1 }}</div>
-            <div class="small">{{ escenario.worst_impact_money|currency:0 }}</div>
+            <div class="text-muted" data-bs-toggle="tooltip" title="La mayor caída estimada entre los escenarios simulados. Es una estimación por tipo de activo sobre todo tu patrimonio, medida en dólares.">Peor escenario</div>
+            {% if escenario.worst_impact_usd_pct < 0 %}
+            <div class="kpi-value">{{ escenario.worst_impact_usd_pct|pct:1 }}</div>
+            <div class="small">{% include 'dashboard/partials/ganancia_monto.html' with monto=escenario.worst_impact_money usd=False %}{% if escenario.worst_impact_usd_money %} · {% include 'dashboard/partials/ganancia_monto.html' with monto=escenario.worst_impact_usd_money usd=True %}{% endif %}</div>
             <div class="text-muted small">{{ escenario.worst_label }}</div>
             {% else %}
             <div class="kpi-value">-</div>
@@ -33,7 +33,7 @@
     </div>
     <div class="col-sm-6 col-lg-3">
         <div class="card h-100 kpi-card"><div class="card-body">
-            <div class="text-muted" data-bs-toggle="tooltip" title="Índice de 0 a 100 en la crisis simulada que más te afecta. Sube con la pérdida, con la concentración en pocos activos y con poca liquidez.">Fragilidad</div>
+            <div class="text-muted" data-bs-toggle="tooltip" title="Índice de 0 a 100 en la crisis simulada que más te afecta. Sube con la pérdida en dólares, con la concentración en pocos activos y con poca liquidez.">Fragilidad</div>
             <div class="kpi-value">{{ prueba.fragility_score|floatformat:0 }}<span class="fs-6 fw-normal text-muted"> / 100</span></div>
             <div class="small">{{ estrategia.fragilidad_nivel|default:"-" }}</div>
             <div class="text-muted small">{{ prueba.label }}</div>

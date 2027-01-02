@@ -4,17 +4,22 @@ from dataclasses import dataclass
 
 from .schemas import ScenarioDefinition
 
+# Cuanto sube el dolar en el escenario de devaluacion.
+DEVALUATION_USD_ARS_CHANGE = 0.20
+
 
 @dataclass(frozen=True)
 class ScenarioCatalogEntry:
     definition: ScenarioDefinition
     category: str
     legacy_mapping_key: str | None = None
+    usd_ars_change: float = 0.0
 
     def to_dict(self) -> dict:
         payload = self.definition.to_dict()
         payload["category"] = self.category
         payload["legacy_mapping_key"] = self.legacy_mapping_key
+        payload["usd_ars_change"] = self.usd_ars_change
         return payload
 
 
@@ -59,10 +64,11 @@ SCENARIO_CATALOG: tuple[ScenarioCatalogEntry, ...] = (
         definition=ScenarioDefinition(
             scenario_key="ars_devaluation",
             label="Devaluación del peso",
-            description="Sube el dólar: los activos en dólares valen más pesos y los locales bajan.",
+            description="El dólar sube 20%: lo que cotiza en dólares vale más pesos y lo local en pesos baja 8%.",
         ),
         category="fx",
         legacy_mapping_key="usd_plus_20",
+        usd_ars_change=DEVALUATION_USD_ARS_CHANGE,
     ),
     ScenarioCatalogEntry(
         definition=ScenarioDefinition(

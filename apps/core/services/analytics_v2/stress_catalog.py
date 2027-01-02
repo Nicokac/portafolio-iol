@@ -35,7 +35,7 @@ STRESS_CATALOG: tuple[StressCatalogEntry, ...] = (
         definition=StressDefinition(
             stress_key="local_crisis_severe",
             label="Crisis argentina con devaluación",
-            description="Bajan los activos argentinos y a la vez sube el dólar.",
+            description="Bajan los activos argentinos y a la vez el dólar sube 20%.",
         ),
         category="local_country_extreme",
         scenario_keys=("argentina_stress", "ars_devaluation"),

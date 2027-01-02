@@ -869,3 +869,26 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - letras y bonos vencidos pueden no estar en IOL; quedan estimados
 - no incluye el cambio de valor de la plata sin invertir ni algunas comisiones
 - con mas de un split en el mismo activo no se corrige y la pagina avisa que faltan operaciones
+
+---
+
+## D-029 - Escenarios de crisis sobre todo el patrimonio y en dolares
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- los escenarios y la fragilidad se calculan sobre todo el patrimonio: portafolio, efectivo y cuenta de EE.UU. El resto de los analisis sigue mirando solo el portafolio
+- cada resultado se muestra en pesos y en dolares. La peor crisis, la fragilidad y el "peor escenario" de Planeación se eligen en dolares: en pesos, una devaluacion parece ganancia
+- en una devaluacion sube con el dolar todo lo que cotiza en dolares: CEDEARs de cualquier pais, bonos argentinos soberanos y corporativos, fondos y efectivo en dolares. Bajan 8% las acciones locales, los bonos CER y los fondos en pesos
+- los fondos en dolares no caen en una crisis argentina ni de emergentes
+- Latinoamerica y China cuentan como mercados emergentes
+- los fondos comunes dejan de contar como liquidez, salvo los de cash management
+- cuando una crisis junta dos golpes, el segundo se aplica sobre lo que dejo el primero: -30% y +20% dan -16%, no -10%
+
+### Riesgo aceptado
+
+- los porcentajes son supuestos fijos por tipo de activo: dos acciones de EE.UU. caen lo mismo aunque una sea mas volatil
+- no se sabe que tiene adentro cada fondo: los de pesos caen 25% en una crisis argentina
+- la cuenta de EE.UU. va como una sola posicion en acciones de EE.UU.

@@ -72,6 +72,8 @@ class NormalizedPosition(SerializableSchema):
     currency: str | None = None
     gain_pct: float | None = None
     gain_money: float | None = None
+    # Tipo que informa IOL (CEDEARS, ACCIONES, TitulosPublicos...).
+    instrument_type: str | None = None
 
     def __post_init__(self) -> None:
         if not self.symbol.strip():
@@ -196,6 +198,9 @@ class ScenarioAnalysisResult(SerializableSchema):
     by_country: list[ScenarioGroupImpact]
     top_negative_contributors: list[ScenarioAssetImpact]
     metadata: AnalyticsMetadata
+    # Lo mismo medido en dolares: si en el escenario sube el dolar, en pesos se pierde menos.
+    total_impact_usd_pct: float = 0.0
+    total_impact_usd_money: float | None = None
 
     def __post_init__(self) -> None:
         if not self.scenario_key.strip():
@@ -265,6 +270,8 @@ class StressFragilityResult(SerializableSchema):
     vulnerable_sectors: list[ScenarioGroupImpact]
     vulnerable_countries: list[ScenarioGroupImpact]
     metadata: AnalyticsMetadata
+    total_loss_usd_pct: float = 0.0
+    total_loss_usd_money: float | None = None
 
     def __post_init__(self) -> None:
         if not self.scenario_key.strip():

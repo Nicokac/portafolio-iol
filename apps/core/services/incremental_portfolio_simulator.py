@@ -14,6 +14,7 @@ from apps.core.services.analytics_v2 import (
     ScenarioAnalysisService,
     StressFragilityService,
 )
+from apps.core.services.analytics_v2.helpers import get_loss_pct
 from apps.core.services.analytics_v2.schemas import NormalizedPosition
 from apps.core.services.analytics_v2.scenario_catalog import ScenarioCatalogService
 from apps.core.services.analytics_v2.stress_catalog import StressCatalogService
@@ -38,9 +39,17 @@ class _SyntheticParametro:
 
 
 class _InMemoryScenarioAnalysisService(ScenarioAnalysisService):
-    def __init__(self, positions: list[NormalizedPosition]):
+    def __init__(self, positions: list[NormalizedPosition], account_positions: list[NormalizedPosition]):
         super().__init__()
         self._positions = positions
+        self._account_positions = account_positions
+
+    def _load_account_positions(self) -> list[NormalizedPosition]:
+        return list(self._account_positions)
+
+    def _to_usd(self, money_ars: float) -> None:
+        """La comparacion usa porcentajes: no hace falta consultar el dolar en cada simulacion."""
+        return None
 
     def _load_current_positions(self) -> list[NormalizedPosition]:
         return list(self._positions)
@@ -133,6 +142,8 @@ class IncrementalPortfolioSimulator:
         self._before_cache: tuple[tuple, dict] | None = None
         # Los precios de un activo no dependen del plan simulado.
         self._returns_cache: dict = {}
+        # El efectivo y la cuenta de EE.UU. son los mismos antes y despues de comprar.
+        self._account_positions: list[NormalizedPosition] | None = None
 
     def simulate(self, proposal: dict) -> dict:
         capital_amount = self._coerce_amount(proposal.get("capital_amount"))
@@ -241,7 +252,9 @@ class IncrementalPortfolioSimulator:
         ]
 
     def _run_analytics(self, positions: list[NormalizedPosition]) -> dict:
-        scenario_service = _InMemoryScenarioAnalysisService(positions)
+        if self._account_positions is None:
+            self._account_positions = self._scenario_service._load_account_positions()  # noqa: SLF001
+        scenario_service = _InMemoryScenarioAnalysisService(positions, self._account_positions)
         expected_return_service = ExpectedReturnService(positions_loader=scenario_service)
         factor_exposure_service = FactorExposureService(positions_loader=scenario_service)
         stress_fragility_service = StressFragilityService(scenario_analysis_service=scenario_service)
@@ -265,11 +278,7 @@ class IncrementalPortfolioSimulator:
 
         scenario_catalog = ScenarioCatalogService()
         scenario_results = [scenario_service.analyze(item["scenario_key"]) for item in scenario_catalog.list_scenarios()]
-        worst_scenario = min(
-            scenario_results,
-            key=lambda item: float(item.get("total_impact_pct") or 0.0),
-            default=None,
-        )
+        worst_scenario = min(scenario_results, key=get_loss_pct, default=None)
 
         stress_catalog = StressCatalogService()
         stress_results = [stress_fragility_service.calculate(item["stress_key"]) for item in stress_catalog.list_stresses()]
@@ -287,7 +296,7 @@ class IncrementalPortfolioSimulator:
             "worst_stress_key": worst_stress.get("scenario_key") if worst_stress else None,
             "dominant_factor": factor_result.get("dominant_factor"),
             "worst_scenario_key": worst_scenario.get("scenario_key") if worst_scenario else None,
-            "worst_scenario_loss_pct": worst_scenario.get("total_impact_pct") if worst_scenario else None,
+            "worst_scenario_loss_pct": get_loss_pct(worst_scenario) if worst_scenario else None,
             "top_risk_contributor": top_risk.get("symbol"),
             "top_risk_contribution_pct": top_risk.get("contribution_pct"),
             "risk_model_variant": risk_result.get("model_variant", "mvp_proxy"),
@@ -414,6 +423,7 @@ class IncrementalPortfolioSimulator:
             strategic_bucket=param.bloque_estrategico if param else "unknown",
             patrimonial_type=param.tipo_patrimonial if param else "unknown",
             currency=currency,
+            instrument_type=row.tipo if row is not None else None,
             gain_pct=0.0,
             gain_money=0.0,
         )

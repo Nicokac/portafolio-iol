@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from apps.core.services.analytics_v2.scenario_sensitivity_service import ScenarioSensitivityService
@@ -98,3 +100,30 @@ def test_usa_rates_up_200bps_hits_us_bond_more_than_non_usa(service):
 
     assert us_bond["shock_multiplier"] == -0.10
     assert non_usa["shock_multiplier"] == 0.0
+
+
+AR = {"country": "Argentina", "currency": "ARS"}
+MELI = _position("MELI", country="Latam", currency="ARS")
+DOLLAR_FUND = _position("FONDO", sector="FCI", country="Argentina", asset_type="fci", strategic_bucket="Argentina", patrimonial_type="FCI")
+
+
+@pytest.mark.parametrize(
+    ("scenario", "position", "expected"),
+    [
+        ("ars_devaluation", _position("GD30", sector="Soberano", asset_type="bond", patrimonial_type="Bond", **AR), 0.20),
+        ("ars_devaluation", _position("BPOC7", sector="Corporativo", asset_type="bond", patrimonial_type="Bond", **AR), 0.20),
+        ("ars_devaluation", _position("TX26", sector="CER", asset_type="bond", patrimonial_type="Bond", **AR), -0.08),
+        ("ars_devaluation", MELI, 0.20),
+        ("ars_devaluation", DOLLAR_FUND, 0.20),
+        # Un CEDEAR de una empresa argentina cotiza en dolares; su accion local, en pesos.
+        ("ars_devaluation", replace(_position("VIST", sector="Energía", **AR), instrument_type="CEDEARS"), 0.20),
+        ("ars_devaluation", replace(_position("YPFD", sector="Energía", **AR), instrument_type="ACCIONES"), -0.08),
+        ("ars_devaluation", _position("X", sector="unknown", country="unknown", currency="ARS"), 0.0),
+        ("argentina_stress", DOLLAR_FUND, 0.0),
+        ("em_stress", DOLLAR_FUND, 0.0),
+        ("em_stress", MELI, -0.10),
+        ("em_stress", _position("BABA", country="China", currency="ARS"), -0.10),
+    ],
+)
+def test_assets_follow_the_currency_in_which_they_are_priced(service, scenario, position, expected):
+    assert service.resolve_asset_sensitivity(scenario, position)["shock_multiplier"] == expected

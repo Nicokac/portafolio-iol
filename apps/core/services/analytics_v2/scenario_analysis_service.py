@@ -2,14 +2,21 @@ from __future__ import annotations
 
 from django.db.models import Max
 
-from apps.core.services.account_valuation import convert_latest_positions_to_ars
+from apps.core.services.account_valuation import (
+    convert_latest_positions_to_ars,
+    extract_resumen_cash_components,
+    get_us_account_titles_usd,
+    get_usd_ars_rate,
+)
 from apps.core.services.fci_classification import CASH_MANAGEMENT_FCI_SYMBOLS
 from apps.core.services.analytics_v2.helpers import (
     aggregate_numeric_items,
     build_data_quality_flags,
+    get_loss_pct,
     normalize_country_label,
     rank_top_items,
     safe_percentage,
+    to_usd_change,
 )
 from apps.core.services.analytics_v2.scenario_catalog import ScenarioCatalogService
 from apps.core.services.analytics_v2.scenario_sensitivity_service import ScenarioSensitivityService
@@ -23,10 +30,13 @@ from apps.core.services.analytics_v2.schemas import (
 )
 from apps.parametros.models import ParametroActivo
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
+from apps.resumen_iol.models import ResumenCuentaSnapshot
 
 
 class ScenarioAnalysisService:
-    """Calcula impacto heuristico de escenarios MVP sobre posiciones actuales."""
+    """Calcula impacto heuristico de escenarios MVP sobre todo el patrimonio."""
+
+    US_ACCOUNT_SYMBOL = "EE.UU."
 
     CASH_MANAGEMENT_SYMBOLS = CASH_MANAGEMENT_FCI_SYMBOLS
     TECH_VULNERABILITY_MEDIUM_THRESHOLD = -8.0
@@ -47,7 +57,7 @@ class ScenarioAnalysisService:
 
     def analyze(self, scenario_key: str) -> dict:
         scenario = self.catalog_service.require_scenario(scenario_key)
-        positions = self._load_current_positions()
+        positions = self._load_patrimonio_positions()
         if not positions:
             return ScenarioAnalysisResult(
                 scenario_key=scenario_key,
@@ -92,6 +102,7 @@ class ScenarioAnalysisService:
 
         total_impact_money = sum(item.estimated_impact_money for item in impacts)
         total_impact_pct = safe_percentage(total_impact_money, total_basis)
+        usd_impact = to_usd_change(total_impact_pct / 100.0, scenario["usd_ars_change"])
 
         quality = build_data_quality_flags(
             has_missing_metadata=has_missing_metadata,
@@ -116,19 +127,21 @@ class ScenarioAnalysisService:
                 methodology="heuristic scenario sensitivity by asset, then aggregated by sector and country",
                 data_basis="current_positions_market_value",
                 limitations=(
-                    "Impact model is heuristic and uses current positions only. "
-                    "Account cash outside portfolio positions is excluded from the basis."
+                    "Impact model is heuristic and uses current holdings only. "
+                    "The US account is treated as a single position in US stocks."
                 ),
                 confidence=quality.confidence,
                 warnings=quality.warnings,
             ),
+            total_impact_usd_pct=round(usd_impact * 100.0, 2),
+            total_impact_usd_money=self._to_usd(total_basis * usd_impact),
         )
         payload = result.to_dict()
         payload["scenario"] = scenario
         return payload
 
     def build_recommendation_signals(self) -> list[dict]:
-        positions = self._load_current_positions()
+        positions = self._load_patrimonio_positions()
         if not positions:
             return []
 
@@ -206,10 +219,7 @@ class ScenarioAnalysisService:
             )
 
         cash_like_weight = round(self._get_cash_like_weight_pct(positions), 2)
-        worst_negative_impact = min(
-            float(result["total_impact_pct"])
-            for result in scenario_results.values()
-        )
+        worst_negative_impact = min(get_loss_pct(result) for result in scenario_results.values())
         if cash_like_weight >= self.LIQUIDITY_BUFFER_THRESHOLD and worst_negative_impact < 0:
             signals.append(
                 RecommendationSignal(
@@ -226,6 +236,46 @@ class ScenarioAnalysisService:
             )
 
         return [signal.to_dict() for signal in signals]
+
+    def _load_patrimonio_positions(self) -> list[NormalizedPosition]:
+        """Las posiciones del portafolio mas lo que no figura en el: el efectivo y la cuenta de EE.UU."""
+        positions = self._load_current_positions()
+        return [*positions, *self._load_account_positions()] if positions else []
+
+    def _load_account_positions(self) -> list[NormalizedPosition]:
+        resumen = self._load_resumen()
+        rate = float(get_usd_ars_rate(resumen) or 0) if resumen else 0.0
+        cash = extract_resumen_cash_components(resumen)
+        rows = [
+            (self.US_ACCOUNT_SYMBOL, float(get_us_account_titles_usd(resumen)) * rate, "USA", "equity", "USD"),
+            ("Efectivo en dólares", float(cash["cash_immediate_usd"]) * rate, "USA", "cash", "USD"),
+            ("Efectivo en pesos", float(cash["cash_immediate_ars"]), "Argentina", "cash", "ARS"),
+        ]
+        return [
+            NormalizedPosition(
+                symbol=symbol,
+                description=symbol,
+                market_value=value,
+                weight_pct=0.0,
+                sector="Liquidez" if asset_type == "cash" else "Cuenta de EE.UU.",
+                country=country,
+                asset_type=asset_type,
+                strategic_bucket="Liquidez" if asset_type == "cash" else self.US_ACCOUNT_SYMBOL,
+                patrimonial_type="Cash" if asset_type == "cash" else "Equity",
+                currency=currency,
+            )
+            for symbol, value, country, asset_type, currency in rows
+            if value > 0
+        ]
+
+    @staticmethod
+    def _load_resumen() -> list:
+        latest = ResumenCuentaSnapshot.objects.aggregate(latest=Max("fecha_extraccion"))["latest"]
+        return list(ResumenCuentaSnapshot.objects.filter(fecha_extraccion=latest)) if latest else []
+
+    def _to_usd(self, money_ars: float) -> float | None:
+        rate = get_usd_ars_rate(self._load_resumen())
+        return round(money_ars / float(rate), 2) if rate else None
 
     def _load_current_positions(self) -> list[NormalizedPosition]:
         latest_date = ActivoPortafolioSnapshot.objects.aggregate(
@@ -262,6 +312,7 @@ class ScenarioAnalysisService:
                     currency=self._normalize_currency(row.moneda),
                     gain_pct=float(row.ganancia_porcentaje),
                     gain_money=float(row.ganancia_dinero),
+                    instrument_type=row.tipo,
                 )
             )
         return positions
@@ -309,8 +360,8 @@ class ScenarioAnalysisService:
         )
         return safe_percentage(cash_like_market_value, total_market_value)
 
-    @staticmethod
-    def _is_cash_like_position(position: NormalizedPosition) -> bool:
+    @classmethod
+    def _is_cash_like_position(cls, position: NormalizedPosition) -> bool:
         asset_type = (position.asset_type or "").strip().lower()
         sector = (position.sector or "").strip().lower()
         strategic_bucket = (position.strategic_bucket or "").strip().lower()
@@ -319,7 +370,8 @@ class ScenarioAnalysisService:
             asset_type == "cash"
             or sector in {"liquidez", "cash mgmt"}
             or strategic_bucket == "liquidez"
-            or patrimonial_type in {"cash", "fci"}
+            or patrimonial_type == "cash"
+            or position.symbol.upper() in cls.CASH_MANAGEMENT_SYMBOLS
         )
 
     @staticmethod

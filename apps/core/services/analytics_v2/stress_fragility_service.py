@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-from apps.core.services.analytics_v2.helpers import safe_percentage
+from apps.core.services.analytics_v2.helpers import get_loss_pct, normalize_country_label, safe_percentage, to_usd_change
 from apps.core.services.analytics_v2.scenario_analysis_service import ScenarioAnalysisService
 from apps.core.services.analytics_v2.schemas import (
     AnalyticsMetadata,
     RecommendationSignal,
     ScenarioAssetImpact,
-    ScenarioGroupImpact,
     StressFragilityResult,
 )
 from apps.core.services.analytics_v2.stress_catalog import StressCatalogService
@@ -75,23 +74,29 @@ class StressFragilityService:
             ).to_dict()
 
         combined_assets = self._combine_asset_impacts(scenario_results)
-        combined_sectors = self._combine_group_impacts(scenario_results, "by_sector")
-        combined_countries = self._combine_group_impacts(scenario_results, "by_country")
+        positions = self.scenario_analysis_service._load_patrimonio_positions()  # noqa: SLF001
+        combined_sectors = ScenarioAnalysisService._aggregate_impacts(  # noqa: SLF001
+            positions, combined_assets, "sector"
+        )
+        combined_countries = ScenarioAnalysisService._aggregate_impacts(  # noqa: SLF001
+            positions, combined_assets, "country", normalizer=normalize_country_label
+        )
 
         total_loss_money = round(sum(item.estimated_impact_money for item in combined_assets), 2)
         total_basis = sum(item.market_value for item in combined_assets)
         total_loss_pct = round(safe_percentage(total_loss_money, total_basis), 2)
+        usd_ars_change = self._combine_usd_ars_change(scenario_results)
+        usd_loss = to_usd_change(safe_percentage(total_loss_money, total_basis) / 100.0, usd_ars_change)
+        total_loss_usd_pct = round(usd_loss * 100.0, 2)
 
         vulnerable_assets = sorted(combined_assets, key=lambda item: item.estimated_impact_money)[:5]
         vulnerable_sectors = sorted(combined_sectors, key=lambda item: item.impact_money)[:5]
         vulnerable_countries = sorted(combined_countries, key=lambda item: item.impact_money)[:5]
 
-        top3_loss_share = self._top3_loss_share(combined_assets)
-        liquidity_pct = self.scenario_analysis_service._get_cash_like_weight_pct(  # noqa: SLF001
-            self.scenario_analysis_service._load_current_positions()  # noqa: SLF001
-        )
+        top3_loss_share = self._top3_loss_share(combined_assets, usd_ars_change)
+        liquidity_pct = self.scenario_analysis_service._get_cash_like_weight_pct(positions)  # noqa: SLF001
         fragility_score = self._calculate_fragility_score(
-            total_loss_pct=total_loss_pct,
+            total_loss_pct=total_loss_usd_pct,
             top3_loss_share=top3_loss_share,
             liquidity_pct=liquidity_pct,
         )
@@ -120,6 +125,8 @@ class StressFragilityService:
                 confidence=self._derive_confidence(warnings),
                 warnings=self._dedupe(warnings),
             ),
+            total_loss_usd_pct=total_loss_usd_pct,
+            total_loss_usd_money=self.scenario_analysis_service._to_usd(total_basis * usd_loss),  # noqa: SLF001
         ).to_dict()
 
     def build_recommendation_signals(self) -> list[dict]:
@@ -136,7 +143,7 @@ class StressFragilityService:
         signals: list[RecommendationSignal] = []
 
         local_result = results["local_crisis_severe"]
-        local_loss_pct = float(local_result["total_loss_pct"])
+        local_loss_pct = get_loss_pct(local_result)
         if local_loss_pct <= self.LOCAL_CRISIS_HIGH_LOSS_THRESHOLD:
             signals.append(
                 RecommendationSignal(
@@ -153,7 +160,7 @@ class StressFragilityService:
                 )
             )
 
-        worst_stress = min(results.values(), key=lambda result: float(result["total_loss_pct"]))
+        worst_stress = min(results.values(), key=get_loss_pct)
         if float(worst_stress["fragility_score"]) >= self.HIGH_FRAGILITY_THRESHOLD:
             signals.append(
                 RecommendationSignal(
@@ -165,7 +172,7 @@ class StressFragilityService:
                     evidence={
                         "stress_key": worst_stress["scenario_key"],
                         "fragility_score": round(float(worst_stress["fragility_score"]), 2),
-                        "total_loss_pct": round(float(worst_stress["total_loss_pct"]), 2),
+                        "total_loss_pct": round(get_loss_pct(worst_stress), 2),
                     },
                 )
             )
@@ -222,19 +229,19 @@ class StressFragilityService:
                     item["symbol"],
                     {
                         "market_value": float(item["market_value"]),
-                        "estimated_impact_money": 0.0,
-                        "estimated_impact_pct": 0.0,
+                        "growth": 1.0,
                         "transmission_channels": [],
                     },
                 )
-                bucket["estimated_impact_money"] += float(item["estimated_impact_money"])
+                # Un golpe se aplica sobre lo que dejo el anterior: -30% y +20% dan -16%, no -10%.
+                bucket["growth"] *= 1 + safe_percentage(item["estimated_impact_money"], item["market_value"]) / 100.0
                 bucket["transmission_channels"].append(item["transmission_channel"])
 
         assets: list[ScenarioAssetImpact] = []
         for symbol, payload in combined.items():
             market_value = payload["market_value"]
-            impact_money = payload["estimated_impact_money"]
-            impact_pct = safe_percentage(impact_money, market_value)
+            impact_pct = (payload["growth"] - 1) * 100.0
+            impact_money = market_value * impact_pct / 100.0
             assets.append(
                 ScenarioAssetImpact(
                     symbol=symbol,
@@ -247,40 +254,22 @@ class StressFragilityService:
         return assets
 
     @staticmethod
-    def _combine_group_impacts(scenario_results: list[dict], group_key: str) -> list[ScenarioGroupImpact]:
-        combined: dict[str, float] = {}
-        total_basis = 0.0
-        if scenario_results:
-            total_basis = sum(float(item["market_value"]) for item in scenario_results[0]["by_asset"])
-
-        for result in scenario_results:
-            for item in result[group_key]:
-                key = item["key"]
-                combined[key] = combined.get(key, 0.0) + float(item["impact_money"])
-
-        groups: list[ScenarioGroupImpact] = []
-        for key, impact_money in sorted(combined.items(), key=lambda pair: pair[1]):
-            groups.append(
-                ScenarioGroupImpact(
-                    key=key,
-                    impact_pct=round(safe_percentage(impact_money, total_basis), 2),
-                    impact_money=round(impact_money, 2),
-                )
-            )
-        return groups
+    def _top3_loss_share(asset_impacts: list[ScenarioAssetImpact], usd_ars_change: float) -> float:
+        """Cuanto de lo perdido, medido en dolares, esta en los tres activos que mas pierden."""
+        changes = [
+            item.market_value * to_usd_change(item.estimated_impact_pct / 100.0, usd_ars_change)
+            for item in asset_impacts
+        ]
+        # El redondeo del porcentaje deja restos minimos en los activos que no cambian.
+        losses = sorted((-change for change in changes if change < -0.01), reverse=True)
+        return safe_percentage(sum(losses[:3]), sum(losses))
 
     @staticmethod
-    def _top3_loss_share(asset_impacts: list[ScenarioAssetImpact]) -> float:
-        negative_assets = [
-            item for item in sorted(asset_impacts, key=lambda asset: asset.estimated_impact_money)
-            if item.estimated_impact_money < 0
-        ]
-        if not negative_assets:
-            return 0.0
-
-        total_negative_loss = sum(abs(item.estimated_impact_money) for item in negative_assets)
-        top3_loss = sum(abs(item.estimated_impact_money) for item in negative_assets[:3])
-        return safe_percentage(top3_loss, total_negative_loss)
+    def _combine_usd_ars_change(scenario_results: list[dict]) -> float:
+        growth = 1.0
+        for result in scenario_results:
+            growth *= 1 + result.get("scenario", {}).get("usd_ars_change", 0.0)
+        return growth - 1
 
     def _calculate_fragility_score(self, *, total_loss_pct: float, top3_loss_share: float, liquidity_pct: float) -> float:
         loss_component = abs(min(total_loss_pct, 0.0)) * self.LOSS_WEIGHT

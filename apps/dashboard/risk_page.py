@@ -1,6 +1,7 @@
 """Datos de Riesgo avanzado: reune los detalles de Analytics v2 y traduce sus codigos."""
 from typing import Dict, List
 
+from apps.core.services.analytics_v2.helpers import get_loss_pct, to_usd_change
 from apps.dashboard.strategy_summary import COUNTRY_LABELS, get_fragility_level
 
 BUCKET_LABELS = {
@@ -30,8 +31,9 @@ def build_riesgo_page(
     items = sorted(riesgo.get("items", []), key=lambda item: item.get("contribution_pct") or 0, reverse=True)
     return {
         "escenarios": [_build_impact_row(row) for row in escenarios.get("scenarios", [])],
-        "peor_escenario": worst.get("label") if (worst.get("total_impact_pct") or 0) < 0 else None,
-        "activos_mas_afectados": _worst_assets(worst.get("by_asset", [])),
+        "peor_escenario": worst.get("label") if get_loss_pct(worst) < 0 else None,
+        "peor_escenario_en_dolares": bool(worst.get("usd_ars_change")),
+        "activos_mas_afectados": _worst_assets(worst.get("by_asset", []), worst.get("usd_ars_change") or 0.0),
         "crisis": [
             {
                 "label": row.get("label"),
@@ -40,6 +42,8 @@ def build_riesgo_page(
                 "nivel": get_fragility_level(row.get("fragility_score")),
                 "pct": row.get("total_loss_pct"),
                 "monto": row.get("total_loss_money"),
+                "pct_dolar": get_loss_pct(row),
+                "monto_dolar": row.get("total_loss_usd_money"),
             }
             for row in crisis.get("stresses", [])
         ],
@@ -85,12 +89,23 @@ def _build_impact_row(row: Dict) -> Dict:
         "description": row.get("description"),
         "pct": row.get("total_impact_pct"),
         "monto": row.get("total_impact_money"),
+        "pct_dolar": get_loss_pct(row),
+        "monto_dolar": row.get("total_impact_usd_money"),
         "sector": sector.get("key") if (sector.get("impact_money") or 0) < 0 else None,
     }
 
 
-def _worst_assets(by_asset: List[Dict]) -> List[Dict]:
-    """El servicio los entrega por tamanio de la posicion, no por perdida."""
+def _worst_assets(by_asset: List[Dict], usd_ars_change: float) -> List[Dict]:
+    """El servicio los entrega por tamanio de la posicion, no por perdida.
+
+    Si en el escenario sube el dolar, la perdida se mide en dolares y se expresa en pesos de hoy.
+    """
+    if usd_ars_change:
+        by_asset = [
+            {**item, "estimated_impact_pct": change * 100, "estimated_impact_money": item["market_value"] * change}
+            for item in by_asset
+            for change in [to_usd_change(item["estimated_impact_pct"] / 100, usd_ars_change)]
+        ]
     losers = [item for item in by_asset if (item.get("estimated_impact_money") or 0) < 0]
     return sorted(losers, key=lambda item: item["estimated_impact_money"])[:WORST_ASSETS_LIMIT]
 

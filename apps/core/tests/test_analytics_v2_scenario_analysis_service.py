@@ -2,9 +2,12 @@
 import pytest
 from django.utils import timezone
 
+from apps.core.models import MacroSeriesSnapshot
 from apps.core.services.analytics_v2.scenario_analysis_service import ScenarioAnalysisService
+from apps.core.services.analytics_v2.stress_fragility_service import StressFragilityService
 from apps.parametros.models import ParametroActivo
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
+from apps.resumen_iol.models import ResumenCuentaSnapshot
 
 
 def _make_asset_snapshot(fecha, simbolo, valorizado, *, tipo="ACCIONES", moneda="peso_Argentino"):
@@ -250,6 +253,8 @@ def test_scenario_analysis_returns_expected_contract_keys():
         "top_negative_contributors",
         "metadata",
         "scenario",
+        "total_impact_usd_pct",
+        "total_impact_usd_money",
     }
     assert set(result["by_asset"][0].keys()) == {
         "symbol",
@@ -312,8 +317,8 @@ def test_scenario_analysis_builds_argentina_and_ars_devaluation_signals():
     now = timezone.now()
 
     ParametroActivo.objects.create(
-        simbolo="AL30",
-        sector="Soberano",
+        simbolo="TX26",
+        sector="CER",
         bloque_estrategico="Argentina",
         pais_exposicion="Argentina",
         tipo_patrimonial="Bond",
@@ -327,7 +332,7 @@ def test_scenario_analysis_builds_argentina_and_ars_devaluation_signals():
     )
 
     fecha = now
-    _make_asset_snapshot(fecha, "AL30", 1200, tipo="TitulosPublicos", moneda="peso_Argentino")
+    _make_asset_snapshot(fecha, "TX26", 1200, tipo="TitulosPublicos", moneda="peso_Argentino")
     _make_asset_snapshot(fecha, "YPFD", 800, tipo="ACCIONES", moneda="peso_Argentino")
 
     signals = ScenarioAnalysisService().build_recommendation_signals()
@@ -342,3 +347,57 @@ def test_scenario_analysis_builds_argentina_and_ars_devaluation_signals():
 @pytest.mark.django_db
 def test_scenario_analysis_build_recommendation_signals_returns_empty_for_empty_portfolio():
     assert ScenarioAnalysisService().build_recommendation_signals() == []
+
+
+def _make_account(fecha, tipo_cuenta, moneda, *, disponible, titulos, total_en_pesos=None):
+    return ResumenCuentaSnapshot.objects.create(
+        fecha_extraccion=fecha, numero_cuenta="1", tipo_cuenta=tipo_cuenta, moneda=moneda, disponible=disponible,
+        comprometido=0, saldo=disponible, titulos_valorizados=titulos, total=disponible + titulos,
+        total_en_pesos=total_en_pesos, estado="operable",
+    )
+
+
+@pytest.fixture
+def cartera_con_cuenta_de_eeuu():
+    """$1.000.000 en total, con el dolar a $1.000: la mitad en AL30 y la otra mitad fuera del portafolio."""
+    now = timezone.now()
+    MacroSeriesSnapshot.objects.create(
+        series_key="usdars_mep", source="test", external_id="mep", frequency="daily",
+        fecha=timezone.localdate(), value=1000,
+    )
+    ParametroActivo.objects.create(
+        simbolo="AL30", sector="Soberano", bloque_estrategico="Argentina", pais_exposicion="Argentina", tipo_patrimonial="Bond",
+    )
+    _make_asset_snapshot(now, "AL30", 500000, tipo="TitulosPublicos")
+    _make_account(now, "inversion_Argentina_Pesos", "peso_Argentino", disponible=100000, titulos=500000)
+    _make_account(now, "inversion_Argentina_Dolares", "dolar_Estadounidense", disponible=100, titulos=0)
+    _make_account(now, "inversion_Estados_Unidos_Dolares", "dolar_Estadounidense", disponible=0, titulos=300)
+
+
+@pytest.mark.django_db
+def test_scenarios_include_cash_and_us_account(cartera_con_cuenta_de_eeuu):
+    service = ScenarioAnalysisService()
+    result = service.analyze("spy_down_20")
+    values = {item["symbol"]: item["market_value"] for item in result["by_asset"]}
+
+    assert values == {"AL30": 500000, "EE.UU.": 300000, "Efectivo en dólares": 100000, "Efectivo en pesos": 100000}
+    # 20% de EE.UU. y 4% del bono; sin devaluacion, en dolares es el mismo porcentaje.
+    assert result["total_impact_money"] == -80000
+    assert (result["total_impact_usd_pct"], result["total_impact_usd_money"]) == (-8.0, -80.0)
+    assert service._get_cash_like_weight_pct(service._load_patrimonio_positions()) == 20.0
+    # El resto de los analisis sigue mirando solo el portafolio.
+    assert [position.symbol for position in service._load_current_positions()] == ["AL30"]
+
+
+@pytest.mark.django_db
+def test_local_crisis_loses_in_dollars_even_if_it_gains_in_pesos(cartera_con_cuenta_de_eeuu):
+    devaluation = ScenarioAnalysisService().analyze("ars_devaluation")
+    crisis = StressFragilityService().calculate("local_crisis_severe")
+
+    # Solo los pesos quietos pierden contra el dolar: 1.180.000 / 1.200 contra 1.000 dolares.
+    assert devaluation["total_impact_pct"] == 18.0
+    assert (devaluation["total_impact_usd_pct"], devaluation["total_impact_usd_money"]) == (-1.67, -16.67)
+    # AL30 pierde 16% en pesos y 30% en dolares; lo que esta en dolares sube 20%.
+    assert crisis["total_loss_money"] == 0.0
+    assert (crisis["total_loss_usd_pct"], crisis["total_loss_usd_money"]) == (-16.67, -166.67)
+    assert crisis["fragility_score"] > 60

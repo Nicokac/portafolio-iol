@@ -1,5 +1,7 @@
 from typing import Dict
 
+from apps.core.services.analytics_v2.helpers import get_loss_pct
+
 
 def resolve_active_risk_contribution_result(
     *,
@@ -109,6 +111,9 @@ def build_scenario_analysis_detail(*, scenario_service, catalog_service) -> Dict
                 "category": scenario.get("category"),
                 "total_impact_pct": float(result.get("total_impact_pct") or 0.0),
                 "total_impact_money": float(result.get("total_impact_money") or 0.0),
+                "total_impact_usd_pct": get_loss_pct(result),
+                "total_impact_usd_money": result.get("total_impact_usd_money"),
+                "usd_ars_change": (result.get("scenario") or {}).get("usd_ars_change", 0.0),
                 "top_sector": top_sector,
                 "top_country": top_country,
                 "by_asset": result.get("by_asset", []),
@@ -121,7 +126,7 @@ def build_scenario_analysis_detail(*, scenario_service, catalog_service) -> Dict
 
     ranked_rows = [
         {**item, "severity_rank": index}
-        for index, item in enumerate(sorted(scenario_rows, key=lambda item: float(item.get("total_impact_pct") or 0.0)), start=1)
+        for index, item in enumerate(sorted(scenario_rows, key=get_loss_pct), start=1)
     ]
     worst_scenario = ranked_rows[0] if ranked_rows else None
 
@@ -216,7 +221,7 @@ def build_factor_exposure_detail(*, factor_result: Dict, explanation_service) ->
 def build_stress_fragility_detail(*, stress_rows: list[Dict], explanation_service) -> Dict:
     ranked_rows = [
         {**item, "severity_rank": index}
-        for index, item in enumerate(sorted(stress_rows, key=lambda item: float(item.get("total_loss_pct") or 0.0)), start=1)
+        for index, item in enumerate(sorted(stress_rows, key=get_loss_pct), start=1)
     ]
     worst_stress = ranked_rows[0] if ranked_rows else None
 
@@ -350,7 +355,7 @@ def build_analytics_v2_dashboard_summary(
             {**stress_service.calculate(stress["stress_key"]), "label": stress["label"]}
             for stress in stress_catalog_service.list_stresses()
         ),
-        key=lambda result: float(result.get("total_loss_pct") or 0.0),
+        key=get_loss_pct,
     )
     factor_result = factor_service.calculate()
     expected_return_result = expected_return_service.calculate()
@@ -380,10 +385,7 @@ def build_analytics_v2_dashboard_summary(
     covariance_observations = int(covariance_risk_result.get("covariance_observations") or 0)
     covariance_coverage_pct = float(covariance_risk_result.get("coverage_pct") or 0.0)
     covariance_warning = next(iter(covariance_risk_result.get("metadata", {}).get("warnings", [])), None)
-    worst_scenario = min(
-        scenario_results.values(),
-        key=lambda result: float(result.get("total_impact_pct") or 0.0),
-    )
+    worst_scenario = min(scenario_results.values(), key=get_loss_pct)
 
     return {
         "risk_contribution": {
@@ -405,6 +407,8 @@ def build_analytics_v2_dashboard_summary(
             "worst_label": worst_scenario["label"],
             "worst_impact_pct": worst_scenario.get("total_impact_pct"),
             "worst_impact_money": worst_scenario.get("total_impact_money"),
+            "worst_impact_usd_pct": get_loss_pct(worst_scenario),
+            "worst_impact_usd_money": worst_scenario.get("total_impact_usd_money"),
             "interpretation": explanation_service.build_scenario_analysis_explanation({"worst_scenario": worst_scenario}),
         },
         "factor_exposure": {
@@ -418,7 +422,8 @@ def build_analytics_v2_dashboard_summary(
             "scenario_key": fragility.get("scenario_key"),
             "label": fragility["label"],
             "fragility_score": fragility.get("fragility_score"),
-            "total_loss_pct": fragility.get("total_loss_pct"),
+            # En dolares, que es como se mide la fragilidad.
+            "total_loss_pct": get_loss_pct(fragility),
             "confidence": fragility["metadata"]["confidence"],
             "interpretation": explanation_service.build_stress_fragility_explanation(fragility),
         },

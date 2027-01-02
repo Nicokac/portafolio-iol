@@ -18,16 +18,16 @@
 <section class="card mb-4" id="riesgo-escenarios">
     <div class="card-body">
         <h2 class="h5 mb-1">Escenarios</h2>
-        <p class="small text-muted">Estimaciones por tipo de activo, no pronósticos. No incluyen la cuenta de EE.UU. ni el cash.</p>
+        <p class="small text-muted">Estimaciones por tipo de activo, no pronósticos, sobre todo tu patrimonio. Están ordenadas por lo que perderías en dólares: si sube el dólar, en pesos una crisis puede parecer ganancia.</p>
         <table class="table table-sm align-middle planeacion-tabla mb-0">
-            <thead><tr><th>Si pasa esto</th><th>Sector más afectado</th><th class="text-end">Cambio</th><th class="text-end">En pesos</th></tr></thead>
+            <thead><tr><th>Si pasa esto</th><th>Sector más afectado</th><th class="text-end">En pesos</th><th class="text-end">En dólares</th></tr></thead>
             <tbody>
                 {% for fila in riesgo.escenarios %}
                 <tr>
                     <td><strong>{{ fila.label }}</strong><div class="small text-muted">{{ fila.description }}</div></td>
                     <td data-label="Sector más afectado">{{ fila.sector|default:"-" }}</td>
-                    <td class="text-end" data-label="Cambio"><span class="{% if fila.pct > 0 %}text-success{% elif fila.pct < 0 %}text-danger{% endif %}">{{ fila.pct|pct:1 }}</span></td>
-                    <td class="text-end" data-label="En pesos"><span class="{% if fila.monto > 0 %}text-success{% elif fila.monto < 0 %}text-danger{% endif %}">{{ fila.monto|currency:0 }}</span></td>
+                    <td class="text-end" data-label="En pesos"><div>{% include 'dashboard/partials/ganancia_monto.html' with monto=fila.monto usd=False %}<div class="small text-muted">{{ fila.pct|pct:1 }}</div></div></td>
+                    <td class="text-end" data-label="En dólares"><div>{% include 'dashboard/partials/ganancia_monto.html' with monto=fila.monto_dolar usd=True %}<div class="small text-muted">{{ fila.pct_dolar|pct:1 }}</div></div></td>
                 </tr>
                 {% empty %}
                 <tr><td colspan="4" class="text-muted">Sin datos de cartera.</td></tr>
@@ -36,7 +36,7 @@
         </table>
         {% if riesgo.peor_escenario and riesgo.activos_mas_afectados %}
         <h3 class="h6 mt-4 mb-1">Dónde se perdería más</h3>
-        <p class="small text-muted mb-2">En el peor escenario: «{{ riesgo.peor_escenario }}».</p>
+        <p class="small text-muted mb-2">En el peor escenario: «{{ riesgo.peor_escenario }}»{% if riesgo.peor_escenario_en_dolares %}, medido en dólares y expresado en pesos de hoy{% endif %}.</p>
         <ul class="mb-0 ps-3">
             {% for activo in riesgo.activos_mas_afectados %}
             <li><strong>{{ activo.symbol }}</strong>: {{ activo.estimated_impact_money|currency:0 }} ({{ activo.estimated_impact_pct|pct:0 }})</li>
@@ -49,16 +49,16 @@
 <section class="card mb-4" id="riesgo-crisis">
     <div class="card-body">
         <h2 class="h5 mb-1">Fragilidad</h2>
-        <p class="small text-muted">Índice de 0 a 100. Sube con la pérdida, con la concentración en pocos activos y con poca liquidez.</p>
+        <p class="small text-muted">Índice de 0 a 100. Sube con la pérdida en dólares, con la concentración en pocos activos y con poca liquidez.</p>
         <table class="table table-sm align-middle planeacion-tabla mb-0">
-            <thead><tr><th>Crisis</th><th class="text-end">Fragilidad</th><th class="text-end">Cambio</th><th class="text-end">En pesos</th></tr></thead>
+            <thead><tr><th>Crisis</th><th class="text-end">Fragilidad</th><th class="text-end">En pesos</th><th class="text-end">En dólares</th></tr></thead>
             <tbody>
                 {% for fila in riesgo.crisis %}
                 <tr>
                     <td><strong>{{ fila.label }}</strong><div class="small text-muted">{{ fila.description }}</div></td>
                     <td class="text-end" data-label="Fragilidad"><span>{{ fila.fragilidad|floatformat:0 }} <span class="text-muted">{{ fila.nivel|lower }}</span></span></td>
-                    <td class="text-end" data-label="Cambio"><span class="{% if fila.pct > 0 %}text-success{% elif fila.pct < 0 %}text-danger{% endif %}">{{ fila.pct|pct:1 }}</span></td>
-                    <td class="text-end" data-label="En pesos"><span class="{% if fila.monto > 0 %}text-success{% elif fila.monto < 0 %}text-danger{% endif %}">{{ fila.monto|currency:0 }}</span></td>
+                    <td class="text-end" data-label="En pesos"><div>{% include 'dashboard/partials/ganancia_monto.html' with monto=fila.monto usd=False %}<div class="small text-muted">{{ fila.pct|pct:1 }}</div></div></td>
+                    <td class="text-end" data-label="En dólares"><div>{% include 'dashboard/partials/ganancia_monto.html' with monto=fila.monto_dolar usd=True %}<div class="small text-muted">{{ fila.pct_dolar|pct:1 }}</div></div></td>
                 </tr>
                 {% empty %}
                 <tr><td colspan="4" class="text-muted">Sin datos de cartera.</td></tr>
