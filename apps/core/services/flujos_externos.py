@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from math import exp, log
 from typing import Dict, List
 
 import pandas as pd
+from django.utils import timezone
 
 from apps.core.services.account_valuation import normalize_currency
 from apps.core.services.dolar_history import get_dolar
@@ -77,6 +79,22 @@ def get_cauciones(desde: date, hasta: date) -> List[Dict] | None:
         for item in liquidaciones
         if item.numero in colocaciones
     ]
+
+
+def get_tasa_caucion(dias: int = 90) -> float | None:
+    """Rendimiento anual de las cauciones de los ultimos `dias`, renovadas todo el anio. None si no hay recientes."""
+    hoy = timezone.localdate()
+    cauciones = [
+        item
+        for item in get_cauciones(hoy - timedelta(days=dias), hoy) or []
+        if item["liquidada"] > item["colocada"] and item["colocado"] > 0 and item["devuelto"] > 0
+    ]
+    if not cauciones:
+        return None
+    # Pesa mas la que tuvo mas plata y mas dias.
+    crecimiento = sum(item["colocado"] * log(item["devuelto"] / item["colocado"]) for item in cauciones)
+    plata_por_dia = sum(item["colocado"] * (item["liquidada"] - item["colocada"]).days for item in cauciones)
+    return (exp(crecimiento / plata_por_dia * 365) - 1) * 100.0
 
 
 def get_flujos_por_fecha(fechas: pd.DatetimeIndex) -> pd.Series:

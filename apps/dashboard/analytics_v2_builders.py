@@ -281,7 +281,8 @@ def build_expected_return_detail(*, result: Dict, explanation_service) -> Dict:
             "label": item.get("label"),
             "weight_pct": item.get("weight_pct"),
             "expected_return_pct": item.get("expected_return_pct"),
-            "real_expected_return_pct": None,
+            "real_expected_return_pct": item.get("real_expected_return_pct"),
+            "assumption": item.get("assumption"),
             "contribution_relative_pct": (
                 round(
                     (float(item.get("weight_pct") or 0.0) / 100.0) * float(item.get("expected_return_pct") or 0.0),
@@ -317,8 +318,8 @@ def build_expected_return_detail(*, result: Dict, explanation_service) -> Dict:
         "methodology": metadata.get("methodology"),
         "limitations": metadata.get("limitations"),
         "assumptions": [
-            "El modelo agrupa posiciones actuales en buckets estructurales.",
-            "Las referencias usan SPY, EMB o BADLAR con fallbacks explicitos cuando falta historia suficiente.",
+            "Cada grupo de activos usa una referencia de largo plazo, no lo que rindio el ultimo anio.",
+            "El dolar sube lo que la inflacion local supera a la de Estados Unidos.",
             "El retorno real depende de una referencia de inflacion disponible al momento del calculo.",
         ],
         "interpretation": explanation_service.build_expected_return_explanation(result),

@@ -932,3 +932,28 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - Argentina y emergentes tienen un solo bloque: si les falta, reciben aporte aunque las señales de riesgo esten en contra. La compra igual tiene que mejorar la cartera para que Planeación diga "Comprar"
 - sin cartera cargada se usa el reparto anterior, por puntos
+
+---
+
+## D-032 - El retorno esperado usa referencias de largo plazo
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- se calcula sobre todo el patrimonio, por grupos. Cada uno tiene su referencia:
+  - acciones, CEDEARs y cuenta de EE.UU.: bolsa de EE.UU. con dividendos desde el primer dato guardado, con 10 anios como minimo
+  - bonos argentinos en dolares: 4% mas la mitad del riesgo pais. La otra mitad compensa la chance de que no paguen
+  - bonos CER: inflacion mas 5%
+  - fondos en pesos: igual a la inflacion. Fondos en dolares: 3% en dolares
+  - caucion, letras y bonos a tasa fija en pesos: lo que rindieron las cauciones de los ultimos 90 dias, renovadas todo el anio. Sin cauciones recientes, BADLAR
+- antes se usaban los ultimos 12 meses de la bolsa y de un fondo de bonos emergentes: con la misma cartera, el numero cambiaba varios puntos de un mes a otro
+- se muestra primero el retorno sobre la inflacion: en pesos es casi todo inflacion
+- los supuestos fijos estan en `ParametrosBenchmark.EXPECTED_RETURN_ASSUMPTIONS`
+
+### Riesgo aceptado
+
+- supone que el dolar sube casi a la par de la inflacion. Si sube menos, lo que esta en dolares rinde menos; la pagina lo avisa
+- todas las acciones usan la bolsa de EE.UU., tambien las argentinas y las de emergentes
+- no se sabe en que invierte cada fondo

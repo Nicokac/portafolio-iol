@@ -84,19 +84,18 @@ def test_el_cierre_semanal_de_un_miercoles_vale_para_ese_viernes():
 # --- Retorno esperado ---
 
 
-def _expected_return(context, *, daily=None):
+def _expected_return(context):
     position = NormalizedPosition(
         symbol="SPY", description="SPY", market_value=100.0, weight_pct=100.0, sector="Indice", country="USA",
         asset_type="equity", strategic_bucket="Core", patrimonial_type="Equity", currency="ARS", gain_pct=0.0, gain_money=0.0,
     )
-    empty = pd.Series(dtype=float)
     return ExpectedReturnService(
-        positions_loader=SimpleNamespace(_load_current_positions=lambda: [position]),
+        positions_loader=SimpleNamespace(_load_patrimonio_positions=lambda: [position]),
         benchmark_service=SimpleNamespace(
-            build_daily_returns=lambda *args: empty if daily is None else daily,
-            build_weekly_returns=lambda *args: empty,
+            get_long_term_return=lambda key: {"annual_return_pct": 10.0, "since": date(2000, 1, 7)}
         ),
         macro_service=SimpleNamespace(get_context_summary=lambda: context),
+        caucion_rate_loader=lambda: None,
     ).calculate()
 
 
@@ -106,12 +105,6 @@ def test_retorno_en_dolares_se_pasa_a_pesos_antes_de_descontar_inflacion():
     # 10% en dolares contra 2,5% de inflacion de EE.UU.: el retorno real no depende de la inflacion local.
     assert result["real_expected_return_pct"] == pytest.approx(7.32, abs=0.02)
     assert result["expected_return_pct"] == pytest.approx(50.24, abs=0.01)
-
-
-def test_pocas_ruedas_no_se_anualizan():
-    result = _expected_return({"uva_annualized_pct_30d": 40.0}, daily=pd.Series([-0.01] * 45))
-
-    assert result["by_bucket"][0]["basis_reference"] == "static:cedear_usa_usd"
 
 
 def test_macro_vieja_baja_la_confianza():

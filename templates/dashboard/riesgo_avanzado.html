@@ -160,23 +160,24 @@
         <section class="card h-100" id="riesgo-retorno">
             <div class="card-body">
                 <h2 class="h5 mb-1">Retorno esperado</h2>
-                <p class="small text-muted">Estimación anual en pesos según tu composición actual. No es un pronóstico.</p>
-                <p class="mb-3"><strong class="fs-4">{{ riesgo.retorno.nominal|pct:1 }}</strong> <span class="text-muted">en pesos · {{ riesgo.retorno.real|pct:1 }} descontada la inflación</span></p>
+                <p class="small text-muted">Estimación anual para todo tu patrimonio, con referencias de largo plazo. No es un pronóstico.</p>
+                <p class="mb-3"><strong class="fs-4">{{ riesgo.retorno.real|pct:1 }}</strong> <span class="text-muted">sobre la inflación · {{ riesgo.retorno.nominal|pct:1 }} en pesos</span></p>
                 <table class="table table-sm align-middle planeacion-tabla mb-0">
-                    <thead><tr><th>Bloque</th><th class="text-end">Peso</th><th class="text-end">Retorno</th><th class="text-end">Aporta</th></tr></thead>
+                    <thead><tr><th>Grupo</th><th class="text-end">Peso</th><th class="text-end">En pesos</th><th class="text-end">Sobre la inflación</th></tr></thead>
                     <tbody>
                         {% for fila in riesgo.retorno.bloques %}
                         <tr>
                             <td>{{ fila.label }}<div class="small text-muted">{{ fila.origen }}</div></td>
                             <td class="text-end" data-label="Peso">{{ fila.peso|pct:1 }}</td>
-                            <td class="text-end" data-label="Retorno">{{ fila.retorno|pct:1 }}</td>
-                            <td class="text-end" data-label="Aporta">{{ fila.aporte|floatformat:1 }} puntos</td>
+                            <td class="text-end" data-label="En pesos">{{ fila.retorno|pct:1 }}</td>
+                            <td class="text-end" data-label="Sobre la inflación">{{ fila.real|pct:1 }}</td>
                         </tr>
                         {% empty %}
                         <tr><td colspan="4" class="text-muted">Sin datos de cartera.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
+                <p class="small text-muted mt-3 mb-0">Supone que el dólar sube casi a la par de la inflación. Si sube menos, lo que tenés en dólares rinde menos.</p>
             </div>
         </section>
     </div>

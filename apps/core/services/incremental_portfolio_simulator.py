@@ -136,6 +136,7 @@ class IncrementalPortfolioSimulator:
         analytics_runner: Callable[[list[NormalizedPosition]], dict] | None = None,
     ):
         self._scenario_service = ScenarioAnalysisService()
+        self._expected_return_service = ExpectedReturnService()
         self.current_positions_loader = current_positions_loader or self._scenario_service._load_current_positions  # noqa: SLF001
         self.asset_metadata_loader = asset_metadata_loader or self._load_asset_metadata
         self.analytics_runner = analytics_runner or self._run_analytics
@@ -255,13 +256,14 @@ class IncrementalPortfolioSimulator:
         if self._account_positions is None:
             self._account_positions = self._scenario_service._load_account_positions()  # noqa: SLF001
         scenario_service = _InMemoryScenarioAnalysisService(positions, self._account_positions)
-        expected_return_service = ExpectedReturnService(positions_loader=scenario_service)
+        # Las referencias de retorno no dependen de la cartera: se leen una vez para todas las simulaciones.
+        self._expected_return_service.positions_loader = scenario_service
         factor_exposure_service = FactorExposureService(positions_loader=scenario_service)
         stress_fragility_service = StressFragilityService(scenario_analysis_service=scenario_service)
         risk_base_service = _InMemoryRiskContributionService(positions, self._returns_cache)
         covariance_service = CovarianceAwareRiskContributionService(base_service=risk_base_service)
 
-        expected_return_result = expected_return_service.calculate()
+        expected_return_result = self._expected_return_service.calculate()
         factor_result = factor_exposure_service.calculate()
         covariance_result = covariance_service.calculate(top_n=5)
         if covariance_result.get("model_variant") == "covariance_aware":

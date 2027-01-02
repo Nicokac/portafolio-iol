@@ -321,6 +321,9 @@ class ExpectedReturnBucketItem(SerializableSchema):
     weight_pct: float
     expected_return_pct: float | None
     basis_reference: str
+    real_expected_return_pct: float | None = None
+    # De donde sale el retorno, para mostrarle al usuario.
+    assumption: str = ""
 
     def __post_init__(self) -> None:
         if not self.bucket_key.strip():

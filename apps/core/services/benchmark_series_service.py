@@ -23,6 +23,8 @@ class BenchmarkSeriesService:
     # Alpha Vantage rechaza mas de una consulta por segundo en el plan gratuito.
     SECONDS_BETWEEN_REQUESTS = 1.1
     STALE_DAYS = 7
+    # Menos que esto refleja una racha, no el largo plazo.
+    MIN_LONG_TERM_YEARS = 10
     # Un dato que tarda mas que esto en llegar no es un feriado: es un hueco en la serie.
     MAX_GAP_DAYS = {"daily": 7, "weekly_adjusted": 11}
 
@@ -121,6 +123,24 @@ class BenchmarkSeriesService:
                 if not payload.get("success", True)
             ),
         }
+
+    def get_long_term_return(self, benchmark_key: str) -> dict | None:
+        """Retorno anual con dividendos desde el primer dato semanal. None si no llega a `MIN_LONG_TERM_YEARS`."""
+        config = ParametrosBenchmark.HISTORICAL_SERIES[benchmark_key]
+        rows = BenchmarkSnapshot.objects.filter(
+            benchmark_key=benchmark_key,
+            source=config["provider"],
+            interval="weekly_adjusted",
+            adjusted_close__gt=0,
+        ).order_by("fecha")
+        first, last = rows.first(), rows.last()
+        if first is None:
+            return None
+        years = (last.fecha - first.fecha).days / 365.25
+        if years < self.MIN_LONG_TERM_YEARS:
+            return None
+        growth = float(last.adjusted_close) / float(first.adjusted_close)
+        return {"annual_return_pct": (growth ** (1 / years) - 1) * 100.0, "since": first.fecha}
 
     def build_returns(self, benchmark_key: str, dates: Iterable[pd.Timestamp], interval: str = "daily") -> pd.Series:
         normalized_dates = pd.to_datetime(list(dates))

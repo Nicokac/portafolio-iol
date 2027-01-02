@@ -142,10 +142,10 @@
 <details class="planeacion-detalle" id="estrategia-mas-riesgo">
     <summary>Más sobre el riesgo<span>Retorno esperado, estilo y volatilidad</span></summary>
     <dl class="planeacion-impacto pt-3 mb-0">
-        <dt data-bs-toggle="tooltip" title="Retorno anual estimado en pesos, según la composición actual. No es un pronóstico.">Retorno esperado en pesos</dt>
-        <dd>{{ analytics_v2_summary.expected_return.expected_return_pct|pct:1 }}</dd>
-        <dt data-bs-toggle="tooltip" title="El mismo retorno, descontada la inflación.">Retorno esperado real</dt>
+        <dt data-bs-toggle="tooltip" title="Retorno anual estimado de todo tu patrimonio, descontada la inflación. Usa referencias de largo plazo y no es un pronóstico.">Retorno esperado sobre la inflación</dt>
         <dd>{{ analytics_v2_summary.expected_return.real_expected_return_pct|pct:1 }}</dd>
+        <dt data-bs-toggle="tooltip" title="El mismo retorno, en pesos. Casi todo es inflación.">Retorno esperado en pesos</dt>
+        <dd>{{ analytics_v2_summary.expected_return.expected_return_pct|pct:1 }}</dd>
         <dt>Activo que más riesgo suma</dt>
         <dd>{% if analytics_v2_summary.risk_contribution.top_asset %}{{ analytics_v2_summary.risk_contribution.top_asset.symbol }} ({{ analytics_v2_summary.risk_contribution.top_asset.contribution_pct|pct:1 }} del riesgo){% else %}-{% endif %}</dd>
         <dt>Estilo de inversión principal</dt>

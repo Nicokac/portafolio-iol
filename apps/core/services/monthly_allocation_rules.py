@@ -64,7 +64,7 @@ def apply_factor_rules(candidates: dict, analytics: dict) -> None:
 def apply_expected_return_rules(candidates: dict, analytics: dict) -> None:
     result = analytics.get("expected_return_result", {})
     bucket_rows = sorted(
-        result.get("by_bucket", []),
+        [item for item in result.get("by_bucket", []) if item.get("bucket_key") in {"equity_beta", "fixed_income_ar", "liquidity_ars"}],
         key=lambda item: float(item.get("expected_return_pct") or -9999),
         reverse=True,
     )

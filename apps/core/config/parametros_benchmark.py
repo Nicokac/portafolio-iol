@@ -16,13 +16,22 @@ class ParametrosBenchmark:
         "caucion_rate": 0.22,
     }
 
-    # Retornos anuales en dolares para cuando SPY o EMB no tienen historia suficiente.
+    # Retornos anuales en dolares para cuando falta la historia de SPY o el riesgo pais.
     USD_ANNUAL_RETURNS = {
-        "cedear_usa": 0.10,
+        "cedear_usa": 0.08,
         "bonos_ar": 0.07,
     }
     # Con dolar e inflacion local a la par, el dolar sube lo que la inflacion local supera a esta.
     US_ANNUAL_INFLATION = 0.025
+
+    # Supuestos del retorno esperado (D-032).
+    EXPECTED_RETURN_ASSUMPTIONS = {
+        "usd_base_rate": 0.04,
+        # Parte del riesgo pais que se espera cobrar: la otra mitad compensa la chance de que no paguen.
+        "country_risk_share": 0.5,
+        "cer_over_inflation": 0.05,
+        "funds_usd": 0.03,
+    }
 
     DEFAULT_WEIGHTS = {
         "cedear_usa": 0.40,

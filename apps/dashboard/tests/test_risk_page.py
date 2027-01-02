@@ -39,16 +39,16 @@ def test_codes_are_translated_and_missing_history_is_counted():
         riesgo={"items": [{"used_volatility_fallback": True}, {"used_volatility_fallback": False}]},
         retorno={
             "bucket_rows": [
-                {"bucket_key": "equity_beta", "label": "Equity beta", "basis_reference": "static:cedear_usa_usd"},
-                {"bucket_key": "liquidity_ars", "basis_reference": "macro:badlar_privada_latest_annual_rate"},
+                {"label": "Bonos CER", "assumption": "Inflación más 5%", "real_expected_return_pct": 5.0},
+                {"label": "Caución"},
             ]
         },
     )
 
     assert page["activos_sin_historial"] == 1
-    assert [(row["label"], row["origen"]) for row in page["retorno"]["bloques"]] == [
-        ("Acciones, CEDEARs y ETF", "Supuesto fijo de la app"),
-        ("Caución y fondos comunes", "Tasa BADLAR"),
+    assert [(row["label"], row["origen"], row["real"]) for row in page["retorno"]["bloques"]] == [
+        ("Bonos CER", "Inflación más 5%", 5.0),
+        ("Caución", "-", None),
     ]
 
 

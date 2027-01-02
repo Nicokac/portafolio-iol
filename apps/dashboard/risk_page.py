@@ -4,17 +4,6 @@ from typing import Dict, List
 from apps.core.services.analytics_v2.helpers import get_loss_pct, to_usd_change
 from apps.dashboard.strategy_summary import COUNTRY_LABELS, get_fragility_level
 
-BUCKET_LABELS = {
-    "equity_beta": "Acciones, CEDEARs y ETF",
-    "fixed_income_ar": "Renta fija argentina",
-    "liquidity_ars": "Caución y fondos comunes",
-}
-# Origen de cada retorno, segun el prefijo del codigo de referencia.
-REFERENCE_LABELS = {
-    "static": "Supuesto fijo de la app",
-    "macro": "Tasa BADLAR",
-    "benchmark": "Historial del índice de referencia",
-}
 WORST_ASSETS_LIMIT = 5
 
 
@@ -61,11 +50,11 @@ def build_riesgo_page(
             "real": retorno.get("real_expected_return_pct"),
             "bloques": [
                 {
-                    "label": BUCKET_LABELS.get(row.get("bucket_key"), row.get("label")),
+                    "label": row.get("label"),
                     "peso": row.get("weight_pct"),
                     "retorno": row.get("expected_return_pct"),
-                    "aporte": row.get("contribution_relative_pct"),
-                    "origen": _reference_label(row.get("basis_reference")),
+                    "real": row.get("real_expected_return_pct"),
+                    "origen": row.get("assumption") or "-",
                 }
                 for row in retorno.get("bucket_rows", [])
             ],
@@ -108,7 +97,3 @@ def _worst_assets(by_asset: List[Dict], usd_ars_change: float) -> List[Dict]:
         ]
     losers = [item for item in by_asset if (item.get("estimated_impact_money") or 0) < 0]
     return sorted(losers, key=lambda item: item["estimated_impact_money"])[:WORST_ASSETS_LIMIT]
-
-
-def _reference_label(reference: str | None) -> str:
-    return REFERENCE_LABELS.get(str(reference or "").split(":", 1)[0], "-")

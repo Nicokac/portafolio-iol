@@ -1,39 +1,47 @@
+from datetime import date, timedelta
 from types import SimpleNamespace
 
-import pandas as pd
+import pytest
+from django.utils import timezone
 
+from apps.core.models import BenchmarkSnapshot
 from apps.core.services.analytics_v2.expected_return_service import ExpectedReturnService
 from apps.core.services.analytics_v2.schemas import NormalizedPosition
+from apps.core.services.benchmark_series_service import BenchmarkSeriesService
+from apps.core.services.flujos_externos import get_tasa_caucion
+from apps.operaciones_iol.models import ImportacionMovimientos, MovimientoCaucion
+
+HISTORY = {"annual_return_pct": 8.0, "since": date(2000, 1, 7)}
 
 
-def _make_position(symbol, market_value, *, asset_type, sector="Tecnologia", bucket="Growth", patrimonial_type="Equity"):
+def _position(symbol, value=100, *, asset_type="equity", sector="Tecnologia", currency="ARS"):
     return NormalizedPosition(
         symbol=symbol,
         description=symbol,
-        market_value=float(market_value),
+        market_value=float(value),
         weight_pct=0.0,
         sector=sector,
         country="USA",
         asset_type=asset_type,
-        strategic_bucket=bucket,
-        patrimonial_type=patrimonial_type,
-        currency="ARS",
-        gain_pct=0.0,
-        gain_money=0.0,
+        currency=currency,
     )
+
+
+def _calculate(positions, context=None, *, history=HISTORY, caucion=None):
+    return ExpectedReturnService(
+        positions_loader=SimpleNamespace(_load_patrimonio_positions=lambda: positions),
+        benchmark_service=SimpleNamespace(get_long_term_return=lambda key: history),
+        macro_service=SimpleNamespace(get_context_summary=lambda: context or {}),
+        caucion_rate_loader=lambda: caucion,
+    ).calculate()
+
+
+def _by_bucket(result):
+    return {item["bucket_key"]: item for item in result["by_bucket"]}
 
 
 def test_expected_return_service_handles_empty_portfolio():
-    service = ExpectedReturnService(
-        positions_loader=SimpleNamespace(_load_current_positions=lambda: []),
-        benchmark_service=SimpleNamespace(
-            build_daily_returns=lambda *args, **kwargs: pd.Series(dtype=float),
-            build_weekly_returns=lambda *args, **kwargs: pd.Series(dtype=float),
-        ),
-        macro_service=SimpleNamespace(get_context_summary=lambda: {}),
-    )
-
-    result = service.calculate()
+    result = _calculate([])
 
     assert result["expected_return_pct"] is None
     assert result["real_expected_return_pct"] is None
@@ -42,149 +50,119 @@ def test_expected_return_service_handles_empty_portfolio():
     assert result["metadata"]["confidence"] == "low"
 
 
-def test_expected_return_service_builds_weighted_bucket_baseline_with_fallbacks():
+@pytest.mark.parametrize(
+    ("position", "bucket"),
+    [
+        (_position("AAPL"), "equity_beta"),
+        (_position("EE.UU.", currency="USD"), "equity_beta"),
+        (_position("GD30", asset_type="bond", sector="Soberano"), "fixed_income_ar"),
+        (_position("TZXM7", asset_type="bond", sector="CER"), "fixed_income_cer"),
+        (_position("TX26", asset_type="bond", sector="unknown"), "fixed_income_cer"),
+        (_position("S31G6", asset_type="bond", sector="unknown"), "fixed_income_ars"),
+        (_position("ADBAICA", asset_type="fci", sector="Cash Mgmt"), "funds_ars"),
+        (_position("IOLDOLD", asset_type="fci", currency="USD"), "funds_usd"),
+        (_position("CAUCIÓN COLOCADORA", asset_type="cash"), "liquidity_ars"),
+        (_position("Efectivo en dólares", asset_type="cash", currency="USD"), "cash_usd"),
+    ],
+)
+def test_cada_activo_va_al_grupo_que_le_corresponde(position, bucket):
+    assert list(_by_bucket(_calculate([position]))) == [bucket]
+
+
+def test_cada_grupo_usa_su_referencia_y_el_total_las_pondera():
     positions = [
-        _make_position("AAPL", 600, asset_type="equity"),
-        _make_position("GD30", 300, asset_type="bond", sector="Soberano", bucket="Argentina", patrimonial_type="Bond"),
-        _make_position("ADBAICA", 100, asset_type="fci", sector="Cash Mgmt", bucket="Liquidez", patrimonial_type="FCI"),
+        _position("SPY", 500),
+        _position("GD30", 200, asset_type="bond", sector="Soberano"),
+        _position("TZXM7", 100, asset_type="bond", sector="CER"),
+        _position("ADBAICA", 100, asset_type="fci"),
+        _position("CAUCIÓN COLOCADORA", 100, asset_type="cash"),
     ]
-    benchmark_service = SimpleNamespace(
-        build_daily_returns=lambda key, dates: pd.Series([0.001] * 210) if key == "cedear_usa" else pd.Series(dtype=float),
-        build_weekly_returns=lambda key, dates: pd.Series(dtype=float),
+    result = _calculate(positions, {"uva_annualized_pct_30d": 25.0, "riesgo_pais_arg": 600}, caucion=20.0)
+    buckets = _by_bucket(result)
+
+    # 8% en dolares con 2,5% de inflacion de EE.UU.; los bonos, 4% mas la mitad de 6%.
+    assert buckets["equity_beta"]["real_expected_return_pct"] == pytest.approx(5.37, abs=0.01)
+    assert buckets["fixed_income_ar"]["real_expected_return_pct"] == pytest.approx(4.39, abs=0.01)
+    assert buckets["fixed_income_cer"]["expected_return_pct"] == pytest.approx(31.25)
+    assert buckets["funds_ars"]["real_expected_return_pct"] == 0.0
+    assert buckets["liquidity_ars"]["expected_return_pct"] == 20.0
+    assert result["expected_return_pct"] == pytest.approx(
+        sum(item["weight_pct"] / 100 * item["expected_return_pct"] for item in buckets.values()), abs=0.02
     )
-    macro_service = SimpleNamespace(
-        get_context_summary=lambda: {
-            "badlar_privada": 30.0,
-            "ipc_nacional_variation_yoy": 20.0,
-        }
-    )
-    service = ExpectedReturnService(
-        positions_loader=SimpleNamespace(_load_current_positions=lambda: positions),
-        benchmark_service=benchmark_service,
-        macro_service=macro_service,
-    )
-
-    result = service.calculate()
-
-    buckets = {item["bucket_key"]: item for item in result["by_bucket"]}
-    assert set(buckets) == {"equity_beta", "fixed_income_ar", "liquidity_ars"}
-    assert buckets["equity_beta"]["weight_pct"] == 60.0
-    assert buckets["fixed_income_ar"]["weight_pct"] == 30.0
-    assert buckets["liquidity_ars"]["weight_pct"] == 10.0
-    assert buckets["equity_beta"]["basis_reference"].startswith("benchmark:cedear_usa")
-    assert buckets["fixed_income_ar"]["basis_reference"] == "static:bonos_ar_usd"
-    assert buckets["liquidity_ars"]["basis_reference"] == "macro:badlar_privada_latest_annual_rate"
-    assert result["expected_return_pct"] is not None
-    assert result["real_expected_return_pct"] is not None
-    assert result["metadata"]["confidence"] == "medium"
-    assert "expected_return_fallback:fixed_income_ar:insufficient_benchmark_history" in result["metadata"]["warnings"]
-
-
-def test_expected_return_service_warns_when_inflation_reference_is_missing():
-    positions = [_make_position("SPY", 1000, asset_type="equity")]
-    benchmark_service = SimpleNamespace(
-        build_daily_returns=lambda key, dates: pd.Series([0.001] * 210),
-        build_weekly_returns=lambda key, dates: pd.Series(dtype=float),
-    )
-    service = ExpectedReturnService(
-        positions_loader=SimpleNamespace(_load_current_positions=lambda: positions),
-        benchmark_service=benchmark_service,
-        macro_service=SimpleNamespace(get_context_summary=lambda: {}),
-    )
-
-    result = service.calculate()
-
-    assert result["expected_return_pct"] is not None
-    assert result["real_expected_return_pct"] is None
-    assert "missing_inflation_reference" in result["metadata"]["warnings"]
-    assert result["metadata"]["confidence"] == "medium"
-
-
-def test_expected_return_service_prefers_uva_for_real_return_reference():
-    positions = [_make_position("SPY", 1000, asset_type="equity")]
-    benchmark_service = SimpleNamespace(
-        build_daily_returns=lambda key, dates: pd.Series([0.001] * 210),
-        build_weekly_returns=lambda key, dates: pd.Series(dtype=float),
-    )
-    service = ExpectedReturnService(
-        positions_loader=SimpleNamespace(_load_current_positions=lambda: positions),
-        benchmark_service=benchmark_service,
-        macro_service=SimpleNamespace(
-            get_context_summary=lambda: {
-                "uva_annualized_pct_30d": 45.0,
-                "ipc_nacional_variation_yoy": 20.0,
-            }
-        ),
-    )
-
-    result = service.calculate()
-
-    assert result["expected_return_pct"] is not None
-    assert result["real_expected_return_pct"] is not None
-    assert "macro:uva_annualized_pct_30d" in result["metadata"]["limitations"]
-
-
-def test_expected_return_service_uses_weekly_benchmark_when_daily_is_short():
-    positions = [_make_position("SPY", 1000, asset_type="equity")]
-    benchmark_service = SimpleNamespace(
-        build_daily_returns=lambda key, dates: pd.Series([0.001] * 10),
-        build_weekly_returns=lambda key, dates: pd.Series([0.01] * 45),
-    )
-    service = ExpectedReturnService(
-        positions_loader=SimpleNamespace(_load_current_positions=lambda: positions),
-        benchmark_service=benchmark_service,
-        macro_service=SimpleNamespace(
-            get_context_summary=lambda: {
-                "ipc_nacional_variation_yoy": 20.0,
-            }
-        ),
-    )
-
-    result = service.calculate()
-
-    assert result["by_bucket"][0]["basis_reference"].startswith("benchmark:cedear_usa:weekly_trailing_45")
-    assert result["metadata"]["confidence"] == "high"
-
-
-def test_expected_return_service_returns_high_confidence_without_fallbacks():
-    positions = [
-        _make_position("AAPL", 700, asset_type="equity"),
-        _make_position("ADBAICA", 300, asset_type="fci", sector="Cash Mgmt", bucket="Liquidez", patrimonial_type="FCI"),
-    ]
-    benchmark_service = SimpleNamespace(
-        build_daily_returns=lambda key, dates: pd.Series([0.001] * 210),
-        build_weekly_returns=lambda key, dates: pd.Series(dtype=float),
-    )
-    macro_service = SimpleNamespace(
-        get_context_summary=lambda: {
-            "badlar_privada": 28.0,
-            "ipc_nacional_variation_yoy": 20.0,
-        }
-    )
-    service = ExpectedReturnService(
-        positions_loader=SimpleNamespace(_load_current_positions=lambda: positions),
-        benchmark_service=benchmark_service,
-        macro_service=macro_service,
-    )
-
-    result = service.calculate()
-    buckets = {item["bucket_key"]: item for item in result["by_bucket"]}
-
-    assert buckets["equity_beta"]["basis_reference"].startswith("benchmark:cedear_usa:daily_trailing_210")
-    assert buckets["liquidity_ars"]["basis_reference"] == "macro:badlar_privada_latest_annual_rate"
-    assert sum(item["weight_pct"] for item in result["by_bucket"]) == 100.0
+    assert buckets["equity_beta"]["assumption"] == "Bolsa de EE.UU. desde 2000: 8,0% en dólares"
     assert result["metadata"]["confidence"] == "high"
     assert result["metadata"]["warnings"] == []
 
 
+def test_sin_referencias_usa_supuestos_fijos_y_baja_la_confianza():
+    positions = [
+        _position("SPY"),
+        _position("GD30", asset_type="bond", sector="Soberano"),
+        _position("CAUCIÓN COLOCADORA", asset_type="cash"),
+    ]
+    result = _calculate(positions, {"ipc_nacional_variation_yoy": 20.0}, history=None)
+    buckets = _by_bucket(result)
+
+    assert buckets["equity_beta"]["basis_reference"] == "static:cedear_usa_usd"
+    assert buckets["fixed_income_ar"]["basis_reference"] == "static:bonos_ar_usd"
+    assert buckets["liquidity_ars"]["basis_reference"] == "static:caucion_rate_fallback"
+    assert result["metadata"]["confidence"] == "medium"
+    assert "ipc_nacional_variation_yoy" in result["metadata"]["limitations"]
+
+
+def test_sin_cauciones_recientes_usa_badlar():
+    result = _calculate([_position("CAUCIÓN", asset_type="cash")], {"badlar_privada": 24.0})
+
+    assert result["by_bucket"][0]["assumption"] == "Tasa BADLAR"
+    assert result["expected_return_pct"] == 24.0
+
+
+def test_sin_inflacion_no_hay_retorno_real_y_lo_que_depende_de_ella_no_pesa():
+    result = _calculate([_position("SPY"), _position("ADBAICA", 300, asset_type="fci")])
+
+    assert result["real_expected_return_pct"] is None
+    assert result["expected_return_pct"] == 8.0
+    assert "missing_inflation_reference" in result["metadata"]["warnings"]
+    assert result["metadata"]["confidence"] == "medium"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("years", "expected"), [(20, 7.18), (5, None)])
+def test_el_largo_plazo_pide_diez_anios_de_historia(years, expected):
+    for fecha, price in ((date(2000, 1, 7), 100), (date(2000 + years, 1, 7), 400)):
+        BenchmarkSnapshot.objects.create(
+            benchmark_key="cedear_usa", symbol="SPY", source="alpha_vantage", interval="weekly_adjusted",
+            fecha=fecha, close=1, adjusted_close=price,
+        )
+
+    result = BenchmarkSeriesService().get_long_term_return("cedear_usa")
+
+    if expected is None:
+        assert result is None
+    else:
+        assert result["annual_return_pct"] == pytest.approx(expected, abs=0.01)
+
+
+@pytest.mark.django_db
+def test_la_tasa_de_caucion_pesa_por_plata_y_dias_y_necesita_cauciones_recientes():
+    hoy = timezone.localdate()
+    assert get_tasa_caucion() is None
+    ImportacionMovimientos.objects.create(
+        desde=hoy - timedelta(days=200), hasta=hoy, con_cauciones=True
+    )
+    # Diez dias al 0,5%: renovada todo el anio da 1,005 ** 36,5.
+    for tipo, dias, monto in (("COLOCACION", 20, 1000), ("LIQUIDACION", 10, 1005)):
+        MovimientoCaucion.objects.create(
+            tipo=getattr(MovimientoCaucion.Tipo, tipo), fecha=hoy - timedelta(days=dias), monto=monto, moneda="ARS", numero=1
+        )
+
+    assert get_tasa_caucion() == pytest.approx((1.005**36.5 - 1) * 100)
+    assert get_tasa_caucion(dias=5) is None
+
+
 def test_expected_return_service_build_recommendation_signals_detects_real_weak_and_liquidity_drag():
     service = ExpectedReturnService(
-        positions_loader=SimpleNamespace(_load_current_positions=lambda: []),
-        benchmark_service=SimpleNamespace(
-            build_daily_returns=lambda *args, **kwargs: pd.Series(dtype=float),
-            build_weekly_returns=lambda *args, **kwargs: pd.Series(dtype=float),
-        ),
-        macro_service=SimpleNamespace(get_context_summary=lambda: {}),
+        positions_loader=SimpleNamespace(_load_patrimonio_positions=lambda: []),
     )
     service.calculate = lambda: {
         "expected_return_pct": 11.5,
@@ -213,12 +191,7 @@ def test_expected_return_service_build_recommendation_signals_detects_real_weak_
 
 def test_expected_return_service_build_recommendation_signals_detects_nominal_weak_when_real_is_missing():
     service = ExpectedReturnService(
-        positions_loader=SimpleNamespace(_load_current_positions=lambda: []),
-        benchmark_service=SimpleNamespace(
-            build_daily_returns=lambda *args, **kwargs: pd.Series(dtype=float),
-            build_weekly_returns=lambda *args, **kwargs: pd.Series(dtype=float),
-        ),
-        macro_service=SimpleNamespace(get_context_summary=lambda: {}),
+        positions_loader=SimpleNamespace(_load_patrimonio_positions=lambda: []),
     )
     service.calculate = lambda: {
         "expected_return_pct": 10.0,
@@ -240,12 +213,7 @@ def test_expected_return_service_build_recommendation_signals_detects_nominal_we
 
 def test_expected_return_service_build_recommendation_signals_returns_empty_for_empty_buckets():
     service = ExpectedReturnService(
-        positions_loader=SimpleNamespace(_load_current_positions=lambda: []),
-        benchmark_service=SimpleNamespace(
-            build_daily_returns=lambda *args, **kwargs: pd.Series(dtype=float),
-            build_weekly_returns=lambda *args, **kwargs: pd.Series(dtype=float),
-        ),
-        macro_service=SimpleNamespace(get_context_summary=lambda: {}),
+        positions_loader=SimpleNamespace(_load_patrimonio_positions=lambda: []),
     )
     service.calculate = lambda: {"by_bucket": []}
 
@@ -254,12 +222,7 @@ def test_expected_return_service_build_recommendation_signals_returns_empty_for_
 
 def test_expected_return_service_build_recommendation_signals_skips_when_thresholds_are_not_met():
     service = ExpectedReturnService(
-        positions_loader=SimpleNamespace(_load_current_positions=lambda: []),
-        benchmark_service=SimpleNamespace(
-            build_daily_returns=lambda *args, **kwargs: pd.Series(dtype=float),
-            build_weekly_returns=lambda *args, **kwargs: pd.Series(dtype=float),
-        ),
-        macro_service=SimpleNamespace(get_context_summary=lambda: {}),
+        positions_loader=SimpleNamespace(_load_patrimonio_positions=lambda: []),
     )
     service.calculate = lambda: {
         "expected_return_pct": 15.0,
