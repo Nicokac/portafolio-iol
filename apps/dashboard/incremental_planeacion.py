@@ -173,6 +173,7 @@ def get_decision_engine_summary(
             preferred_proposal,
             capital_amount=capital_amount,
             macro_state=macro_state,
+            monthly_plan=monthly_plan,
         )
         recommendation_context = _build_decision_recommendation_context(portfolio_scope)
         strategy_bias = _build_decision_strategy_bias(recommendation_context)
@@ -230,6 +231,7 @@ def get_decision_engine_summary(
             parking_signal=parking_signal,
             market_history_signal=market_history_signal,
             operation_execution_signal=operation_execution_signal,
+            leaves_in_liquidity=verdict["key"] == "liquidity",
         )
         tracking_payload = _build_decision_tracking_payload(
             preferred_proposal=preferred_proposal,

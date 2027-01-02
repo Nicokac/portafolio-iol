@@ -135,12 +135,17 @@ def apply_risk_and_stress_rules(candidates: dict, avoided_blocks: dict, analytic
         boost(candidates, "dividend", Decimal("1"), "mejora resiliencia y flujo pasivo", signal="stress_fragility_high", source="stress_fragility")
 
 
+def is_liquidity_excess(recommendation: dict) -> bool:
+    recommendation_type = str(recommendation.get("tipo") or "").lower()
+    return "expected_return_liquidity_drag" in recommendation_type or recommendation_type == "liquidez_excesiva"
+
+
 def apply_recommendation_rules(candidates: dict, avoided_blocks: dict, analytics: dict) -> None:
     for recommendation in analytics.get("recommendations", []):
         recommendation_type = str(recommendation.get("tipo") or "").lower()
         evidence = recommendation.get("evidence") or {}
 
-        if "expected_return_liquidity_drag" in recommendation_type or recommendation_type == "liquidez_excesiva":
+        if is_liquidity_excess(recommendation):
             penalize(candidates, "liquidity_ars", Decimal("4"), "la liquidez ya baja el retorno esperado", signal="expected_return_liquidity_drag", source="recommendation_engine", block=True)
             boost(candidates, "global_index", Decimal("1"), "redirige flujos desde liquidez excedente", signal="expected_return_liquidity_drag", source="recommendation_engine")
             boost(candidates, "defensive", Decimal("1"), "usa el nuevo capital para diversificar en lugar de dejarlo en caja", signal="expected_return_liquidity_drag", source="recommendation_engine")
@@ -193,16 +198,7 @@ def boost(
     candidate = candidates.get(bucket)
     if not candidate:
         return
-    candidate["score"] += points
-    candidate["reasons"].append(reason)
-    candidate["score_breakdown"]["positive_signals"].append(
-        {
-            "signal": signal,
-            "impact": f"+{float(points):.2f}",
-            "source": source,
-            "reason": reason,
-        }
-    )
+    _add_signal(candidate, "positive_signals", points, reason, signal=signal, source=source)
 
 
 def penalize(
@@ -218,17 +214,26 @@ def penalize(
     candidate = candidates.get(bucket)
     if not candidate:
         return
-    candidate["score"] -= points
-    candidate["reasons"].append(reason)
-    candidate["score_breakdown"]["negative_signals"].append(
-        {
-            "signal": signal,
-            "impact": f"-{float(points):.2f}",
-            "source": source,
-            "reason": reason,
-        }
-    )
+    _add_signal(candidate, "negative_signals", points, reason, signal=signal, source=source)
     candidate["blocked"] = candidate["blocked"] or block
+
+
+def _add_signal(candidate: dict, kind: str, points: Decimal, reason: str, *, signal: str, source: str) -> None:
+    """Suma o resta una señal. Si otra fuente ya trajo el mismo motivo, cuenta solo la de mayor peso."""
+    sign = 1 if kind == "positive_signals" else -1
+    signals = candidate["score_breakdown"][kind]
+    row = {"signal": signal, "impact": f"{float(points * sign):+.2f}", "source": source, "reason": reason}
+    repeated = next((item for item in signals if item["signal"] == signal), None)
+    if repeated is None:
+        signals.append(row)
+        candidate["reasons"].append(reason)
+        candidate["score"] += points * sign
+        return
+    previous = abs(Decimal(repeated["impact"]))
+    if points > previous:
+        candidate["score"] += (points - previous) * sign
+        candidate["reasons"][candidate["reasons"].index(repeated["reason"])] = reason
+        repeated.update(row)
 
 
 def select_recommended_candidates(candidates: dict[str, dict], *, max_recommended_blocks: int) -> list[dict]:

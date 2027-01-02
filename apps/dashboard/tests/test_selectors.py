@@ -2656,6 +2656,9 @@ class TestDashboardSelectors(TestCase):
         }
 
         class DummyMonthlyAllocationService:
+            def __init__(self, **kwargs):
+                pass
+
             def build_plan(self, capital_amount):
                 assert capital_amount == 400000
                 return expected_plan

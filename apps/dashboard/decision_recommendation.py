@@ -258,6 +258,7 @@ def _build_decision_preferred_proposal(
         return {
             "proposal_key": item.get("proposal_key"),
             "proposal_label": item.get("proposal_label") or item.get("label"),
+            "source_key": item.get("source_key"),
             "source_label": item.get("source_label"),
             "comparison_score": _coerce_optional_float(item.get("comparison_score")),
             "purchase_plan": list(item.get("purchase_plan") or []),

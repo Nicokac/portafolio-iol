@@ -1003,7 +1003,7 @@ class TestDashboardView:
         assert 'Comparar alternativas' in body
         assert 'KO · 150000, MCD · 150000' in body
         assert 'KO' in body
-        assert 'Antes y después de comprar' in body
+        assert 'Antes y después del aporte' in body
         assert 'La compra reduce la fragilidad del portafolio.' in body
         assert 'Retorno esperado' in body
         assert 'Fragilidad' in body

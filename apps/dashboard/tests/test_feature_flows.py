@@ -234,7 +234,7 @@ class TestDashboardFeatureFlows:
         assert 'id="planeacion-motivos"' in content
         assert "Ejecutar decisi\u00f3n" not in content
         assert "Comparar alternativas" in content
-        assert "Antes y después de comprar" in content
+        assert "Antes y después del aporte" in content
         assert "Variantes de la propuesta" in content
         assert "Propuestas guardadas" in content
         assert "Checklist de adopci\u00f3n de propuesta incremental" not in content

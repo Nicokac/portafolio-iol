@@ -911,3 +911,24 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - la volatilidad no distingue si un activo cae junto con la bolsa o por motivos propios
 - el reparto por volatilidad se usa solo para ordenar candidatos; Riesgo avanzado sigue mostrando la misma caida para todo un tipo de activo
+
+---
+
+## D-031 - Los objetivos deciden a donde va el aporte mensual
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- el aporte va primero a los grupos que estan fuera de rango por falta. Con todo en rango, o si sobra aporte, se reparte segun lo que le falta a cada grupo una vez sumado el aporte
+- un grupo que supera su objetivo por mas de la tolerancia no recibe nada
+- los puntos por señales solo eligen entre los bloques de un mismo grupo. Un motivo que llega por dos fuentes cuenta una vez, con el mayor peso
+- liquidez es caucion, efectivo y fondos de liquidez. Si todo el aporte va ahi, Planeación dice cuanto dejar en caucion en lugar de sugerir una compra
+- Europa cuenta junto con EE.UU.: el grupo se llama "EE.UU. y Europa" en Estrategia, Objetivos y Planeación
+- un plan cargado a mano se evalua igual, aunque no siga los objetivos
+
+### Riesgo aceptado
+
+- Argentina y emergentes tienen un solo bloque: si les falta, reciben aporte aunque las señales de riesgo esten en contra. La compra igual tiene que mejorar la cartera para que Planeación diga "Comprar"
+- sin cartera cargada se usa el reparto anterior, por puntos

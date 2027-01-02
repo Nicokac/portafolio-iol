@@ -12,6 +12,7 @@ from apps.core.services.analytics_v2 import (
     StressFragilityService,
 )
 from apps.core.services.analytics_v2.schemas import NormalizedPosition
+from apps.core.services.fci_classification import is_liquidity_symbol
 from apps.core.services.monthly_allocation_service import MonthlyAllocationService
 
 
@@ -315,9 +316,8 @@ class CandidateAssetRankingService:
 
     @staticmethod
     def _is_liquidity_like(position: NormalizedPosition) -> bool:
-        asset_type = str(position.asset_type or "").lower()
-        currency = str(position.currency or "").upper()
-        return asset_type in {"cash", "fci"} or currency == "ARS"
+        """Caucion, efectivo y fondos de liquidez. Un bono o un fondo de inversion en pesos no es liquidez."""
+        return str(position.asset_type or "").lower() == "cash" or is_liquidity_symbol(position.symbol)
 
     @staticmethod
     def _is_tech_like(position: NormalizedPosition) -> bool:

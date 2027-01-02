@@ -13,6 +13,7 @@ def _build_decision_explanation(
     parking_signal: Dict | None = None,
     market_history_signal: Dict | None = None,
     operation_execution_signal: Dict | None = None,
+    leaves_in_liquidity: bool = False,
 ) -> list[str]:
     recommendation_block = recommendation.get("block") or "el bloque sugerido"
     recommendation_reason = recommendation.get("reason") or "es la prioridad más clara del mes"
@@ -28,6 +29,13 @@ def _build_decision_explanation(
         "negative": "Comprar empeora el retorno, la fragilidad y el peor escenario.",
         "mixed": "Comprar mejora algunas métricas de la cartera y empeora otras.",
     }.get(str(expected_impact.get("status") or ""), "No hay un impacto claro de la compra sobre la cartera.")
+
+    if leaves_in_liquidity:
+        return [
+            f"{recommendation_block}: {str(recommendation_reason).rstrip('.')}.",
+            str(macro_state.get("summary") or "El contexto macro no cambia la decisión."),
+            impact_line.replace("Comprar", "Dejar el aporte en liquidez").replace("de la compra", "del aporte"),
+        ]
 
     bullets = [
         f"Bloque a reforzar: {recommendation_block}. Motivo: {str(recommendation_reason).rstrip('.')}.",

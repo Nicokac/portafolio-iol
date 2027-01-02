@@ -50,6 +50,11 @@
                 {% if decision.verdict.leftover >= 1 %}
                 <div class="small text-muted mt-1">Sobran {{ decision.verdict.leftover|currency:0 }} sin asignar.</div>
                 {% endif %}
+                {% if decision.verdict.to_liquidity %}
+                <p class="mt-2 mb-0">Dejá los {{ decision.verdict.to_liquidity|currency:0 }} restantes en caución o en un FCI de liquidez.</p>
+                {% endif %}
+                {% elif decision.verdict.key == 'liquidity' %}
+                <p class="mt-2 mb-0">Dejá los {{ decision.verdict.capital_amount|currency:0 }} en caución o en un FCI de liquidez. No hace falta comprar nada este mes.</p>
                 {% else %}
                 <p class="mt-2 mb-0">Dejá los {{ decision.verdict.capital_amount|currency:0 }} en caución o en un FCI de liquidez y {{ decision.verdict.next_step }}.</p>
                 {% endif %}
@@ -57,7 +62,7 @@
                 <h2 class="h3 mb-1">{% if decision.preferred_proposal %}{{ decision.preferred_proposal.proposal_label }}{% else %}Sin compra sugerida{% endif %}</h2>
                 <p class="mb-0">{% if decision.preferred_proposal %}{{ decision.preferred_proposal.purchase_summary }}{% else %}No hay propuesta dominante.{% endif %}</p>
                 {% endif %}
-                {% if decision.verdict.key != 'no_buy' %}
+                {% if decision.verdict.key != 'no_buy' and decision.verdict.key != 'liquidity' %}
                 <div class="small text-muted mt-2">Confianza: {{ decision.confidence|default:"Baja" }} · Puntaje: {{ decision.score|default:0 }}/100</div>
                 {% if decision.execution_gate.has_blocker %}
                 <div class="alert alert-warning small mt-3 mb-0">
@@ -83,7 +88,7 @@
 
             <div class="row g-4 mt-0">
                 <div class="col-lg-6" id="planeacion-compra-evaluada">
-                    <h3 class="h6 mb-2">{% if decision.verdict.key == 'no_buy' %}La mejor compra que se evaluó{% else %}Qué cambia con esta compra{% endif %}</h3>
+                    <h3 class="h6 mb-2">{% if decision.verdict.key == 'no_buy' %}La mejor compra que se evaluó{% elif decision.verdict.key == 'liquidity' %}Qué cambia al dejarlo en liquidez{% else %}Qué cambia con esta compra{% endif %}</h3>
                     {% if decision.verdict.key == 'no_buy' and decision.verdict.alternative %}
                     <ul class="mb-2 ps-3">
                         {% for item in decision.verdict.alternative.purchase_plan %}
@@ -134,6 +139,7 @@
                     {% for action in decision.action_suggestions %}
                     {% if action.type != 'operation_execution' %}<p class="mb-2"><strong>{{ action.message }}.</strong> {{ action.suggestion }}</p>{% endif %}
                     {% endfor %}
+                    {% if decision.verdict.key != 'liquidity' %}
                     <div class="row g-4">
                         <div class="col-lg-6">
                             <h3 class="h6 mb-2">Bloque a reforzar</h3>
@@ -167,6 +173,7 @@
                             {% endfor %}
                         </div>
                     </div>
+                    {% endif %}
                     {% if decision.preferred_proposal %}
                     {% if decision.preferred_proposal.priority_tone == 'warning' or decision.preferred_proposal.parking_note %}
                     <p class="mt-3 mb-0"><span class="badge bg-warning text-dark">{{ decision.preferred_proposal.priority_label }}</span> {{ decision.preferred_proposal.proposal_label }}</p>
@@ -231,9 +238,10 @@
                         <td><strong>{{ item.label }}</strong></td>
                         <td class="text-end" data-label="Monto">{{ item.suggested_amount|currency:0 }}</td>
                         <td class="text-end" data-label="% del aporte">{{ item.suggested_pct|floatformat:1 }}%</td>
-                        <td class="text-end" data-label="Puntaje">{{ item.score|floatformat:2 }}</td>
+                        <td class="text-end" data-label="Puntaje">{% if item.target_group and not item.chosen_by_score %}-{% else %}{{ item.score|floatformat:2 }}{% endif %}</td>
                         <td>
                             {{ item.reason|capfirst }}
+                            {% if not item.target_group or item.chosen_by_score %}
                             <details class="small mt-1">
                                 <summary class="text-muted">Detalle del puntaje</summary>
                                 <ul class="mb-0 mt-1 ps-3 text-muted">
@@ -245,6 +253,7 @@
                                     {% endfor %}
                                 </ul>
                             </details>
+                            {% endif %}
                         </td>
                     </tr>
                     {% empty %}
@@ -261,11 +270,13 @@
             {% endfor %}
         </ul>
         {% endif %}
+        {% if decision_engine_summary.verdict.key != 'liquidity' %}
         {% include 'dashboard/candidate_asset_ranking.html' %}
+        {% endif %}
         {% with sim=incremental_portfolio_simulation %}
-        <h3 class="h6 mb-2">Antes y después de comprar</h3>
+        <h3 class="h6 mb-2">Antes y después del aporte</h3>
         {% if sim.selected_candidates %}
-        <p class="small text-muted mb-2">Con {% for item in sim.selected_candidates %}{% if not forloop.first %}, {% endif %}{{ item.symbol }} {{ item.amount|currency:0 }}{% endfor %}. {{ sim.interpretation }}</p>
+        <p class="small text-muted mb-2">Con {% for item in sim.selected_candidates %}{% if not forloop.first %}, {% endif %}{{ item.symbol }} {{ item.amount|currency:0 }}{% endfor %}.{% if decision_engine_summary.verdict.key != 'liquidity' %} {{ sim.interpretation }}{% endif %}</p>
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0 planeacion-tabla">
                 <thead>
@@ -318,6 +329,7 @@
     <summary>Comparar alternativas <span>Otras formas de invertir el mismo aporte</span></summary>
     <div class="pt-3">
         <p class="small text-muted">Los cambios se miden en puntos frente a no comprar. En fragilidad conviene que baje; en peor escenario, un número negativo significa perder más.</p>
+        {% if decision_engine_summary.verdict.key != 'liquidity' %}
         <div class="card border-primary-subtle mb-4">
                     <div class="card-header bg-light">
                         <h5 class="mb-0">Variantes de la propuesta</h5>
@@ -594,6 +606,9 @@
                 </div>
                     </div>
                 </details>
+        {% else %}
+        <p>Todo el aporte va a liquidez: no hay variantes que comparar. Podés probar tu propio plan.</p>
+        {% endif %}
                 <details class="planeacion-detalle"{% if request.GET.manual_compare %} open{% endif %}>
                     <summary>Comparar tus propios planes</summary>
                     <div class="mt-3">

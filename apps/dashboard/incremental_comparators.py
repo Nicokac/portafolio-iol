@@ -160,7 +160,8 @@ def _build_comparable_candidate_blocks(monthly_plan: Dict, candidate_ranking: Di
     for block in monthly_plan.get("recommended_blocks", []):
         bucket = str(block.get("bucket") or "")
         candidates = by_block.get(bucket, {}).get("candidates", [])
-        if not candidates:
+        # En liquidez no hay activos que comparar.
+        if not candidates or bucket == "liquidity_ars":
             continue
         comparable_blocks.append(
             {

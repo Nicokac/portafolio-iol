@@ -5,7 +5,7 @@ from typing import Dict, List
 
 from django import forms
 
-from apps.dashboard.strategy_summary import build_objetivos
+from apps.dashboard.strategy_summary import DEVELOPED_LABEL, build_objetivos
 
 CAMPOS_OBJETIVO = ("liquidez_target", "usa_target", "argentina_target", "emerging_target")
 
@@ -17,7 +17,7 @@ def _campo_porcentaje(label: str) -> forms.DecimalField:
 
 class ObjetivosForm(forms.Form):
     liquidez_target = _campo_porcentaje("Liquidez")
-    usa_target = _campo_porcentaje("Estados Unidos")
+    usa_target = _campo_porcentaje(DEVELOPED_LABEL)
     argentina_target = _campo_porcentaje("Argentina")
     emerging_target = _campo_porcentaje("Mercados emergentes")
     max_single_position = _campo_porcentaje("Máximo por posición")

@@ -53,7 +53,7 @@ def test_objetivos_reports_excess_shortfall_and_in_range():
         )
     }
 
-    assert (rows["usa"]["actual"], rows["usa"]["estado"], rows["usa"]["monto"]) == (60.0, "sobra", 20.0)
+    assert (rows["usa"]["actual"], rows["usa"]["estado"], rows["usa"]["monto"]) == (65.0, "sobra", 25.0)
     assert (rows["liquidez"]["actual"], rows["liquidez"]["estado"]) == (10.0, "falta")
     assert rows["argentina"]["estado"] == "falta"
     assert (rows["emerging"]["actual"], rows["emerging"]["estado"]) == (5.0, "ok")

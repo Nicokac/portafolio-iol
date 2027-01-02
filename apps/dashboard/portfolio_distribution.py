@@ -4,6 +4,9 @@ from apps.core.services.account_valuation import normalize_currency as _normaliz
 from apps.parametros.models import ParametroActivo
 
 
+# Paises que cuentan para el objetivo de EE.UU. y Europa.
+DEVELOPED_COUNTRIES = ('USA', 'Europa')
+
 # Paises que cuentan para el objetivo de mercados emergentes.
 EMERGING_COUNTRIES = ('EM', 'Emergentes', 'China', 'Brasil', 'Latam')
 

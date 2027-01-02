@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 
 from django.utils import timezone
 
+from apps.core.services.fci_classification import is_liquidity_symbol
 from apps.dashboard.decision_engine_utils import _coerce_optional_float
 from apps.dashboard.decision_recommendation import (
     _build_decision_preferred_proposal,
@@ -219,9 +220,25 @@ def _build_decision_verdict(
     *,
     capital_amount: int | float,
     macro_state: Dict | None = None,
+    monthly_plan: Dict | None = None,
 ) -> Dict:
-    """Comprar solo si, con datos actuales, la compra mejora la cartera frente a dejarla como esta (puntaje 0)."""
+    """Comprar solo si, con datos actuales, la compra mejora la cartera frente a dejarla como esta (puntaje 0).
+
+    Si los objetivos mandan todo el aporte a liquidez no hay compra que evaluar. Un plan cargado a mano
+    por el usuario se evalua igual.
+    """
     proposal = preferred_proposal or {}
+    blocks = (monthly_plan or {}).get("recommended_blocks") or []
+    liquidity_block = next((item for item in blocks if item.get("bucket") == "liquidity_ars"), None)
+    if liquidity_block and len(blocks) == 1 and proposal.get("source_key") != "manual_plan":
+        return {
+            "key": "liquidity",
+            "label": "Dejar el aporte en liquidez",
+            "summary": f"{liquidity_block.get('label')}: {liquidity_block.get('reason')}.",
+            "capital_amount": capital_amount,
+            "next_step": "",
+            "alternative": None,
+        }
     score = _coerce_optional_float(proposal.get("comparison_score"))
     purchase_plan = list(proposal.get("purchase_plan") or [])
     spent = sum(float(item.get("amount") or 0) for item in purchase_plan)
@@ -260,6 +277,13 @@ def _build_decision_verdict(
             ).strip(),
             "next_step": "volvé a mirar esta página después de actualizar los datos",
         }
+    leftover = max(float(capital_amount) - spent, 0.0)
+    to_liquidity = 0.0
+    if any(is_liquidity_symbol(item.get("symbol")) for item in purchase_plan):
+        # Lo que no llega a una unidad tambien queda en caucion.
+        bought = [item for item in purchase_plan if not is_liquidity_symbol(item.get("symbol"))]
+        to_liquidity = float(capital_amount) - sum(float(item.get("amount") or 0) for item in bought)
+        purchase_plan, leftover = bought, 0.0
     return {
         **verdict,
         "key": "buy",
@@ -268,7 +292,8 @@ def _build_decision_verdict(
         "next_step": "",
         "alternative": None,
         "purchase_plan": purchase_plan,
-        "leftover": max(float(capital_amount) - spent, 0.0),
+        "leftover": leftover,
+        "to_liquidity": to_liquidity,
     }
 
 

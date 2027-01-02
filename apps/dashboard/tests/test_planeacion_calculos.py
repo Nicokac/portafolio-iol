@@ -249,3 +249,33 @@ def test_planeacion_conserva_el_aporte_elegido(client, django_user_model):
 
     assert 'name="aporte" type="text" inputmode="numeric" autocomplete="off" value="650000"' in content
     assert "El aporte mínimo es de $400.000" in warned
+
+
+LIQUIDITY_PLAN = {"recommended_blocks": [{"bucket": "liquidity_ars", "label": "Liquidez", "reason": "hoy es el 8,5%"}]}
+
+
+def test_si_los_objetivos_piden_liquidez_no_hay_compra_que_evaluar():
+    verdict = _build_decision_verdict(_proposal(0.69), capital_amount=400000, monthly_plan=LIQUIDITY_PLAN)
+
+    assert verdict["key"] == "liquidity"
+    assert verdict["summary"] == "Liquidez: hoy es el 8,5%."
+    # Sin candidatos para simular la respuesta es la misma.
+    assert _build_decision_verdict(None, capital_amount=400000, monthly_plan=LIQUIDITY_PLAN)["key"] == "liquidity"
+
+
+def test_un_plan_cargado_a_mano_se_evalua_aunque_falte_liquidez():
+    proposal = {**_proposal(0.3), "source_key": "manual_plan"}
+
+    assert _build_decision_verdict(proposal, capital_amount=400000, monthly_plan=LIQUIDITY_PLAN)["key"] == "buy"
+
+
+def test_si_una_parte_va_a_liquidez_no_se_muestra_como_compra():
+    proposal = {
+        **_proposal(0.3),
+        "purchase_plan": [{"symbol": "CAUCIÓN COLOCADORA", "amount": 300000}, {"symbol": "EEM", "amount": 95000}],
+    }
+
+    verdict = _build_decision_verdict(proposal, capital_amount=400000)
+
+    assert [item["symbol"] for item in verdict["purchase_plan"]] == ["EEM"]
+    assert (verdict["to_liquidity"], verdict["leftover"]) == (305000, 0)

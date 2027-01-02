@@ -4,6 +4,7 @@ from typing import Dict
 
 from apps.dashboard.monthly_contribution import MIN_MONTHLY_CONTRIBUTION
 from apps.core.services.candidate_asset_ranking_service import CandidateAssetRankingService
+from apps.core.services.fci_classification import is_liquidity_symbol
 from apps.core.services.incremental_portfolio_simulator import (
     IncrementalPortfolioSimulator,
     score_incremental_simulation,
@@ -55,11 +56,14 @@ from apps.dashboard.selector_cache import _get_cached_selector_result, _safe_per
 
 
 def get_monthly_allocation_plan(capital_amount: int | float = MIN_MONTHLY_CONTRIBUTION) -> Dict:
-    """Devuelve la propuesta mvp de asignacion mensual incremental."""
+    """Reparte el aporte segun los objetivos y elige los bloques dentro de cada grupo."""
+    # Lazy: selectors.py importa este modulo.
+    from apps.dashboard.selectors import get_objetivos_patrimonio
+
     cache_key = f"monthly_allocation_plan:{int(capital_amount)}"
 
     def build():
-        service = MonthlyAllocationService()
+        service = MonthlyAllocationService(objetivos_loader=get_objetivos_patrimonio)
         return service.build_plan(capital_amount)
 
     return _get_cached_selector_result(cache_key, build)
@@ -79,7 +83,10 @@ def get_candidate_asset_ranking(capital_amount: int | float = MIN_MONTHLY_CONTRI
             plan = [{"symbol": symbol, "amount": amount}]
             return score_incremental_simulation(simulator.simulate({"capital_amount": amount, "purchase_plan": plan}))
 
-        service = CandidateAssetRankingService(impact_scorer=score_impact)
+        service = CandidateAssetRankingService(
+            monthly_allocation_loader=get_monthly_allocation_plan,
+            impact_scorer=score_impact,
+        )
         ranking = service.build_ranking(capital_amount)
         return annotate_unit_prices(ranking, build_unit_prices(get_latest_portafolio_data()))
 
@@ -92,7 +99,8 @@ def get_operation_execution_feature_context(
     lookback_days: int = 180,
     symbol_limit: int = 3,
 ) -> Dict:
-    plan = list(purchase_plan or [])
+    # Dejar plata en caucion no es una compra: no hay precio ni costo que revisar.
+    plan = [item for item in purchase_plan or [] if not is_liquidity_symbol((item or {}).get("symbol"))]
     tracked_symbols = []
     for item in plan:
         symbol = str((item or {}).get("symbol") or "").strip().upper()

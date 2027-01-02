@@ -3,6 +3,8 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Dict
 
+from apps.core.services.fci_classification import is_liquidity_symbol
+
 from apps.dashboard.decision_engine_utils import _coerce_optional_float
 
 
@@ -212,6 +214,8 @@ def _annotate_preferred_proposal_with_execution_quality(
     purchase_rows = []
     for purchase in list(enriched.get("purchase_plan") or []):
         symbol = str((purchase or {}).get("symbol") or "").strip().upper()
+        if is_liquidity_symbol(symbol):
+            continue
         operation_row = rows_by_symbol.get(symbol)
         if operation_row:
             coverage_status = "covered"

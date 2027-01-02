@@ -19,16 +19,27 @@ from apps.core.services.monthly_allocation_rules import (
     boost,
     build_candidate_map,
     fallback_liquidity_candidate,
+    is_liquidity_excess,
     penalize,
     select_recommended_candidates,
     should_use_liquidity_fallback,
 )
+from apps.core.services.monthly_allocation_targets import (
+    TARGET_GROUP_BLOCKS,
+    describe_target,
+    split_by_targets,
+)
+
+
+def _join(labels: list[str]) -> str:
+    return " y ".join([", ".join(labels[:-1]), labels[-1]]) if len(labels) > 1 else labels[0]
 
 
 class MonthlyAllocationService:
     """Motor MVP de asignacion mensual incremental guiado por señales y analytics actuales."""
 
     DEFAULT_CRITERION = "rules_based_analytics_v2_mvp"
+    TARGETS_CRITERION = "targets_first"
     MAX_RECOMMENDED_BLOCKS = 3
     CANDIDATE_BLOCKS = {
         "defensive": {"label": "Defensivo / resiliente"},
@@ -36,7 +47,7 @@ class MonthlyAllocationService:
         "global_index": {"label": "Índice global"},
         "fixed_income_ar": {"label": "Renta fija AR"},
         "emerging": {"label": "Emergentes diversificados"},
-        "liquidity_ars": {"label": "Liquidez táctica ARS"},
+        "liquidity_ars": {"label": "Liquidez"},
     }
 
     def __init__(
@@ -49,6 +60,7 @@ class MonthlyAllocationService:
         risk_contribution_service: RiskContributionService | None = None,
         covariance_risk_contribution_service: CovarianceAwareRiskContributionService | None = None,
         recommendation_loader: Callable[[], list[dict]] | None = None,
+        objetivos_loader: Callable[[], list[dict]] | None = None,
     ):
         self.expected_return_service = expected_return_service or ExpectedReturnService()
         self.factor_exposure_service = factor_exposure_service or FactorExposureService()
@@ -59,6 +71,8 @@ class MonthlyAllocationService:
             covariance_risk_contribution_service or CovarianceAwareRiskContributionService()
         )
         self.recommendation_loader = recommendation_loader
+        # Filas de `build_objetivos`. Sin ellas, los puntos de cada bloque deciden todo el reparto.
+        self.objetivos_loader = objetivos_loader
 
     def build_plan(self, capital_amount: Decimal | int | float | str) -> dict:
         capital = self._coerce_capital(capital_amount)
@@ -69,7 +83,13 @@ class MonthlyAllocationService:
                 explanation="No se genera propuesta porque el capital incremental es cero o inválido.",
             )
 
+        objetivos = (self.objetivos_loader() if self.objetivos_loader is not None else None) or []
         analytics = self._load_analytics()
+        if objetivos and not any(row["key"] == "liquidez" and row["estado"] == "sobra" for row in objetivos):
+            # El objetivo manda: si la liquidez no sobra, no se puntúa como si hubiera que gastarla.
+            analytics["recommendations"] = [
+                item for item in analytics["recommendations"] if not is_liquidity_excess(item)
+            ]
         candidates = self._build_candidate_map()
         avoided_blocks: dict[str, dict] = {}
 
@@ -77,6 +97,10 @@ class MonthlyAllocationService:
         self._apply_expected_return_rules(candidates, analytics)
         self._apply_risk_and_stress_rules(candidates, avoided_blocks, analytics)
         self._apply_recommendation_rules(candidates, avoided_blocks, analytics)
+
+        shares = split_by_targets(capital, objetivos)
+        if shares:
+            return self._build_plan_by_targets(capital, shares, objetivos, candidates, avoided_blocks, analytics)
 
         use_liquidity_fallback = self._should_use_liquidity_fallback(analytics, avoided_blocks)
         recommended_candidates = [] if use_liquidity_fallback else self._select_recommended_candidates(candidates)
@@ -104,6 +128,82 @@ class MonthlyAllocationService:
             "explanation": explanation,
             "signals_considered": len(analytics.get("recommendations", [])),
         }
+
+    def _build_plan_by_targets(
+        self,
+        capital: Decimal,
+        shares: dict[str, Decimal],
+        objetivos: list[dict],
+        candidates: dict[str, dict],
+        avoided_blocks: dict[str, dict],
+        analytics: dict,
+    ) -> dict:
+        """Los objetivos deciden cuanto va a cada grupo; los puntos, que bloque se elige dentro de el."""
+        rows = {row["key"]: row for row in objetivos}
+        allocations = []
+        for key, amount in sorted(shares.items(), key=lambda item: -item[1]):
+            row = rows[key]
+            group = {bucket: candidates[bucket] for bucket in TARGET_GROUP_BLOCKS[key]}
+            chosen = self._select_recommended_candidates(group) or [
+                max(group.values(), key=lambda item: (item["score"], item["label"]))
+            ]
+            has_choice = len(group) > 1
+            amounts = (
+                self._allocate_amounts(amount, chosen)
+                if len(chosen) > 1
+                else [self._build_allocation(chosen[0], amount, amount)]
+            )
+            for item in amounts:
+                reason = describe_target(row)
+                if row["label"] != item["label"]:
+                    reason = f"{row['label']}: {reason}"
+                if has_choice:
+                    reason = f"{reason}. Dentro de ese grupo, {item['reason']}"
+                allocations.append(
+                    {
+                        **item,
+                        "suggested_pct": round(item["suggested_amount"] / float(capital) * 100.0, 2),
+                        "reason": reason,
+                        "target_group": key,
+                        # Con un solo bloque en el grupo no hubo nada que elegir por puntos.
+                        "chosen_by_score": has_choice,
+                    }
+                )
+
+        over_target = {
+            f"objetivo:{row['key']}": {
+                "bucket": f"objetivo:{row['key']}",
+                "label": row["label"],
+                "reason": describe_target(row),
+            }
+            for row in objetivos
+            if row["estado"] == "sobra"
+        }
+        # Que no conviene comprar dentro de un grupo solo importa si ese grupo recibe plata.
+        within_groups = {
+            key: avoided_blocks[key] for key in ("tech_growth", "tech_shock") if "usa" in shares and key in avoided_blocks
+        }
+        return {
+            "capital_total": int(capital),
+            "recommended_blocks_count": len(allocations),
+            "criterion": self.TARGETS_CRITERION,
+            "recommended_blocks": allocations,
+            "avoided_blocks": list({**over_target, **within_groups}.values()),
+            "explanation": self._build_targets_explanation(shares, rows),
+            "signals_considered": len(analytics.get("recommendations", [])),
+        }
+
+    @staticmethod
+    def _build_targets_explanation(shares: dict[str, Decimal], rows: dict[str, dict]) -> str:
+        labels = [rows[key]["label"] for key, _ in sorted(shares.items(), key=lambda item: -item[1])]
+        if any(rows[key]["estado"] == "falta" for key in shares):
+            text = f"El aporte va primero a lo que está por debajo de tu objetivo. Este mes: {_join(labels)}."
+        else:
+            text = f"Ningún grupo está muy por debajo de su objetivo: el aporte se reparte según lo que falta en {_join(labels)}."
+        over_target = [row["label"] for row in rows.values() if row["estado"] == "sobra"]
+        if over_target:
+            text += f" No suma a {_join(over_target)}, que ya está por encima de tu objetivo."
+        return text
 
     @staticmethod
     def _coerce_capital(value: Decimal | int | float | str) -> Decimal:
@@ -200,21 +300,23 @@ class MonthlyAllocationService:
                 amount = raw_amount
                 allocated += amount
 
-            suggested_pct = round((float(amount) / float(capital)) * 100.0, 2) if capital > 0 else 0.0
-            allocations.append(
-                {
-                    "bucket": candidate["bucket"],
-                    "label": candidate["label"],
-                    "score": round(float(candidate["score"]), 2),
-                    "suggested_amount": int(amount),
-                    "suggested_pct": suggested_pct,
-                    "reason": candidate["reasons"][0],
-                    "reasons": candidate["reasons"],
-                    "score_breakdown": candidate["score_breakdown"],
-                }
-            )
+            allocations.append(self._build_allocation(candidate, amount, capital))
 
         return allocations
+
+    @staticmethod
+    def _build_allocation(candidate: dict, amount: Decimal, capital: Decimal) -> dict:
+        reasons = candidate["reasons"] or ["no tiene señales a favor ni en contra"]
+        return {
+            "bucket": candidate["bucket"],
+            "label": candidate["label"],
+            "score": round(float(candidate["score"]), 2),
+            "suggested_amount": int(amount),
+            "suggested_pct": round((float(amount) / float(capital)) * 100.0, 2) if capital > 0 else 0.0,
+            "reason": reasons[0],
+            "reasons": reasons,
+            "score_breakdown": candidate["score_breakdown"],
+        }
 
     def _build_explanation(self, allocations: list[dict], avoided_blocks: dict[str, dict]) -> str:
         if not allocations:

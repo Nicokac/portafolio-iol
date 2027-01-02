@@ -1,9 +1,10 @@
 """Composicion y desvios de Estrategia, medidos sobre todo el patrimonio."""
 from typing import Dict, List
 
-from apps.dashboard.portfolio_distribution import EMERGING_COUNTRIES
+from apps.dashboard.portfolio_distribution import DEVELOPED_COUNTRIES, EMERGING_COUNTRIES
 
 LIQUIDITY_LABEL = "Liquidez"
+DEVELOPED_LABEL = "EE.UU. y Europa"
 US_ACCOUNT_LABEL = "Cuenta de EE.UU. (sin detalle)"
 OTHERS_LABEL = "Otros"
 
@@ -96,13 +97,13 @@ def build_objetivos(
         return []
     montos = {
         "liquidez": liquidez,
-        "usa": float(distribucion_pais.get("USA", 0.0)) + titulos_eeuu,
+        "usa": sum(float(distribucion_pais.get(pais, 0.0)) for pais in DEVELOPED_COUNTRIES) + titulos_eeuu,
         "argentina": float(distribucion_pais.get("Argentina", 0.0)),
         "emerging": sum(float(distribucion_pais.get(pais, 0.0)) for pais in EMERGING_COUNTRIES),
     }
     labels = {
         "liquidez": LIQUIDITY_LABEL,
-        "usa": "Estados Unidos",
+        "usa": DEVELOPED_LABEL,
         "argentina": "Argentina",
         "emerging": "Mercados emergentes",
     }

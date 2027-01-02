@@ -574,30 +574,36 @@ def get_senales_rebalanceo() -> Dict[str, list]:
     )
 
 
+def get_objetivos_patrimonio() -> List[Dict]:
+    """Patrimonio de hoy contra los objetivos. Lo muestra Estrategia y decide el reparto del aporte mensual."""
+    kpis = get_dashboard_kpis()
+    params = PortfolioParameters.get_active_or_default()
+    return build_objetivos(
+        distribucion_pais=get_distribucion_pais(base="portafolio_invertido"),
+        liquidez=float(kpis.get("liquidez_total_combinada") or 0),
+        titulos_eeuu=float(kpis.get("titulos_eeuu") or 0),
+        targets=params.get_target_weights_dict(),
+        tolerancia=float(params.rebalance_threshold),
+    )
+
+
 def get_estrategia_summary() -> Dict:
     """Composicion del patrimonio y desvios contra los objetivos de Planeación."""
     kpis = get_dashboard_kpis()
     params = PortfolioParameters.get_active_or_default()
     liquidez = float(kpis.get("liquidez_total_combinada") or 0)
     titulos_eeuu = float(kpis.get("titulos_eeuu") or 0)
-    distribucion_pais = get_distribucion_pais(base="portafolio_invertido")
     senales = get_senales_rebalanceo()
     fragility_score = get_analytics_v2_dashboard_summary()["stress_testing"]["fragility_score"]
     return {
         "composicion": build_composicion(
             distribucion_sector=get_distribucion_sector(base="portafolio_invertido"),
-            distribucion_pais=distribucion_pais,
+            distribucion_pais=get_distribucion_pais(base="portafolio_invertido"),
             distribucion_tipo=get_distribucion_tipo_patrimonial(base="portafolio_invertido"),
             liquidez=liquidez,
             titulos_eeuu=titulos_eeuu,
         ),
-        "objetivos": build_objetivos(
-            distribucion_pais=distribucion_pais,
-            liquidez=liquidez,
-            titulos_eeuu=titulos_eeuu,
-            targets=params.get_target_weights_dict(),
-            tolerancia=float(params.rebalance_threshold),
-        ),
+        "objetivos": get_objetivos_patrimonio(),
         "sectores": build_desvios_sector(senales),
         "posiciones": senales["posiciones_mayor_peso"],
         "tolerancia": float(params.rebalance_threshold),
