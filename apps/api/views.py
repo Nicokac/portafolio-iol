@@ -44,8 +44,6 @@ logger = logging.getLogger(__name__)
 
 MAX_PORTFOLIO_PAYLOAD_ITEMS = 50
 MAX_SYMBOL_LENGTH = 24
-MAX_MONETARY_INPUT = 1_000_000_000_000
-MAX_QUANTITY_INPUT = 1_000_000_000
 MIN_TARGET_RETURN = -1.0
 MAX_TARGET_RETURN = 10.0
 
@@ -1080,89 +1078,6 @@ def historical_portfolio_summary(request):
         return internal_error_response(e, "historical_portfolio_summary")
 
 # P4 - Strategy & Optimization API
-
-# Simulation API
-@api_view(['POST'])
-def simulation_purchase(request):
-    """Simula compra de un activo."""
-    from apps.core.services.portfolio_simulator import PortfolioSimulator
-
-    activo_symbol = request.data.get('activo')
-    capital = request.data.get('capital')
-
-    if not activo_symbol or capital in (None, ""):
-        return Response(
-            {'error': 'Se requieren activo y capital'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-    try:
-        activo_symbol = _validate_symbol(activo_symbol)
-        capital = _coerce_positive_number(capital, field_name="capital", max_value=MAX_MONETARY_INPUT)
-    except ValueError as exc:
-        return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-
-    try:
-        simulator = PortfolioSimulator()
-        current_portfolio = get_dashboard_kpis()
-        result = simulator.simulate_purchase(activo_symbol, capital, current_portfolio)
-        return Response(result, status=status.HTTP_200_OK)
-    except Exception as e:
-        return internal_error_response(e, "simulation_purchase")
-
-@api_view(['POST'])
-def simulation_sale(request):
-    """Simula venta de un activo."""
-    from apps.core.services.portfolio_simulator import PortfolioSimulator
-
-    activo_symbol = request.data.get('activo')
-    cantidad = request.data.get('cantidad')
-
-    if not activo_symbol or cantidad in (None, ""):
-        return Response(
-            {'error': 'Se requieren activo y cantidad'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-    try:
-        activo_symbol = _validate_symbol(activo_symbol)
-        cantidad = _coerce_positive_number(cantidad, field_name="cantidad", max_value=MAX_QUANTITY_INPUT)
-    except ValueError as exc:
-        return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-
-    try:
-        simulator = PortfolioSimulator()
-        current_portfolio = get_dashboard_kpis()
-        result = simulator.simulate_sale(activo_symbol, cantidad, current_portfolio)
-        return Response(result, status=status.HTTP_200_OK)
-    except Exception as e:
-        return internal_error_response(e, "simulation_sale")
-
-@api_view(['POST'])
-def simulation_rebalance(request):
-    """Simula rebalanceo completo."""
-    from apps.core.services.portfolio_simulator import PortfolioSimulator
-
-    target_weights = request.data.get('target_weights', {})
-
-    if not target_weights:
-        return Response(
-            {'error': 'Se requieren pesos objetivo'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-    try:
-        target_weights = _validate_weight_mapping(target_weights, field_name="pesos objetivo")
-    except ValueError as exc:
-        return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-
-    try:
-        simulator = PortfolioSimulator()
-        current_portfolio = get_dashboard_kpis()
-        result = simulator.simulate_rebalance(target_weights, current_portfolio)
-        return Response(result, status=status.HTTP_200_OK)
-    except Exception as e:
-        return internal_error_response(e, "simulation_rebalance")
 
 # Optimization API
 @api_view(['POST'])

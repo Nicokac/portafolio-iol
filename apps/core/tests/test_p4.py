@@ -7,7 +7,6 @@ from django.urls import reverse
 
 from apps.core.models import PortfolioParameters
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
-from apps.core.services.portfolio_simulator import PortfolioSimulator
 from apps.core.services.portfolio_optimizer import PortfolioOptimizer
 from apps.core.services.recommendation_engine import RecommendationEngine
 from apps.core.services.monthly_investment_planner import MonthlyInvestmentPlanner
@@ -47,27 +46,6 @@ class P4ServicesTestCase(TestCase):
                 tipo='CEDEARS',
                 moneda='ARS',
             )
-
-    def test_portfolio_simulator_purchase(self):
-        """Test simulación de compra."""
-        simulator = PortfolioSimulator()
-        current_portfolio = {'total_iol': 1000000}
-
-        result = simulator.simulate_purchase('SPY', Decimal('100000'), current_portfolio)
-
-        self.assertIn('nuevo_peso_activo', result)
-        self.assertIn('capital_invertido', result)
-        self.assertEqual(result['accion'], 'compra')
-
-    def test_portfolio_simulator_sale(self):
-        """Test simulación de venta."""
-        simulator = PortfolioSimulator()
-        current_portfolio = {'total_iol': 1000000}
-
-        result = simulator.simulate_sale('SPY', Decimal('100'), current_portfolio)
-
-        self.assertIn('capital_recuperado', result)
-        self.assertEqual(result['accion'], 'venta')
 
     def test_portfolio_optimizer_risk_parity(self):
         """Test optimización Risk Parity."""
@@ -228,20 +206,6 @@ class P4APITestCase(TestCase):
                 tipo='CEDEARS',
                 moneda='ARS',
             )
-
-    def test_simulation_purchase_api(self):
-        """Test API de simulación de compra."""
-        url = reverse('simulation-purchase')
-        data = {
-            'activo': 'SPY',
-            'capital': 100000
-        }
-
-        response = self.client.post(url, data, format='json')
-        self.assertEqual(response.status_code, 200)
-
-        result = response.json()
-        self.assertIn('nuevo_peso_activo', result)
 
     def test_optimizer_risk_parity_api(self):
         """Test API de optimización Risk Parity."""

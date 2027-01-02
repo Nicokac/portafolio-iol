@@ -107,7 +107,6 @@ BCRA / datos.gob.ar / FX JSON
 - `DailySnapshotContinuityService`
 - `HistoricalCoverageHealthService`
 - `SnapshotIntegrityService`
-- `PipelineObservabilityService`
 
 ## Outputs
 

@@ -81,9 +81,6 @@ La meta no es listar archivos sin contexto, sino responder qué capacidades real
 | Planeación | Sugerencias de rebalanceo | UI completa | `Planeación` + `/api/rebalance/suggestions/` | `RebalanceEngine` | Visible y funcional. |
 | Planeación | Acciones críticas de rebalanceo | API-only | `/api/rebalance/critical/` | `RebalanceEngine` | Endpoint dedicado, no superficie separada clara. |
 | Planeación | Acciones de oportunidad de rebalanceo | API-only | `/api/rebalance/opportunity/` | `RebalanceEngine` | Endpoint dedicado, no superficie separada clara. |
-| Planeación | Simulación de compra | API-only | `/api/simulation/purchase/` | `PortfolioSimulator` | Sin uso en pantalla: Laboratorio usa su propio simulador (D-023). |
-| Planeación | Simulación de venta | API-only | `/api/simulation/sale/` | `PortfolioSimulator` | Sin uso en pantalla: Laboratorio usa su propio simulador (D-023). |
-| Planeación | Simulación de rebalanceo | API-only | `/api/simulation/rebalance/` | `PortfolioSimulator` | Sin uso en pantalla: Laboratorio usa su propio simulador (D-023). |
 | Planeación | Propuesta de compra mensual incremental | UI completa | `Planeación` | `MonthlyAllocationService`, `get_monthly_allocation_plan()` | Traduce Analytics v2 y señales en bloques recomendados, montos y score explicable. |
 | Planeación | Ranking de activos candidatos | UI completa | `Planeación` | `CandidateAssetRankingService`, `get_candidate_asset_ranking()` | Ordena activos existentes dentro de los bloques recomendados. |
 | Planeación | Simulación incremental before/after | UI completa | `Planeación` | `IncrementalPortfolioSimulator`, `get_incremental_portfolio_simulation()` | Muestra impacto incremental simulado sobre expected return, fragilidad y peor escenario. |
@@ -105,8 +102,7 @@ La meta no es listar archivos sin contexto, sino responder qué capacidades real
 | Planeación | Lectura de parámetros de portafolio | UI completa | `Planeación` + `/api/portfolio/parameters/` | `PortfolioParameters` | Consumida por UI. |
 | Planeación | Actualización de parámetros de portafolio | UI completa | `Planeación` + `/api/portfolio/parameters/update/` | `PortfolioParameters` | Consumida por UI staff. |
 | Ops | Hoja Observabilidad | UI completa | `/ops/` | `OpsView` + servicios staff | Superficie operativa staff/expert. |
-| Ops | Resumen unificado del pipeline de datos | UI completa | `Ops` | `PipelineObservabilityService` | Consolida sync IOL, snapshots, readiness de covarianza, benchmarks y macro local. |
-| Ops | Series macro críticas para decisión | UI completa | `Ops` | `PipelineObservabilityService`, `LocalMacroSeriesService.get_status_summary()` | Destaca `USDARS oficial`, `MEP`, `CCL`, `BADLAR`, `IPC`, `UVA` y `riesgo país` como series operativas prioritarias. |
+| Ops | Estado de cada fuente de datos | UI completa | `Ops` | `get_estado_datos()` | Una fila por fuente, con fecha del último dato y botón para actualizar. |
 | Ops | Estado de benchmarks | UI completa | `Ops` | `BenchmarkSeriesService` | Visible en staff. |
 | Ops | Observabilidad interna | UI completa | `Ops` + `/api/metrics/internal-observability/` | observabilidad interna | Visible y expuesta por API staff. |
 | Ops | Estado de macro local | UI completa | `Ops` | `LocalMacroSeriesService.get_status_summary()` | Visible con series listas/stale/sin datos. |

@@ -223,9 +223,6 @@ python manage.py migrate
 - `GET /api/metrics/sync-audit/`
 - `GET /api/metrics/internal-observability/`
 - `POST /api/monthly-plan/custom/`
-- `POST /api/simulation/purchase/`
-- `POST /api/simulation/sale/`
-- `POST /api/simulation/rebalance/`
 - `POST /api/optimizer/risk-parity/`
 - `POST /api/optimizer/markowitz/`
 - `POST /api/optimizer/target-allocation/`

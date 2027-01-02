@@ -739,7 +739,7 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 ### Riesgo aceptado
 
 - la simulacion no cuenta comisiones, impuestos ni el plazo de liquidacion
-- `PortfolioSimulator` y sus endpoints siguen en la API, sin uso en pantalla
+- `PortfolioSimulator` y sus endpoints se borraron despues (D-042)
 
 ---
 
@@ -1133,3 +1133,20 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 ### Riesgo aceptado
 
 - el rendimiento esperado de Markowitz sigue siendo el promedio pasado: sirve para comparar, no para predecir
+
+---
+
+## D-042 - Se borran la API de simulacion y el resumen tecnico
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- se borran `PortfolioSimulator` y `simulation/purchase/`, `simulation/sale/` y `simulation/rebalance/`: ninguna pagina los usaba. Laboratorio sigue con `IncrementalPortfolioSimulator`
+- se borra `PipelineObservabilityService`: Estado de los datos usa `get_estado_datos`
+
+### Riesgo aceptado
+
+- un programa externo que llamara a esas direcciones ahora recibe un 404
+- `HistoricalCoverageHealthService` y `ArgentinaDatosClient.fetch_status` quedan sin uso en la app

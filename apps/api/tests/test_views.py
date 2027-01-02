@@ -76,9 +76,6 @@ STAFF_ONLY_GET_ENDPOINTS = [
 ]
 
 POST_ENDPOINTS = [
-    'simulation-purchase',
-    'simulation-sale',
-    'simulation-rebalance',
     'optimizer-risk-parity',
     'optimizer-markowitz',
     'optimizer-target-allocation',
@@ -829,30 +826,7 @@ class TestAPIPostEndpointsHappyPath:
         assert latest['liquidez_desplegable_total'] == 3000
         assert latest['liquidez_estrategica'] == 800
 
-    @patch('apps.api.views.get_dashboard_kpis', return_value={'total_iol': 10000})
-    def test_simulation_purchase_missing_params(self, mock_kpis, auth_client):
-        url = reverse('simulation-purchase')
-        response = auth_client.post(url, {}, format='json')
-        assert response.status_code == 400
-
-    @patch('apps.api.views.get_dashboard_kpis', return_value={'total_iol': 10000})
-    def test_simulation_sale_missing_params(self, mock_kpis, auth_client):
-        url = reverse('simulation-sale')
-        response = auth_client.post(url, {}, format='json')
-        assert response.status_code == 400
-
-    @patch('apps.api.views.get_dashboard_kpis', return_value={'total_iol': 10000})
-    def test_simulation_rebalance_success(self, mock_kpis, auth_client):
-        from unittest.mock import patch as p
-        with p('apps.core.services.portfolio_simulator.PortfolioSimulator.simulate_rebalance',
-               return_value={'resultado': 'ok'}):
-            url = reverse('simulation-rebalance')
-            response = auth_client.post(url, {'target_weights': {'AAPL': 50}}, format='json')
-            assert response.status_code == 200
-            assert response.json() == {'resultado': 'ok'}
-
     @pytest.mark.parametrize('url_name,payload,error_message', [
-        ('simulation-rebalance', {}, 'Se requieren pesos objetivo'),
         ('optimizer-risk-parity', {}, 'Se requieren activos'),
         ('optimizer-markowitz', {'activos': ['SPY']}, 'Se requieren activos y retorno objetivo'),
         ('optimizer-target-allocation', {}, 'Se requieren asignaciones objetivo'),
@@ -865,20 +839,6 @@ class TestAPIPostEndpointsHappyPath:
         assert response.json()['error'] == error_message
 
     @pytest.mark.parametrize('url_name,patch_target,method_name,payload,expected_body', [
-        (
-            'simulation-purchase',
-            'apps.core.services.portfolio_simulator.PortfolioSimulator',
-            'simulate_purchase',
-            {'activo': 'SPY', 'capital': 1000},
-            {'ok': 'purchase'},
-        ),
-        (
-            'simulation-sale',
-            'apps.core.services.portfolio_simulator.PortfolioSimulator',
-            'simulate_sale',
-            {'activo': 'SPY', 'cantidad': 2},
-            {'ok': 'sale'},
-        ),
         (
             'optimizer-risk-parity',
             'apps.core.services.portfolio_optimizer.PortfolioOptimizer',
@@ -925,9 +885,6 @@ class TestAPIPostEndpointsHappyPath:
         assert response.json() == expected_body
 
     @pytest.mark.parametrize('url_name,patch_target,method_name,payload', [
-        ('simulation-purchase', 'apps.core.services.portfolio_simulator.PortfolioSimulator', 'simulate_purchase', {'activo': 'SPY', 'capital': 1000}),
-        ('simulation-sale', 'apps.core.services.portfolio_simulator.PortfolioSimulator', 'simulate_sale', {'activo': 'SPY', 'cantidad': 2}),
-        ('simulation-rebalance', 'apps.core.services.portfolio_simulator.PortfolioSimulator', 'simulate_rebalance', {'target_weights': {'SPY': 100}}),
         ('optimizer-risk-parity', 'apps.core.services.portfolio_optimizer.PortfolioOptimizer', 'optimize_risk_parity', {'activos': ['SPY']}),
         ('optimizer-markowitz', 'apps.core.services.portfolio_optimizer.PortfolioOptimizer', 'optimize_markowitz', {'activos': ['SPY'], 'target_return': 0.1}),
         ('optimizer-target-allocation', 'apps.core.services.portfolio_optimizer.PortfolioOptimizer', 'optimize_target_allocation', {'target_allocations': {'SPY': 100}}),
@@ -946,12 +903,15 @@ class TestAPIPostEndpointsHappyPath:
     @pytest.mark.parametrize(
         'url_name,payload,expected_error',
         [
-            ('simulation-purchase', {'activo': 'SPY', 'capital': 0}, 'capital debe ser mayor a 0'),
-            ('simulation-sale', {'activo': 'SPY', 'cantidad': 0}, 'cantidad debe ser mayor a 0'),
             (
-                'simulation-rebalance',
-                {'target_weights': {f'S{i}': 1 for i in range(51)}},
-                'pesos objetivo excede el máximo permitido',
+                'optimizer-target-allocation',
+                {'target_allocations': {'SPY': 0}},
+                'asignaciones objetivo:SPY debe ser mayor a 0',
+            ),
+            (
+                'optimizer-target-allocation',
+                {'target_allocations': {f'S{i}': 1 for i in range(51)}},
+                'asignaciones objetivo excede el máximo permitido',
             ),
             (
                 'optimizer-risk-parity',
@@ -978,15 +938,15 @@ class TestAPIPostEndpointsHappyPath:
         assert response.json()['error'] == expected_error
 
     @patch('apps.api.views.get_dashboard_kpis', return_value={'total_iol': 10000})
-    def test_simulation_purchase_normalizes_symbol_before_service_call(self, mock_kpis, auth_client):
-        with patch('apps.core.services.portfolio_simulator.PortfolioSimulator.simulate_purchase', return_value={'ok': True}) as mock_service:
+    def test_optimizer_normalizes_symbols_before_service_call(self, mock_kpis, auth_client):
+        with patch('apps.core.services.portfolio_optimizer.PortfolioOptimizer.optimize_risk_parity', return_value={'ok': True}) as mock_service:
             response = auth_client.post(
-                reverse('simulation-purchase'),
-                {'activo': ' spy ', 'capital': 1000},
+                reverse('optimizer-risk-parity'),
+                {'activos': [' spy ']},
                 format='json',
             )
         assert response.status_code == 200
-        assert mock_service.call_args[0][0] == 'SPY'
+        assert mock_service.call_args[0][0] == ['SPY']
 
     @patch('apps.api.views.get_dashboard_kpis', return_value={'total_iol': 10000})
     def test_optimizer_risk_parity_rejects_non_list_activos(self, mock_kpis, auth_client):

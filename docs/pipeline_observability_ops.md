@@ -39,4 +39,3 @@ Arriba avisa si el total de alguna foto diaria no coincide con sus partes. Debaj
 ## Qué no cubre
 
 - No manda avisos: hay que abrir la página.
-- `PipelineObservabilityService`, el resumen técnico que esta página mostraba antes, sigue en el código pero ninguna página lo usa.

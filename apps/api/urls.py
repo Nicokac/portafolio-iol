@@ -47,11 +47,6 @@ urlpatterns = [
     path('historical/summary/', views.historical_portfolio_summary, name='historical-summary'),
 
     # P4 - Strategy & Optimization API
-    # Simulation
-    path('simulation/purchase/', views.simulation_purchase, name='simulation-purchase'),
-    path('simulation/sale/', views.simulation_sale, name='simulation-sale'),
-    path('simulation/rebalance/', views.simulation_rebalance, name='simulation-rebalance'),
-
     # Optimization
     path('optimizer/risk-parity/', views.optimizer_risk_parity, name='optimizer-risk-parity'),
     path('optimizer/markowitz/', views.optimizer_markowitz, name='optimizer-markowitz'),
