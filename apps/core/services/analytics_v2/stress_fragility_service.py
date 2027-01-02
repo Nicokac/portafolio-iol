@@ -129,6 +129,25 @@ class StressFragilityService:
             total_loss_usd_money=self.scenario_analysis_service._to_usd(total_basis * usd_loss),  # noqa: SLF001
         ).to_dict()
 
+    def get_worst_crisis(self) -> dict | None:
+        """La crisis en la que mas se perderia, con el valor y la variacion en dolares de cada activo."""
+        stresses = self.stress_catalog_service.list_stresses()
+        worst = min(stresses, key=lambda stress: get_loss_pct(self.calculate(stress["stress_key"])))
+        results = [self.scenario_analysis_service.analyze(key) for key in worst["scenario_keys"]]
+        usd_ars_change = self._combine_usd_ars_change(results)
+        assets = {
+            item.symbol: {
+                "market_value": item.market_value,
+                "change": to_usd_change(item.estimated_impact_pct / 100.0, usd_ars_change),
+            }
+            for item in self._combine_asset_impacts(results)
+        }
+        total = sum(item["market_value"] for item in assets.values())
+        loss = safe_percentage(sum(item["market_value"] * item["change"] for item in assets.values()), total) / 100.0
+        if loss >= 0:
+            return None
+        return {"stress_key": worst["stress_key"], "label": worst["label"], "change": loss, "assets": assets}
+
     def build_recommendation_signals(self) -> list[dict]:
         stress_keys = [
             "usa_crash_severe",

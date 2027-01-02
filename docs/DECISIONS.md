@@ -892,3 +892,22 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - los porcentajes son supuestos fijos por tipo de activo: dos acciones de EE.UU. caen lo mismo aunque una sea mas volatil
 - no se sabe que tiene adentro cada fondo: los de pesos caen 25% en una crisis argentina
 - la cuenta de EE.UU. va como una sola posicion en acciones de EE.UU.
+
+---
+
+## D-030 - El ranking de candidatos usa la peor crisis de la cartera
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- cada candidato suma o resta hasta 2 puntos segun lo que caeria en la peor crisis de la cartera (D-029), comparado con lo que caeria la cartera: comprar lo que cae menos achica la perdida
+- la caida que el escenario le da a cada tipo de activo se reparte segun la volatilidad de cada uno, entre la mitad y una vez y media. Si la volatilidad es estimada, queda la del escenario
+- se sacan los descuentos fijos por estar entre los cinco que mas pierden en una crisis argentina o tecnologica: castigaban las posiciones grandes, no las riesgosas
+- el efecto de la compra en toda la cartera sigue resolviendo los empates
+
+### Riesgo aceptado
+
+- la volatilidad no distingue si un activo cae junto con la bolsa o por motivos propios
+- el reparto por volatilidad se usa solo para ordenar candidatos; Riesgo avanzado sigue mostrando la misma caida para todo un tipo de activo

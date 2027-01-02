@@ -19,6 +19,10 @@ class CandidateAssetRankingService:
     """Rankea activos ya presentes en cartera para reforzar bloques recomendados del aporte mensual."""
 
     MAX_CANDIDATES_PER_BLOCK = 5
+    # Puntos que suma o resta un activo por lo que caeria en la peor crisis de la cartera.
+    MAX_CRISIS_POINTS = 2.0
+    # Un activo cae entre la mitad y una vez y media de lo que cae su tipo, segun su volatilidad.
+    VOLATILITY_FACTOR_RANGE = (0.5, 1.5)
     EMERGING_COUNTRIES = {"latam", "brasil", "china", "emergentes", "em"}
 
     def __init__(
@@ -55,6 +59,7 @@ class CandidateAssetRankingService:
             return self._empty_result(monthly_plan, "No hay bloques recomendados para derivar candidatos de compra.")
 
         analytics = self._load_analytics()
+        crisis_points = self._build_crisis_points(analytics)
         flat_candidates = []
         by_block = []
         # El mismo monto para todos: asi el efecto de cada activo es comparable entre si.
@@ -68,6 +73,10 @@ class CandidateAssetRankingService:
                 if not self._position_matches_block(position, bucket):
                     continue
                 score, reasons = self._score_candidate(position, bucket, monthly_plan, analytics)
+                points = crisis_points.get(position.symbol, 0.0)
+                score += points
+                if points:
+                    reasons.append("worst_crisis_helps" if points > 0 else "worst_crisis_hurts")
                 if score <= 0:
                     continue
                 block_candidates.append(
@@ -76,6 +85,7 @@ class CandidateAssetRankingService:
                         "block": bucket,
                         "block_label": block.get("label", bucket),
                         "score": round(score, 2),
+                        "crisis_points": round(points, 2),
                         "reasons": reasons,
                         "main_reason": (reasons[1:] or reasons or ["block_match"])[0],
                         "market_value": position.market_value,
@@ -111,9 +121,10 @@ class CandidateAssetRankingService:
             )
             flat_candidates.extend(ranked_candidates)
 
-        explanation = self._build_explanation(flat_candidates, monthly_plan)
+        explanation = self._build_explanation(flat_candidates, analytics.get("worst_crisis"))
         return {
             "capital_total": monthly_plan.get("capital_total", 0),
+            "worst_crisis_label": (analytics.get("worst_crisis") or {}).get("label"),
             "candidate_assets_count": len(flat_candidates),
             "candidate_assets": flat_candidates,
             "by_block": by_block,
@@ -137,11 +148,42 @@ class CandidateAssetRankingService:
 
         return {
             "factor_result": self.factor_exposure_service.calculate(),
-            "stress_result": self.stress_fragility_service.calculate("local_crisis_severe"),
-            "tech_scenario": self.scenario_analysis_service.analyze("tech_shock"),
-            "argentina_scenario": self.scenario_analysis_service.analyze("argentina_stress"),
+            "worst_crisis": self.stress_fragility_service.get_worst_crisis(),
             "risk_result": risk_result,
         }
+
+    def _build_crisis_points(self, analytics: dict) -> dict[str, float]:
+        """Comprar un activo que cae menos que la cartera achica la perdida de la peor crisis; uno que cae mas, la agranda.
+
+        El escenario le da la misma caida a todos los activos de un tipo. La volatilidad la reparte entre
+        ellos sin cambiar el total: no importa cuanto se tiene de cada uno, sino cuanto se mueve.
+        """
+        crisis = analytics.get("worst_crisis")
+        if not crisis:
+            return {}
+        volatility = {
+            item["symbol"]: float(item["volatility_proxy"])
+            for item in analytics.get("risk_result", {}).get("items", [])
+            if item.get("volatility_proxy") and not item.get("used_volatility_fallback")
+        }
+        # Valor y valor por volatilidad de cada grupo de activos con la misma caida.
+        groups: dict[float, list[float]] = {}
+        for symbol, asset in crisis["assets"].items():
+            if symbol in volatility:
+                group = groups.setdefault(round(asset["change"], 4), [0.0, 0.0])
+                group[0] += asset["market_value"]
+                group[1] += asset["market_value"] * volatility[symbol]
+
+        points = {}
+        lowest, highest = self.VOLATILITY_FACTOR_RANGE
+        for symbol, asset in crisis["assets"].items():
+            change = asset["change"]
+            if symbol in volatility:
+                value, weighted = groups[round(change, 4)]
+                change *= min(highest, max(lowest, volatility[symbol] * value / weighted)) if weighted else 1.0
+            relative = (change - crisis["change"]) / abs(crisis["change"])
+            points[symbol] = max(-1.0, min(1.0, relative)) * self.MAX_CRISIS_POINTS
+        return points
 
     def _score_candidate(self, position: NormalizedPosition, bucket: str, monthly_plan: dict, analytics: dict) -> tuple[float, list[str]]:
         score = 4.0
@@ -151,21 +193,6 @@ class CandidateAssetRankingService:
         risk_by_symbol = {
             str(item.get("symbol")): float(item.get("contribution_pct") or 0.0)
             for item in analytics.get("risk_result", {}).get("items", [])
-        }
-        stress_symbols = {
-            str(item.get("symbol"))
-            for item in analytics.get("stress_result", {}).get("vulnerable_assets", [])
-            if item.get("symbol")
-        }
-        tech_symbols = {
-            str(item.get("symbol"))
-            for item in analytics.get("tech_scenario", {}).get("top_negative_contributors", [])
-            if item.get("symbol")
-        }
-        argentina_symbols = {
-            str(item.get("symbol"))
-            for item in analytics.get("argentina_scenario", {}).get("top_negative_contributors", [])
-            if item.get("symbol")
         }
         avoided_buckets = {str(item.get("bucket") or "") for item in monthly_plan.get("avoided_blocks", [])}
 
@@ -211,16 +238,6 @@ class CandidateAssetRankingService:
         elif contribution_pct is not None and contribution_pct >= 18.0:
             score -= 2.5
             reasons.append("high_risk_contribution")
-
-        if position.symbol in stress_symbols:
-            score -= 2.0
-            reasons.append("stress_fragility_penalty")
-        if position.symbol in tech_symbols:
-            score -= 1.5
-            reasons.append("scenario_vulnerability_tech")
-        if position.symbol in argentina_symbols:
-            score -= 1.5
-            reasons.append("scenario_vulnerability_argentina")
 
         if "tech_growth" in avoided_buckets and self._is_tech_like(position):
             score -= 2.0
@@ -318,16 +335,17 @@ class CandidateAssetRankingService:
         return "argentina_local" in avoided_buckets and not CandidateAssetRankingService._is_argentina_like(position)
 
     @staticmethod
-    def _build_explanation(flat_candidates: list[dict], monthly_plan: dict) -> str:
+    def _build_explanation(flat_candidates: list[dict], worst_crisis: dict | None) -> str:
         if not flat_candidates:
             return "No hay activos candidatos elegibles dentro de los bloques recomendados actuales."
-        top_blocks = ", ".join(
-            sorted({item["block_label"] for item in flat_candidates[:3]})
+        blocks = ", ".join(f"«{label}»" for label in dict.fromkeys(item["block_label"] for item in flat_candidates))
+        crisis = (
+            f" Suman puntos los que caerían menos que tu cartera en la peor crisis («{worst_crisis['label']}»), "
+            "según su volatilidad; los que caerían más, restan."
+            if worst_crisis
+            else ""
         )
-        return (
-            f"El ranking prioriza activos ya presentes en cartera que encajan mejor en {top_blocks}, "
-            "penalizando los que ya cargan demasiado riesgo o fragilidad dentro del diagnóstico actual."
-        )
+        return f"Son activos que ya tenés y encajan en los bloques sugeridos: {blocks}.{crisis}"
 
     @staticmethod
     def _empty_result(monthly_plan: dict, explanation: str) -> dict:

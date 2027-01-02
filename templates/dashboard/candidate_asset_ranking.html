@@ -9,6 +9,7 @@
                 <th class="text-end">Puesto</th>
                 <th>Activo</th>
                 <th class="text-end">Puntaje</th>
+                <th class="text-end"><span data-bs-toggle="tooltip" title="Puntos que ya están sumados o restados en el puntaje, de −2 a 2. Positivo: en la peor crisis caería menos que tu cartera.">Por la peor crisis</span></th>
                 <th>Motivo</th>
             </tr>
         </thead>
@@ -19,10 +20,11 @@
                 <td class="text-end" data-label="Puesto">{{ item.rank }}</td>
                 <td data-label="Activo"><strong>{{ item.asset }}</strong></td>
                 <td class="text-end" data-label="Puntaje">{{ item.score|floatformat:2 }}</td>
+                <td class="text-end" data-label="Por la peor crisis">{{ item.crisis_points|variacion }}</td>
                 <td data-label="Motivo">{{ item.main_reason|codigo_claro }}</td>
             </tr>
             {% empty %}
-            <tr><td colspan="5" class="text-muted">Sin activos para sugerir en los bloques recomendados.</td></tr>
+            <tr><td colspan="6" class="text-muted">Sin activos para sugerir en los bloques recomendados.</td></tr>
             {% endfor %}
         </tbody>
     </table>

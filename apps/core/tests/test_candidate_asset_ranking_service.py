@@ -14,17 +14,17 @@ class DummyStressFragilityService:
     def __init__(self, result):
         self.result = result
 
-    def calculate(self, stress_key):
-        assert stress_key == "local_crisis_severe"
+    def get_worst_crisis(self):
         return self.result
 
 
-class DummyScenarioAnalysisService:
-    def __init__(self, mapping):
-        self.mapping = mapping
-
-    def analyze(self, scenario_key):
-        return self.mapping[scenario_key]
+def make_crisis(change, assets):
+    """`assets`: simbolo -> (valor, variacion en la crisis)."""
+    return {
+        "label": "Crisis de prueba",
+        "change": change,
+        "assets": {symbol: {"market_value": value, "change": drop} for symbol, (value, drop) in assets.items()},
+    }
 
 
 class DummyRiskContributionService:
@@ -76,8 +76,7 @@ def build_service(
     monthly_plan=None,
     positions=None,
     factor_result=None,
-    stress_result=None,
-    scenarios=None,
+    worst_crisis=None,
     risk_result=None,
     covariance_result=None,
 ):
@@ -143,23 +142,7 @@ def build_service(
                 "metadata": {"warnings": []},
             }
         ),
-        stress_fragility_service=DummyStressFragilityService(
-            stress_result
-            or {
-                "scenario_key": "local_crisis_severe",
-                "fragility_score": 70.0,
-                "total_loss_pct": -14.0,
-                "vulnerable_assets": [{"symbol": "AAPL"}],
-                "metadata": {"warnings": []},
-            }
-        ),
-        scenario_analysis_service=DummyScenarioAnalysisService(
-            scenarios
-            or {
-                "tech_shock": {"top_negative_contributors": [{"symbol": "AAPL"}]},
-                "argentina_stress": {"top_negative_contributors": []},
-            }
-        ),
+        stress_fragility_service=DummyStressFragilityService(worst_crisis),
         risk_contribution_service=DummyRiskContributionService(
             risk_result
             or {
@@ -193,10 +176,10 @@ def test_build_ranking_returns_ranked_candidates_by_block():
         [item["score"] for item in result["by_block"][0]["candidates"]],
         reverse=True,
     )
-    assert result["explanation"]
+    assert "«Defensivo / resiliente», «Índice global»" in result["explanation"]
 
 
-def test_build_ranking_penalizes_high_risk_and_stress_assets():
+def test_build_ranking_penalizes_high_risk_assets():
     service = build_service()
 
     result = service.build_ranking(600000)
@@ -268,17 +251,7 @@ def test_build_ranking_returns_empty_when_all_candidates_are_penalized():
             )
         ],
         factor_result={"underrepresented_factors": [], "dominant_factor": "growth", "metadata": {"warnings": []}},
-        stress_result={
-            "scenario_key": "local_crisis_severe",
-            "fragility_score": 90.0,
-            "total_loss_pct": -20.0,
-            "vulnerable_assets": [{"symbol": "TXAR"}],
-            "metadata": {"warnings": []},
-        },
-        scenarios={
-            "tech_shock": {"top_negative_contributors": [{"symbol": "TXAR"}]},
-            "argentina_stress": {"top_negative_contributors": [{"symbol": "TXAR"}]},
-        },
+        worst_crisis=make_crisis(-0.10, {"TXAR": (1800, -0.30)}),
         risk_result={"items": [{"symbol": "TXAR", "contribution_pct": 28.0}]},
     )
 
@@ -287,3 +260,55 @@ def test_build_ranking_returns_empty_when_all_candidates_are_penalized():
     assert result["candidate_assets_count"] == 0
     assert result["candidate_assets"] == []
     assert result["by_block"][0]["candidates"] == []
+
+
+def _defensive(symbol, value=1000):
+    return make_position(
+        symbol, market_value=value, weight_pct=1.0, sector="Consumo defensivo", country="USA", asset_type="equity"
+    )
+
+
+def _rank(volatility, *, values=None, crisis_change=-0.10, drop=-0.20, fallback=()):
+    values = values or {}
+    service = build_service(
+        monthly_plan={"capital_total": 400000, "recommended_blocks": [{"bucket": "defensive", "label": "Defensivo"}]},
+        positions=[_defensive(symbol, values.get(symbol, 1000)) for symbol in volatility],
+        worst_crisis=make_crisis(crisis_change, {symbol: (values.get(symbol, 1000), drop) for symbol in volatility}),
+        risk_result={
+            "items": [
+                {"symbol": symbol, "volatility_proxy": value, "used_volatility_fallback": symbol in fallback}
+                for symbol, value in volatility.items()
+            ]
+        },
+    )
+    result = service.build_ranking(400000)
+    return result, {item["asset"]: item["crisis_points"] for item in result["candidate_assets"]}
+
+
+def test_less_volatile_assets_rank_first_within_the_same_kind():
+    # Promedio 25: uno cae 16% y otro 24%, contra 20% de la cartera.
+    result, points = _rank({"KO": 30.0, "MCD": 20.0}, crisis_change=-0.20)
+
+    assert [item["asset"] for item in result["candidate_assets"]] == ["MCD", "KO"]
+    assert points == {"MCD": 0.4, "KO": -0.4}
+    assert "worst_crisis_helps" in result["candidate_assets"][0]["reasons"]
+    assert "Crisis de prueba" in result["explanation"]
+
+
+def test_position_size_does_not_change_crisis_points():
+    _, points = _rank({"KO": 20.0, "MCD": 20.0}, values={"KO": 90000, "MCD": 100})
+
+    assert points["KO"] == points["MCD"] == -2.0
+
+
+def test_estimated_volatility_keeps_the_scenario_drop():
+    _, points = _rank({"KO": 30.0, "MCD": 20.0, "PEP": 90.0}, crisis_change=-0.20, fallback=("PEP",))
+
+    assert points == {"MCD": 0.4, "KO": -0.4, "PEP": 0.0}
+
+
+def test_without_a_losing_crisis_there_are_no_crisis_points():
+    result = build_service(worst_crisis=None).build_ranking(400000)
+
+    assert {item["crisis_points"] for item in result["candidate_assets"]} == {0.0}
+    assert "peor crisis" not in result["explanation"]

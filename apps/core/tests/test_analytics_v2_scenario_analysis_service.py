@@ -401,3 +401,19 @@ def test_local_crisis_loses_in_dollars_even_if_it_gains_in_pesos(cartera_con_cue
     assert crisis["total_loss_money"] == 0.0
     assert (crisis["total_loss_usd_pct"], crisis["total_loss_usd_money"]) == (-16.67, -166.67)
     assert crisis["fragility_score"] > 60
+
+
+@pytest.mark.django_db
+def test_worst_crisis_has_the_dollar_change_of_every_asset(cartera_con_cuenta_de_eeuu):
+    worst = StressFragilityService().get_worst_crisis()
+
+    assert worst["stress_key"] == "local_crisis_severe"
+    assert round(worst["change"], 4) == -0.1667
+    assert {symbol: round(item["change"], 4) for symbol, item in worst["assets"].items()} == {
+        "AL30": -0.3, "EE.UU.": 0.0, "Efectivo en dólares": 0.0, "Efectivo en pesos": -0.1667,
+    }
+
+
+@pytest.mark.django_db
+def test_worst_crisis_is_none_without_positions():
+    assert StressFragilityService().get_worst_crisis() is None

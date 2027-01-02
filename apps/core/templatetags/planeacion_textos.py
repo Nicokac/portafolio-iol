@@ -41,6 +41,8 @@ CODE_LABELS = {
     "geographic_diversification": "Diversifica por país",
     "low_risk_contribution": "Suma poco riesgo",
     "high_risk_contribution": "Suma mucho riesgo",
+    "worst_crisis_helps": "Cae menos que tu cartera en la peor crisis",
+    "worst_crisis_hurts": "Cae más que tu cartera en la peor crisis",
     # Estilos de inversión.
     "growth": "Crecimiento",
     "value": "Valor",
