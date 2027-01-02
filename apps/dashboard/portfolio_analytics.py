@@ -4,25 +4,13 @@ from typing import Dict, List
 from dateutil.relativedelta import relativedelta
 from django.utils import timezone
 
-from apps.core.services.account_valuation import normalize_currency
 from apps.dashboard.monthly_contribution import get_default_monthly_contribution
 from apps.dashboard.operation_execution import classify_operation_type, get_effective_operation_amount
 from apps.operaciones_iol.models import OperacionIOL
+from apps.operaciones_iol.moneda import is_usd_operation
 
 _ESTADOS_TERMINADA = ['terminada', 'Terminada', 'TERMINADA']
 _MAX_RECENT_OPERATIONS = 5
-_US_MARKETS = {'NYSE', 'NASDAQ', 'AMEX'}
-
-
-def is_usd_operation(op, usd_symbols=frozenset()) -> bool:
-    """IOL no siempre informa la moneda: se deduce del simbolo (`KO US$`), el mercado o el fondo."""
-    simbolo = str(getattr(op, 'simbolo', '') or '').strip().upper()
-    return (
-        normalize_currency(getattr(op, 'moneda', '')) == 'USD'
-        or simbolo.endswith('US$')
-        or str(getattr(op, 'mercado', '') or '').strip().upper() in _US_MARKETS
-        or simbolo in usd_symbols
-    )
 
 
 def _process_operaciones(

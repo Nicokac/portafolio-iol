@@ -15,287 +15,67 @@ def test_operaciones_list_view_redirects_anonymous(client):
     assert "/accounts/login/" in response["Location"]
 
 
+def _crear(numero, simbolo="GGAL", **campos):
+    valores = {
+        "fecha_orden": timezone.now(), "tipo": "Compra", "estado": "terminada", "mercado": "BCBA",
+        "modalidad": "precio_Mercado", **campos,
+    }
+    return OperacionIOL.objects.create(numero=numero, simbolo=simbolo, **valores)
+
+
 @pytest.mark.django_db
-def test_operaciones_list_view_renders_template_and_context(client):
-    OperacionIOL.objects.create(
-        numero="OP-1",
-        pais_consulta="argentina",
-        fecha_orden=timezone.now(),
-        tipo="Compra",
-        estado="Terminada",
-        estado_actual="terminada",
-        mercado="BCBA",
-        simbolo="GGAL",
-        cantidad=10,
-        monto=1000,
-        modalidad="PRECIO_LIMITE",
-        moneda="peso_Argentino",
-        aranceles_ars=25.50,
-        operaciones_detalle=[{"fecha": "2026-03-18T14:05:57", "cantidad": 10, "precio": 100}],
-    )
-    user = User.objects.create_user(username="operaciones-user", password="testpass123")
-    client.force_login(user)
+def test_operaciones_list_shows_each_amount_in_its_currency(client):
+    _crear("1", monto_operado=1000)
+    _crear("2", "KO US$", tipo="Pago de Dividendos", monto_operado=5)
+    _crear("3", "KO", tipo="Pago de Dividendos", aranceles_ars=3)
+    client.force_login(User.objects.create_user(username="lista", password="testpass123"))
 
     response = client.get(reverse("operaciones_iol:operaciones_list"))
 
-    assert response.status_code == 200
-    assert "operaciones_iol/operaciones_list.html" in [t.name for t in response.templates]
-    assert "operaciones" in response.context
-    assert response.context["operaciones"].count() == 1
-    assert "operation_rows" in response.context
-    assert "operations_summary" in response.context
-    assert "operations_universe_coverage" in response.context
-    assert "operations_execution_analytics" in response.context
-    assert "operations_audit_summary" in response.context
-    assert response.context["operations_summary"]["enriched_count"] == 1
-    assert str(response.context["operations_summary"]["enriched_pct"]) == "100.00"
-    assert str(response.context["operations_universe_coverage"]["detail_pct"]) == "100.00"
-    assert reverse("operaciones_iol:operacion_detail", args=["OP-1"]) in response.content.decode()
     body = response.content.decode()
-    assert "Operaciones IOL" in body
-    assert "Filtros analíticos" in body
-    assert "País IOL" in body
-    assert "Detalle IOL" in body
-    assert "Ejecución" in body
-    assert "Enriquecido" in body
-    assert "País resuelto" in body
-    assert "Cobertura de país" in body
-    assert "Calidad de ejecución visible" in body
-    assert "Cobertura histórica del subset filtrado" in body
-    assert "Métricas históricas de ejecución y costo" in body
-    assert "Últimas acciones operativas" in body
-    assert "Sin registro" in body
-    assert "1 de 1 operaciones con detalle IOL utilizable." in body
-    assert "1 de 1 operaciones visibles ya tienen `pais_consulta` resuelto." in body
-    assert "1 de 1 operaciones filtradas ya tienen detalle utilizable." in body
-    assert "Compra: 1" in body
+    assert response.status_code == 200
+    assert "<strong>$1.000,00</strong>" in body
+    assert "<strong>US$5,00</strong>" in body
+    assert "Solo gastos</span>" in body
+    assert reverse("operaciones_iol:operacion_detail", args=["1"]) in body
+    assert body.index('id="operaciones-tabla"') > body.index('id="operaciones-totales"')
+    for solo_staff in ("Mantenimiento", "Actualizar desde IOL", "Importar movimientos"):
+        assert solo_staff not in body
 
 
 @pytest.mark.django_db
-def test_operaciones_list_view_renders_execution_analytics_block(client):
-    OperacionIOL.objects.create(
-        numero="EXEC-VIEW-1",
-        fecha_orden=timezone.now(),
-        tipo="Compra",
-        estado="Terminada",
-        mercado="BCBA",
-        simbolo="MELI",
-        modalidad="precio_Mercado",
-        monto_operacion=78720,
-        aranceles_ars=523.89,
-        operaciones_detalle=[
-            {"fecha": "2026-03-18T14:05:57", "cantidad": 2, "precio": 19680},
-            {"fecha": "2026-03-18T14:05:58", "cantidad": 2, "precio": 19680},
-        ],
-    )
-    OperacionIOL.objects.create(
-        numero="EXEC-VIEW-2",
-        fecha_orden=timezone.now(),
-        tipo="Pago de Dividendos",
-        estado="Terminada",
-        mercado="BCBA",
-        simbolo="MCD US$",
-        modalidad="precio_Mercado",
-        monto_operado=0.15,
-        aranceles_usd=0.01,
-        operaciones_detalle=[{"fecha": "2026-03-18T13:56:58.353", "cantidad": 1, "precio": 0.15}],
-    )
-    user = User.objects.create_user(username="operaciones-exec-user", password="testpass123")
-    client.force_login(user)
+def test_operaciones_list_keeps_filters_when_changing_page(client):
+    for numero in range(30):
+        _crear(str(numero), "KO")
+    _crear("99", "GGAL")
+    client.force_login(User.objects.create_user(username="paginas", password="testpass123"))
 
-    response = client.get(reverse("operaciones_iol:operaciones_list"))
+    response = client.get(reverse("operaciones_iol:operaciones_list"), {"buscar": "KO", "tipo": "compras"})
 
-    assert response.status_code == 200
-    assert str(response.context["operations_execution_analytics"]["avg_fills_per_visible"]) == "1.50"
     body = response.content.decode()
-    assert "Métricas históricas de ejecución y costo" in body
-    assert "Volumen con monto visible" in body
-    assert "Costo transaccional visible" in body
-    assert "Fills visibles" in body
-    assert "Fragmentación histórica" in body
-    assert "Promedio" in body
+    assert response.context["totales"]["cantidad"] == 30
+    assert 'href="?buscar=KO&amp;tipo=compras&amp;page=2"' in body
+    segunda = client.get(reverse("operaciones_iol:operaciones_list"), {"buscar": "KO", "tipo": "compras", "page": 2})
+    assert {fila["simbolo"] for fila in segunda.context["filas"]} == {"KO"}
+    assert len(segunda.context["filas"]) == 5
 
 
 @pytest.mark.django_db
-def test_operaciones_list_view_renders_execution_analytics_type_groups(client):
-    OperacionIOL.objects.create(
-        numero="TYPE-VIEW-1",
-        fecha_orden=timezone.now(),
-        tipo="Compra",
-        estado="Terminada",
-        mercado="BCBA",
-        simbolo="MELI",
-        modalidad="precio_Mercado",
-        monto_operacion=100,
-        aranceles_ars=1.5,
-        operaciones_detalle=[{"fecha": "2026-03-18T14:05:57", "cantidad": 1, "precio": 100}],
-    )
-    OperacionIOL.objects.create(
-        numero="TYPE-VIEW-2",
-        fecha_orden=timezone.now(),
-        tipo="Venta",
-        estado="Terminada",
-        mercado="BCBA",
-        simbolo="GGAL",
-        modalidad="precio_Mercado",
-        monto_operacion=50,
-        aranceles_ars=0.50,
-    )
-    OperacionIOL.objects.create(
-        numero="TYPE-VIEW-3",
-        fecha_orden=timezone.now(),
-        tipo="Pago de Dividendos",
-        estado="Terminada",
-        mercado="BCBA",
-        simbolo="MCD US$",
-        modalidad="precio_Mercado",
-        monto_operado=0.15,
-        aranceles_usd=0.01,
-    )
-    OperacionIOL.objects.create(
-        numero="TYPE-VIEW-4",
-        fecha_orden=timezone.now(),
-        tipo="Suscripci??n FCI",
-        estado="Terminada",
-        mercado="BCBA",
-        simbolo="PRPEDOB",
-        modalidad="precio_Mercado",
-        monto=9.19,
-    )
-    user = User.objects.create_user(username="operaciones-type-user", password="testpass123")
-    client.force_login(user)
-
-    response = client.get(reverse("operaciones_iol:operaciones_list"))
-
-    assert response.status_code == 200
-    groups = {item["key"]: item for item in response.context["operations_execution_analytics"]["type_groups"]}
-    assert groups["buy_trade"]["count"] == 1
-    assert groups["sell_trade"]["count"] == 1
-    assert groups["dividend"]["count"] == 1
-    assert groups["fci_flow"]["count"] == 1
-    assert str(groups["buy_trade"]["fee_visible_pct"]) == "100.00"
-    assert str(groups["sell_trade"]["fills_visible_pct"]) == "0.00"
-    assert str(groups["buy_trade"]["avg_visible_amount"]) == "100.00"
-    assert str(groups["buy_trade"]["fee_over_visible_amount_pct"]) == "1.50"
-    assert groups["sell_trade"]["fragmented_pct"] == 0
-    body = response.content.decode()
-    assert "Desagregado por familia operativa" in body
-    assert "Compras" in body
-    assert "Ventas" in body
-    assert "Dividendos" in body
-    assert "Flujos FCI" in body
-    assert "Aranceles visibles:" in body
-    assert "Fee / monto visible:" in body
-    assert "Promedio visible:" in body
-    assert "Promedio de fills visibles:" in body
-    assert "Fragmentación visible:" in body
-@pytest.mark.django_db
-def test_operaciones_list_view_applies_filters_from_query_params(client):
-    OperacionIOL.objects.create(
-        numero="167788363",
-        pais_consulta="estados_Unidos",
-        fecha_orden=timezone.now(),
-        tipo="Compra",
-        estado="Terminada",
-        estado_actual="terminada",
-        mercado="BCBA",
-        simbolo="MELI",
-        modalidad="precio_Mercado",
-    )
-    OperacionIOL.objects.create(
-        numero="167700000",
-        pais_consulta="argentina",
-        fecha_orden=timezone.now() - timezone.timedelta(days=10),
-        tipo="Compra",
-        estado="Pendiente",
-        mercado="BCBA",
-        simbolo="GGAL",
-        modalidad="precio_Mercado",
-    )
-    user = User.objects.create_user(username="operaciones-filter-user", password="testpass123")
-    client.force_login(user)
-
-    response = client.get(
-        reverse("operaciones_iol:operaciones_list"),
-        {
-            "numero": "167788",
-            "estado": "terminada",
-            "fecha_desde": (timezone.now() - timezone.timedelta(days=2)).date().isoformat(),
-            "fecha_hasta": timezone.now().date().isoformat(),
-            "pais": "estados_Unidos",
-        },
-    )
-
-    assert response.status_code == 200
-    assert response.context["operaciones"].count() == 1
-    assert response.context["operaciones"].first().numero == "167788363"
-    assert response.context["operation_filters"]["active_count"] == 5
-    assert response.context["operations_summary"]["country_resolved_count"] == 1
-    assert response.context["operations_universe_coverage"]["total_count"] == 1
-    body = response.content.decode()
-    assert "5 filtros activos" in body
-    assert "Estados Unidos" in body
-    assert "167788363" in body
-    assert "167700000" not in body
-
-
-@pytest.mark.django_db
-def test_operaciones_list_view_renders_latest_audit_statuses(client):
-    SensitiveActionAudit.objects.create(
-        user=None,
-        action="sync_operaciones_filtered",
-        status="success",
-        details={"filters": {"pais": "argentina"}},
-    )
-    SensitiveActionAudit.objects.create(
-        user=None,
-        action="backfill_operaciones_filtered_country",
-        status="failed",
-        details={"resolved_count": 0},
-    )
-    user = User.objects.create_user(username="operaciones-audit-user", password="testpass123")
-    client.force_login(user)
-
-    response = client.get(reverse("operaciones_iol:operaciones_list"))
-
-    assert response.status_code == 200
-    body = response.content.decode()
-    assert "Últimas acciones operativas" in body
-    assert "Sync remoto filtrado" in body
-    assert "Backfill de país" in body
-    assert "OK" in body
-    assert "Fallo" in body
-
-
-@pytest.mark.django_db
-def test_operaciones_list_view_renders_audit_drilldown_details(client):
+def test_operaciones_list_shows_maintenance_to_staff(client):
     SensitiveActionAudit.objects.create(
         user=None,
         action="enrich_operaciones_filtered_details",
         status="failed",
-        details={
-            "filters": {
-                "numero": "167788363",
-                "estado": "terminada",
-                "pais": "estados_Unidos",
-            },
-            "selected_count": 2,
-            "success_count": 1,
-            "failed_numbers": ["167788363", "167700000"],
-        },
+        details={"filters": {"buscar": "KO", "tipo": "cobros"}, "selected_count": 2, "success_count": 1, "failed_numbers": ["7"]},
     )
-    user = User.objects.create_user(username="operaciones-audit-detail-user", password="testpass123")
-    client.force_login(user)
+    client.force_login(User.objects.create_user(username="staff-lista", password="testpass123", is_staff=True))
 
-    response = client.get(reverse("operaciones_iol:operaciones_list"))
+    body = client.get(reverse("operaciones_iol:operaciones_list")).content.decode()
 
-    assert response.status_code == 200
-    body = response.content.decode()
-    assert "Número 167788363" in body
-    assert "Estado terminada" in body
-    assert "País estados_Unidos" in body
-    assert "Seleccionadas 2 · enriquecidas 1" in body
-    assert "Fallidas: 167788363, 167700000" in body
+    assert "No hay operaciones." in body
+    assert "Búsqueda KO · Dividendos y rentas" in body
+    assert "Falló. Completadas 1 de 2. Fallidas: 7" in body
+    assert reverse("operaciones_iol:importar_movimientos") in body
 
 
 @pytest.mark.django_db
@@ -323,29 +103,27 @@ def test_sync_operaciones_filtered_calls_service_and_audits(client, monkeypatch)
     response = client.post(
         reverse("operaciones_iol:sync_operaciones_filtered"),
         {
-            "numero": "167788363",
-            "estado": "terminada",
+            "buscar": "123456",
+            "tipo": "compras",
             "fecha_desde": "2026-03-01",
             "fecha_hasta": "2026-03-21",
-            "pais": "estados_Unidos",
         },
         follow=True,
     )
 
     assert response.status_code == 200
     assert captured["params"] == {
-        "numero": "167788363",
-        "estado": "terminada",
+        "numero": "123456",
         "fecha_desde": "2026-03-01",
         "fecha_hasta": "2026-03-21",
-        "pais": "estados_Unidos",
+        "pais": "argentina",
     }
     messages = list(get_messages(response.wsgi_request))
-    assert any("Operaciones sincronizadas desde IOL" in str(message) for message in messages)
+    assert any("Operaciones actualizadas desde IOL" in str(message) for message in messages)
     audit = SensitiveActionAudit.objects.get(action="sync_operaciones_filtered")
     assert audit.status == "success"
     assert audit.user.username == "staff-operaciones"
-    assert audit.details["filters"]["pais"] == "estados_Unidos"
+    assert audit.details["filters"]["tipo"] == "compras"
 
 
 @pytest.mark.django_db
@@ -415,8 +193,7 @@ def test_backfill_operaciones_filtered_country_resolves_only_missing_rows_on_cur
     response = client.post(
         reverse("operaciones_iol:backfill_operaciones_filtered_country"),
         {
-            "estado": "terminada",
-            "pais": "argentina",
+            "tipo": "compras",
             "page": "1",
         },
         follow=True,
@@ -431,7 +208,7 @@ def test_backfill_operaciones_filtered_country_resolves_only_missing_rows_on_cur
     assert OperacionIOL.objects.get(numero="OP-COUNTRY-1").pais_consulta == "argentina"
     assert OperacionIOL.objects.get(numero="OP-COUNTRY-2").pais_consulta == "estados_Unidos"
     messages = list(get_messages(response.wsgi_request))
-    assert any("pais_consulta resuelto para 2 operación(es)" in str(message) for message in messages)
+    assert any("País completado en 2." in str(message) for message in messages)
     audit = SensitiveActionAudit.objects.get(action="backfill_operaciones_filtered_country")
     assert audit.status == "success"
     assert audit.details["selected_count"] == 2
@@ -496,8 +273,7 @@ def test_enrich_operaciones_filtered_details_enriches_only_missing_rows_on_curre
     response = client.post(
         reverse("operaciones_iol:enrich_operaciones_filtered_details"),
         {
-            "estado": "terminada",
-            "pais": "argentina",
+            "tipo": "compras",
             "page": "1",
         },
         follow=True,
@@ -506,7 +282,7 @@ def test_enrich_operaciones_filtered_details_enriches_only_missing_rows_on_curre
     assert response.status_code == 200
     assert enriched == ["OP-MISSING-1", "OP-MISSING-2"]
     messages = list(get_messages(response.wsgi_request))
-    assert any("Detalle IOL enriquecido para 2 operación(es)" in str(message) for message in messages)
+    assert any("Detalles completados: 2." in str(message) for message in messages)
     audit = SensitiveActionAudit.objects.get(action="enrich_operaciones_filtered_details")
     assert audit.status == "success"
     assert audit.details["selected_count"] == 2
@@ -545,13 +321,12 @@ def test_operacion_detail_view_renders_existing_detail(client):
 
     assert response.status_code == 200
     body = response.content.decode()
+    assert "Compra de MCD" in body
     assert "Operación 167788363" in body
-    assert "Detalle operativo enriquecido" in body
-    assert "Timeline de estados" in body
-    assert "Fills" in body
-    assert "Aranceles" in body
-    assert "Re-sincronizar detalle IOL" in body
-    assert "MCD" in body
+    assert "<strong>$78.720,00</strong>" in body
+    assert "18/03/26 14:05" in body
+    for titulo in ("Cómo se ejecutó", "Detalle de gastos", "Historial", "Actualizar desde IOL"):
+        assert titulo in body
 
 
 @pytest.mark.django_db
@@ -587,7 +362,7 @@ def test_operacion_detail_view_syncs_missing_detail_on_demand(client, monkeypatc
     operacion.refresh_from_db()
     assert operacion.moneda == "peso_Argentino"
     messages = list(get_messages(response.wsgi_request))
-    assert any("Se actualiz" in str(message) and "detalle de la operaci" in str(message) for message in messages)
+    assert any("Detalle actualizado desde IOL" in str(message) for message in messages)
 
 
 @pytest.mark.django_db
@@ -621,7 +396,7 @@ def test_operacion_detail_view_post_resync_updates_detail_and_audits(client, mon
     operacion.refresh_from_db()
     assert operacion.moneda == "peso_Argentino"
     messages = list(get_messages(response.wsgi_request))
-    assert any("re-sincronizado desde IOL" in str(message) for message in messages)
+    assert any("Detalle actualizado desde IOL" in str(message) for message in messages)
 
     audit = SensitiveActionAudit.objects.get(action="operacion_detail_resync")
     assert audit.status == "success"

@@ -5,6 +5,7 @@ from django.http import HttpResponse
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.dateparse import parse_datetime
 from django.views.generic import DetailView, ListView
 from django.views import View
 
@@ -13,15 +14,16 @@ from apps.core.services.security_audit import record_sensitive_action
 from apps.dashboard.selector_cache import invalidate_selector_cache
 from apps.operaciones_iol.importacion import PlanillaInvalida, armar_vista_previa, guardar, leer_planilla
 from apps.operaciones_iol.models import OperacionIOL
+from apps.operaciones_iol.moneda import get_usd_symbols
 from apps.operaciones_iol.selectors import (
     build_operation_audit_summary_context,
-    build_operation_execution_analytics_context,
     apply_operation_filters,
     build_operation_filter_context,
-    build_operation_list_context,
-    build_operation_universe_coverage_context,
+    build_operation_row,
+    build_operation_totals,
     get_operation_subset_for_country_backfill,
     get_operation_subset_for_detail_enrichment,
+    get_simbolos_operados,
     has_operation_detail,
     normalize_operation_filters,
 )
@@ -34,24 +36,18 @@ class OperacionesListView(LoginRequiredMixin, ListView):
     paginate_by = 25
 
     def get_queryset(self):
-        queryset = super().get_queryset()
-        self.normalized_filters = normalize_operation_filters(self.request.GET)
-        self.filtered_queryset = apply_operation_filters(queryset, self.normalized_filters)
-        return self.filtered_queryset
+        self.filtros = normalize_operation_filters(self.request.GET)
+        return apply_operation_filters(super().get_queryset(), self.filtros)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        list_context = build_operation_list_context(context['operaciones'])
-        filtered_queryset = getattr(self, 'filtered_queryset', OperacionIOL.objects.none())
-        universe_coverage = build_operation_universe_coverage_context(filtered_queryset)
-        execution_analytics = build_operation_execution_analytics_context(filtered_queryset)
-        filter_context = build_operation_filter_context(getattr(self, 'normalized_filters', {}))
-        context['operation_rows'] = list_context['rows']
-        context['operations_summary'] = list_context['summary']
-        context['operations_universe_coverage'] = universe_coverage
-        context['operations_execution_analytics'] = execution_analytics
-        context['operations_audit_summary'] = build_operation_audit_summary_context()
-        context['operation_filters'] = filter_context
+        usd_symbols = get_usd_symbols()
+        context['filas'] = [build_operation_row(operacion, usd_symbols) for operacion in context['operaciones']]
+        context['totales'] = build_operation_totals(self.object_list, usd_symbols)
+        context['filtros'] = build_operation_filter_context(self.filtros)
+        context['simbolos'] = get_simbolos_operados()
+        if self.request.user.is_staff:
+            context['mantenimiento'] = build_operation_audit_summary_context()
         return context
 
 
@@ -67,16 +63,12 @@ class SyncOperacionesFilteredView(StaffRequiredMixin, View):
 
     def post(self, request, *args, **kwargs) -> HttpResponse:
         normalized_filters = normalize_operation_filters(request.POST)
-        sync_filters = {
-            key: value
-            for key, value in normalized_filters.items()
-            if (
-                (key == 'estado' and value != 'todas')
-                or (key == 'pais' and value)
-                or (key not in {'estado', 'pais'} and value)
-            )
-        }
-        success = IOLSyncService().sync_operaciones(sync_filters or None)
+        # IOL no filtra por activo ni por tipo.
+        sync_filters = {'pais': 'argentina'}
+        sync_filters |= {clave: normalized_filters[clave] for clave in ('fecha_desde', 'fecha_hasta') if normalized_filters[clave]}
+        if normalized_filters['buscar'].isdigit():
+            sync_filters['numero'] = normalized_filters['buscar']
+        success = IOLSyncService().sync_operaciones(sync_filters)
         record_sensitive_action(
             request,
             action='sync_operaciones_filtered',
@@ -84,9 +76,9 @@ class SyncOperacionesFilteredView(StaffRequiredMixin, View):
             details={'filters': normalized_filters},
         )
         if success:
-            messages.success(request, 'Operaciones sincronizadas desde IOL con los filtros solicitados.')
+            messages.success(request, 'Operaciones actualizadas desde IOL.')
         else:
-            messages.warning(request, 'No fue posible sincronizar operaciones desde IOL con los filtros solicitados.')
+            messages.warning(request, 'No se pudieron traer las operaciones de IOL. Probá de nuevo más tarde.')
         redirect_url = reverse('operaciones_iol:operaciones_list')
         filter_context = build_operation_filter_context(normalized_filters)
         if filter_context['query_string']:
@@ -192,14 +184,14 @@ class EnrichOperacionesFilteredDetailsView(StaffRequiredMixin, View):
         )
 
         if not subset:
-            messages.info(request, 'No hay operaciones sin detalle para enriquecer en la página filtrada actual.')
+            messages.info(request, 'Las operaciones de esta página ya tienen el detalle.')
         elif failed_numbers:
             messages.warning(
                 request,
-                f'Detalle IOL enriquecido parcialmente. OK={success_count}, fallidas={len(failed_numbers)}.',
+                f'Detalles completados: {success_count}. No se pudieron traer: {len(failed_numbers)}.',
             )
         else:
-            messages.success(request, f'Detalle IOL enriquecido para {success_count} operación(es) de la página actual.')
+            messages.success(request, f'Detalles completados: {success_count}.')
 
         redirect_url = reverse('operaciones_iol:operaciones_list')
         filter_context = build_operation_filter_context(normalized_filters)
@@ -255,14 +247,14 @@ class BackfillOperacionesFilteredCountryView(StaffRequiredMixin, View):
         )
 
         if not subset:
-            messages.info(request, 'No hay operaciones sin pais_consulta para backfill en la página filtrada actual.')
+            messages.info(request, 'Las operaciones de esta página ya tienen el país.')
         elif unresolved_numbers:
             messages.warning(
                 request,
-                f'Backfill de pais_consulta parcial. OK={resolved_count}, sin resolver={len(unresolved_numbers)}.',
+                f'País completado en {resolved_count}. Sin respuesta de IOL: {len(unresolved_numbers)}.',
             )
         else:
-            messages.success(request, f'pais_consulta resuelto para {resolved_count} operación(es) de la página actual.')
+            messages.success(request, f'País completado en {resolved_count}.')
 
         redirect_url = reverse('operaciones_iol:operaciones_list')
         filter_context = build_operation_filter_context(normalized_filters)
@@ -288,7 +280,7 @@ class OperacionDetailView(LoginRequiredMixin, DetailView):
         service = IOLSyncService()
         success = service.sync_operacion_detalle(numero)
         if success:
-            messages.success(request, 'Detalle de operación re-sincronizado desde IOL.')
+            messages.success(request, 'Detalle actualizado desde IOL.')
             record_sensitive_action(
                 request,
                 action='operacion_detail_resync',
@@ -296,7 +288,7 @@ class OperacionDetailView(LoginRequiredMixin, DetailView):
                 details={'numero': numero},
             )
         else:
-            messages.warning(request, 'No fue posible re-sincronizar el detalle desde IOL.')
+            messages.warning(request, 'No se pudo traer el detalle de IOL.')
             record_sensitive_action(
                 request,
                 action='operacion_detail_resync',
@@ -318,27 +310,41 @@ class OperacionDetailView(LoginRequiredMixin, DetailView):
             operacion = OperacionIOL.objects.filter(numero=numero).first()
             if operacion is None:
                 raise Http404('Operación no encontrada')
-            messages.info(self.request, 'Se sincronizó el detalle de la operación desde IOL.')
+            messages.info(self.request, 'Se trajo el detalle desde IOL.')
             return operacion
 
         if not has_operation_detail(operacion):
             service = IOLSyncService()
             if service.sync_operacion_detalle(numero):
                 operacion = OperacionIOL.objects.filter(numero=numero).first() or operacion
-                messages.info(self.request, 'Se actualizó el detalle de la operación desde IOL.')
+                messages.info(self.request, 'Detalle actualizado desde IOL.')
             else:
-                messages.warning(self.request, 'No fue posible actualizar el detalle desde IOL. Se muestra la información local disponible.')
+                messages.warning(self.request, 'No se pudo traer el detalle de IOL. Se muestra lo que ya estaba guardado.')
         return operacion
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         operacion = context['operacion']
         context['operation_timeline'] = _build_operation_timeline(operacion.estados_detalle)
-        context['operation_fills'] = operacion.operaciones_detalle or []
-        context['operation_fees'] = operacion.aranceles_detalle or []
-        context['has_operation_detail'] = has_operation_detail(operacion)
+        context['fila'] = build_operation_row(operacion, get_usd_symbols())
+        context['partes'] = _con_fecha(operacion.operaciones_detalle)
+        context['gastos'] = [
+            {**gasto, 'signo': 'US$' if 'dolar' in str(gasto.get('moneda') or '').lower() else '$'}
+            for gasto in operacion.aranceles_detalle or []
+        ]
         return context
 
+
+def _leer_fecha(valor):
+    """IOL manda estas fechas como texto, a veces invalido."""
+    try:
+        return parse_datetime(str(valor or ''))
+    except ValueError:
+        return None
+
+
+def _con_fecha(partes: list[dict] | None) -> list[dict]:
+    return [{**parte, 'fecha': _leer_fecha(parte.get('fecha'))} for parte in partes or []]
 
 
 def _build_operation_timeline(estados_detalle: list[dict] | None) -> list[dict]:
@@ -358,7 +364,7 @@ def _build_operation_timeline(estados_detalle: list[dict] | None) -> list[dict]:
             {
                 'step': index + 1,
                 'detail': detail,
-                'fecha': estado.get('fecha') or '',
+                'fecha': _leer_fecha(estado.get('fecha')),
                 'tone': tone,
             }
         )

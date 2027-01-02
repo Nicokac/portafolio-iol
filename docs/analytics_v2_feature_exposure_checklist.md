@@ -119,7 +119,7 @@ La meta no es listar archivos sin contexto, sino responder qué capacidades real
 | Preferencias | Ajuste de preferencias UI | UI completa | `/preferencias/` | `SetPreferencesView`, context processor | Superficie de preferencias existente. |
 | Legacy CRUD | Lista de portafolio IOL | UI completa | `portafolio_iol/portafolio_list.html` | `PortafolioListView` | Vista legacy/listado. |
 | Legacy CRUD | Lista de resumen IOL | UI completa | `resumen_iol/resumen_list.html` | `ResumenListView` | Vista legacy/listado. |
-| Legacy CRUD | Lista de operaciones IOL | UI completa | `operaciones_iol/operaciones_list.html` | `OperacionesListView` | Vista legacy/listado. |
+| Legacy CRUD | Lista de operaciones IOL | UI completa | `operaciones_iol/operaciones_list.html` | `OperacionesListView` | Tabla con filtros y totales en pesos y dólares por separado (D-043). |
 | Legacy CRUD | Lista de parámetros | UI completa | `parametros/parametros_list.html` | `ParametrosListView` | Vista legacy/listado. |
 | API de Analytics v2 dedicada | Endpoints `analytics-v2/*` específicos | No expuesta | No existe | N/A | La arquitectura los contemplaba, pero no se implementaron. |
 

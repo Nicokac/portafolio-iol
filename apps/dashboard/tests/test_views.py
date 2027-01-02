@@ -2289,7 +2289,7 @@ class TestDashboardView:
         assert 'Herramientas técnicas' in body
         assert 'Cuentas IOL' in body
         assert 'Cartera técnica' in body
-        assert 'Operaciones IOL' in body
+        assert 'Operaciones</a>' in body
         assert 'Parámetros técnicos' in body
         assert 'Estado de los datos' in body
 

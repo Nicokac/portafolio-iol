@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.portafolio_iol.selectors import build_portafolio_row
+from apps.operaciones_iol.moneda import get_usd_symbols
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot, PortfolioSnapshot
 from apps.core.config.parametros_benchmark import ParametrosBenchmark
 from apps.core.models import Alert, BenchmarkSnapshot, MacroSeriesSnapshot, PortfolioParameters
@@ -515,14 +516,8 @@ def get_actividad_reciente(days: int = 30) -> Dict[str, float]:
 
 
 def _build_operations_activity(days: int | None = None) -> Dict[str, float]:
-    usd_symbols = frozenset(
-        ActivoPortafolioSnapshot.objects.filter(moneda__in=("dolar_Estadounidense", "USD"))
-        .order_by()
-        .values_list("simbolo", flat=True)
-        .distinct()
-    )
     return build_analytics_mensual(
-        usd_ars_rate=get_usd_ars_rate(get_latest_resumen_data()), usd_symbols=usd_symbols, days=days
+        usd_ars_rate=get_usd_ars_rate(get_latest_resumen_data()), usd_symbols=get_usd_symbols(), days=days
     )
 
 

@@ -1150,3 +1150,22 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 
 - un programa externo que llamara a esas direcciones ahora recibe un 404
 - `HistoricalCoverageHealthService` y `ArgentinaDatosClient.fetch_status` quedan sin uso en la app
+
+---
+
+## D-043 - Operaciones muestra cada monto en su moneda
+
+**Fecha:** 2027-01-02
+**Estado:** Implementado
+
+### Decision
+
+- la tabla va primero, con filtros por activo, tipo y fechas que se mantienen al cambiar de pagina
+- los totales separan pesos y dolares. Si IOL no informa la moneda, se deduce con `is_usd_operation`, ahora en `operaciones_iol/moneda.py`
+- un pago sin importe dice por que: son los gastos de un cobro, la baja de un bono que vencio o titulos recibidos
+- el costo que usa Planeacion se mide solo con operaciones en pesos: antes sumaba las dos monedas
+- se quitan los filtros por pais y estado, y los bloques de cobertura y ejecucion
+
+### Riesgo aceptado
+
+- el estado de una operacion se ve solo si no esta terminada

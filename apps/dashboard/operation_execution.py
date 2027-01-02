@@ -5,6 +5,7 @@ import unicodedata
 
 from django.utils import timezone
 
+from apps.operaciones_iol.moneda import get_usd_symbols, is_usd_operation
 from apps.operaciones_iol.selectors import build_operation_execution_analytics_context
 
 
@@ -94,7 +95,8 @@ def build_operation_execution_feature_context(
         for operacion in queryset
         if classify_operation_type(getattr(operacion, "tipo", None)) in {"buy", "sell"}
     ]
-    execution_analytics = build_operation_execution_analytics_context(operations)
+    usd_symbols = get_usd_symbols()
+    execution_analytics = build_operation_execution_analytics_context(operations, usd_symbols)
     observed_cost_status = str(execution_analytics.get("observed_cost_status") or "missing")
     observed_cost_pct = Decimal(str(execution_analytics.get("fee_over_visible_amount_pct") or 0))
 
@@ -118,9 +120,11 @@ def build_operation_execution_feature_context(
         fills = list(getattr(operacion, "operaciones_detalle", None) or [])
         fills_count = len(fills)
         executed_at = getattr(operacion, "fecha_operada", None) or getattr(operacion, "fecha_orden", None)
+        es_usd = is_usd_operation(operacion, usd_symbols)
+        same_currency_fees = fees_usd if es_usd else fees_ars
         fee_over_amount_pct = Decimal("0")
-        if executed_amount > 0 and (fees_ars > 0 or fees_usd > 0):
-            fee_over_amount_pct = ((fees_ars + fees_usd) / executed_amount * Decimal("100")).quantize(Decimal("0.01"))
+        if executed_amount > 0 and same_currency_fees > 0:
+            fee_over_amount_pct = (same_currency_fees / executed_amount * Decimal("100")).quantize(Decimal("0.01"))
         cost_status, cost_label, cost_tone = classify_observed_operation_cost(fee_over_amount_pct)
 
         rows.append(
@@ -130,6 +134,7 @@ def build_operation_execution_feature_context(
                 "estado": operacion.estado_actual or operacion.estado,
                 "fecha_label": timezone.localtime(executed_at).strftime("%Y-%m-%d %H:%M") if executed_at else "",
                 "executed_amount": executed_amount,
+                "es_usd": es_usd,
                 "fees_ars": fees_ars,
                 "fees_usd": fees_usd,
                 "fills_count": fills_count,

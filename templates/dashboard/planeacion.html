@@ -1857,12 +1857,12 @@
                                                     <div class="small text-muted">{{ row.tipo }} · {{ row.estado }}</div>
                                                 </td>
                                                 <td>{{ row.fecha_label|default:"-" }}</td>
-                                                <td class="text-end">{{ row.executed_amount|currency:0 }}</td>
+                                                <td class="text-end">{% if row.es_usd %}US{% endif %}{{ row.executed_amount|currency:0 }}</td>
                                                 <td class="text-end">
                                                     {% if row.fees_ars or row.fees_usd %}
-                                                    <div>ARS {{ row.fees_ars|currency:2 }}</div>
+                                                    {% if row.fees_ars %}<div>{{ row.fees_ars|currency:2 }}</div>{% endif %}
                                                     {% if row.fees_usd %}
-                                                    <div class="small text-muted">USD {{ row.fees_usd|currency:2 }}</div>
+                                                    <div>US{{ row.fees_usd|currency:2 }}</div>
                                                     {% endif %}
                                                     {% if row.fee_over_amount_pct %}
                                                     <div class="small text-muted">{{ row.fee_over_amount_pct|floatformat:2 }}% sobre monto visible</div>

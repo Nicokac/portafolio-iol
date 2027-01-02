@@ -1,413 +1,140 @@
 {% extends 'base.html' %}
-{% block title %}Operaciones IOL{% endblock %}
+{% block title %}Operaciones - Portafolio IOL{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-    <div>
-        <h1 class="mb-1">Operaciones IOL</h1>
-        <p class="text-muted mb-0">Listado operativo con lectura rápida de detalle IOL, fills y costo transaccional ya persistido.</p>
-    </div>
-</div>
-
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-            <div>
-                <h2 class="h5 mb-1">Filtros analíticos</h2>
-                <p class="text-muted small mb-0">Filtros locales alineados con el contrato operativo ya endurecido de IOL: número, estado y rango de fechas.</p>
-            </div>
-            {% if operation_filters.has_active_filters %}
-            <span class="badge text-bg-primary">{{ operation_filters.active_count }} filtro{{ operation_filters.active_count|pluralize }} activo{{ operation_filters.active_count|pluralize }}</span>
-            {% endif %}
+<section class="dashboard-hero mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h1 class="h2 mb-1">Operaciones</h1>
+            <p class="small text-muted mb-0">Tus compras, ventas y cobros en IOL.</p>
         </div>
-        <form method="get" class="row g-3 align-items-end">
-            <div class="col-md-3">
-                <label for="id_numero" class="form-label">Número</label>
-                <input type="text" class="form-control" id="id_numero" name="numero" value="{{ operation_filters.values.numero }}" placeholder="167788363">
-            </div>
-            <div class="col-md-3">
-                <label for="id_estado" class="form-label">Estado</label>
-                <select class="form-select" id="id_estado" name="estado">
-                    {% for value, label in operation_filters.estado_options %}
-                    <option value="{{ value }}"{% if operation_filters.values.estado == value %} selected{% endif %}>{{ label }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label for="id_fecha_desde" class="form-label">Fecha desde</label>
-                <input type="date" class="form-control" id="id_fecha_desde" name="fecha_desde" value="{{ operation_filters.values.fecha_desde }}">
-            </div>
-            <div class="col-md-2">
-                <label for="id_fecha_hasta" class="form-label">Fecha hasta</label>
-                <input type="date" class="form-control" id="id_fecha_hasta" name="fecha_hasta" value="{{ operation_filters.values.fecha_hasta }}">
-            </div>
-            <div class="col-md-2">
-                <label for="id_pais" class="form-label">País IOL</label>
-                <select class="form-select" id="id_pais" name="pais">
-                    {% for value, label in operation_filters.pais_options %}
-                    <option value="{{ value }}"{% if operation_filters.values.pais == value %} selected{% endif %}>{{ label }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-12 d-flex flex-wrap gap-2">
-                <button type="submit" class="btn btn-primary flex-grow-1">Aplicar</button>
-                <a href="{% url 'operaciones_iol:operaciones_list' %}" class="btn btn-outline-secondary">Reset</a>
-            </div>
-        </form>
         {% if request.user.is_staff %}
-        <div class="mt-3 d-flex flex-wrap gap-2">
-        <form method="post" action="{% url 'operaciones_iol:sync_operaciones_filtered' %}" class="d-flex">
-            {% csrf_token %}
-            <input type="hidden" name="numero" value="{{ operation_filters.values.numero }}">
-            <input type="hidden" name="estado" value="{{ operation_filters.values.estado }}">
-            <input type="hidden" name="fecha_desde" value="{{ operation_filters.values.fecha_desde }}">
-            <input type="hidden" name="fecha_hasta" value="{{ operation_filters.values.fecha_hasta }}">
-            <input type="hidden" name="pais" value="{{ operation_filters.values.pais }}">
-            <button type="submit" class="btn btn-outline-dark">Sincronizar desde IOL</button>
-        </form>
-        <form method="post" action="{% url 'operaciones_iol:backfill_operaciones_filtered_country' %}" class="d-flex">
-            {% csrf_token %}
-            <input type="hidden" name="numero" value="{{ operation_filters.values.numero }}">
-            <input type="hidden" name="estado" value="{{ operation_filters.values.estado }}">
-            <input type="hidden" name="fecha_desde" value="{{ operation_filters.values.fecha_desde }}">
-            <input type="hidden" name="fecha_hasta" value="{{ operation_filters.values.fecha_hasta }}">
-            <input type="hidden" name="pais" value="{{ operation_filters.values.pais }}">
-            <input type="hidden" name="page" value="{{ page_obj.number|default:1 }}">
-            <button type="submit" class="btn btn-outline-secondary">Backfill pais_consulta</button>
-        </form>
-        <form method="post" action="{% url 'operaciones_iol:enrich_operaciones_filtered_details' %}" class="d-flex">
-            {% csrf_token %}
-            <input type="hidden" name="numero" value="{{ operation_filters.values.numero }}">
-            <input type="hidden" name="estado" value="{{ operation_filters.values.estado }}">
-            <input type="hidden" name="fecha_desde" value="{{ operation_filters.values.fecha_desde }}">
-            <input type="hidden" name="fecha_hasta" value="{{ operation_filters.values.fecha_hasta }}">
-            <input type="hidden" name="pais" value="{{ operation_filters.values.pais }}">
-            <input type="hidden" name="page" value="{{ page_obj.number|default:1 }}">
-            <button type="submit" class="btn btn-outline-success">Enriquecer detalles faltantes</button>
-        </form>
-        </div>
-        {% endif %}
-        <div class="small text-muted mt-2">`País IOL` se persiste como `pais_consulta` cuando la operación entra por sync filtrado. `Backfill pais_consulta` intenta resolverlo solo sobre operaciones sin país en la página filtrada actual. `Enriquecer detalles faltantes` también trabaja solo sobre la página actual.</div>
-    </div>
-</div>
-
-<div class="row g-3 mb-4">
-    <div class="col-md-3">
-        <div class="card h-100"><div class="card-body">
-            <div class="small text-muted">Operaciones visibles</div>
-            <div class="h4 mb-0">{{ operations_summary.total_count }}</div>
-            <div class="small text-muted mt-1">Página actual</div>
-        </div></div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100"><div class="card-body">
-            <div class="small text-muted">Detalle IOL</div>
-            <div class="h4 mb-0">{{ operations_summary.enriched_count }}</div>
-            <div class="small text-muted mt-1">{{ operations_summary.missing_detail_count }} sin enriquecer</div>
-        </div></div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100"><div class="card-body">
-            <div class="small text-muted">Con fills</div>
-            <div class="h4 mb-0">{{ operations_summary.fills_count }}</div>
-            <div class="small text-muted mt-1">{{ operations_summary.fragmented_count }} con múltiples fills</div>
-        </div></div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100"><div class="card-body">
-            <div class="small text-muted">País resuelto</div>
-            <div class="h4 mb-0">{{ operations_summary.country_resolved_count }}</div>
-            <div class="small text-muted mt-1">{{ operations_summary.country_missing_count }} pendiente{{ operations_summary.country_missing_count|pluralize }}</div>
-        </div></div>
-    </div>
-    <div class="col-md-3">
-        <div class="card h-100"><div class="card-body">
-            <div class="small text-muted">Aranceles visibles</div>
-            <div class="h6 mb-1">ARS {{ operations_summary.fees_ars_total|currency:2 }}</div>
-            <div class="h6 mb-0">USD {{ operations_summary.fees_usd_total|currency:2 }}</div>
-        </div></div>
-    </div>
-</div>
-
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-            <div>
-                <h2 class="h5 mb-1">Calidad de ejecución visible</h2>
-                <p class="text-muted small mb-0">Lectura agregada de cuánto detalle IOL ya está utilizable en la página actual y dónde se concentran fills o aranceles visibles.</p>
-            </div>
-        </div>
-        <div class="row g-3">
-            <div class="col-lg-4">
-                <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Cobertura de detalle</div>
-                    <div class="h4 mb-1">{{ operations_summary.enriched_pct }}%</div>
-                    <div class="small text-muted">{{ operations_summary.enriched_count }} de {{ operations_summary.total_count }} operaciones con detalle IOL utilizable.</div>
-                </div>
-            </div>
-            <div class="col-lg-4">
-                <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Fragmentación de ejecución</div>
-                    <div class="h4 mb-1">{{ operations_summary.fragmented_pct }}%</div>
-                    <div class="small text-muted">{{ operations_summary.fragmented_count }} de {{ operations_summary.fills_count }} operaciones con fills visibles tienen múltiples fills.</div>
-                </div>
-            </div>
-            <div class="col-lg-4">
-                <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Cobertura de país</div>
-                    <div class="h4 mb-1">{{ operations_summary.country_resolved_pct }}%</div>
-                    <div class="small text-muted">{{ operations_summary.country_resolved_count }} de {{ operations_summary.total_count }} operaciones visibles ya tienen `pais_consulta` resuelto.</div>
-                    <div class="small text-muted mt-2">
-                        Argentina: {{ operations_summary.country_argentina_count }} · Estados Unidos: {{ operations_summary.country_estados_unidos_count }} · Pendiente: {{ operations_summary.country_missing_count }}
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-4">
-                <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Costo visible</div>
-                    <div class="h4 mb-1">{{ operations_summary.fees_visible_pct }}%</div>
-                    <div class="small text-muted">{{ operations_summary.fees_visible_count }} operaciones de la página ya exponen aranceles ARS o USD.</div>
-                </div>
-            </div>
-        </div>
-        {% if operations_summary.type_breakdown %}
-        <div class="mt-3 pt-3 border-top">
-            <div class="small text-muted mb-2">Mix por tipo de operación visible</div>
-            <div class="d-flex flex-wrap gap-2">
-                {% for item in operations_summary.type_breakdown %}
-                <span class="badge rounded-pill text-bg-light border">{{ item.tipo }}: {{ item.count }} ({{ item.pct }}%)</span>
-                {% endfor %}
-            </div>
+        <div class="d-flex flex-wrap gap-2">
+            <form method="post" action="{% url 'operaciones_iol:sync_operaciones_filtered' %}" class="m-0" data-espera>
+                {% csrf_token %}<input type="hidden" name="buscar" value="{{ filtros.values.buscar }}"><input type="hidden" name="tipo" value="{{ filtros.values.tipo }}"><input type="hidden" name="fecha_desde" value="{{ filtros.values.fecha_desde }}"><input type="hidden" name="fecha_hasta" value="{{ filtros.values.fecha_hasta }}">
+                <button type="submit" class="btn btn-primary">Actualizar desde IOL</button>
+            </form>
+            <a class="btn btn-outline-secondary" href="{% url 'operaciones_iol:importar_movimientos' %}">Importar movimientos</a>
         </div>
         {% endif %}
     </div>
-</div>
+</section>
 
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-            <div>
-                <h2 class="h5 mb-1">Cobertura histórica del subset filtrado</h2>
-                <p class="text-muted small mb-0">Lectura agregada sobre todo el universo actualmente filtrado, no solo sobre la página visible.</p>
-            </div>
-            <span class="badge text-bg-light border">{{ operations_universe_coverage.total_count }} operaci{{ operations_universe_coverage.total_count|pluralize:"ón,ones" }} en el subset</span>
+<section id="operaciones-filtros" class="card mb-4"><div class="card-body">
+    <form method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-3">
+            <label for="id_buscar" class="form-label">Activo o número</label>
+            <input type="text" class="form-control" id="id_buscar" name="buscar" value="{{ filtros.values.buscar }}" list="simbolos" maxlength="50" autocomplete="off">
+            <datalist id="simbolos">{% for simbolo in simbolos %}<option value="{{ simbolo }}">{% endfor %}</datalist>
         </div>
-        <div class="row g-3">
-            <div class="col-lg-6">
-                <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Detalle IOL histórico</div>
-                    <div class="h4 mb-1">{{ operations_universe_coverage.detail_pct }}%</div>
-                    <div class="small text-muted">{{ operations_universe_coverage.detail_count }} de {{ operations_universe_coverage.total_count }} operaciones filtradas ya tienen detalle utilizable.</div>
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Pais_consulta histórico</div>
-                    <div class="h4 mb-1">{{ operations_universe_coverage.country_pct }}%</div>
-                    <div class="small text-muted">{{ operations_universe_coverage.country_count }} de {{ operations_universe_coverage.total_count }} operaciones filtradas ya tienen país resuelto.</div>
-                    <div class="small text-muted mt-2">
-                        Argentina: {{ operations_universe_coverage.country_argentina_count }} · Estados Unidos: {{ operations_universe_coverage.country_estados_unidos_count }} · Pendiente: {{ operations_universe_coverage.country_missing_count }}
-                    </div>
-                </div>
-            </div>
+        <div class="col-12 col-md-3">
+            <label for="id_tipo" class="form-label">Tipo</label>
+            <select class="form-select" id="id_tipo" name="tipo">
+                {% for valor, nombre in filtros.tipo_options %}<option value="{{ valor }}"{% if filtros.values.tipo == valor %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+            </select>
         </div>
+        <div class="col-6 col-md-2">
+            <label for="id_fecha_desde" class="form-label">Desde</label>
+            <input type="date" class="form-control" id="id_fecha_desde" name="fecha_desde" value="{{ filtros.values.fecha_desde }}">
+        </div>
+        <div class="col-6 col-md-2">
+            <label for="id_fecha_hasta" class="form-label">Hasta</label>
+            <input type="date" class="form-control" id="id_fecha_hasta" name="fecha_hasta" value="{{ filtros.values.fecha_hasta }}">
+        </div>
+        <div class="col-12 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Filtrar</button>
+            {% if filtros.has_active_filters %}<a href="{% url 'operaciones_iol:operaciones_list' %}" class="btn btn-outline-secondary">Limpiar</a>{% endif %}
+        </div>
+    </form>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+        {% for periodo in filtros.periodos %}<a class="btn btn-sm {% if periodo.activo %}btn-secondary{% else %}btn-outline-secondary{% endif %}"{% if periodo.activo %} aria-current="true"{% endif %} href="?{{ periodo.query_string }}">{{ periodo.nombre }}</a>{% endfor %}
     </div>
-</div>
+</div></section>
 
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-            <div>
-                <h2 class="h5 mb-1">Métricas históricas de ejecución y costo</h2>
-                <p class="text-muted small mb-0">Lectura agregada del subset filtrado completo para fills visibles, fragmentación y costo transaccional.</p>
-            </div>
-        </div>
-        <div class="row g-3">
-            <div class="col-lg-3">
-                <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Volumen con monto visible</div>
-                    <div class="h5 mb-1">{{ operations_execution_analytics.executed_amount_total|currency:2 }}</div>
-                    <div class="small text-muted">{{ operations_execution_analytics.executed_amount_visible_count }} operaciones con monto utilizable.</div>
-                </div>
-            </div>
-            <div class="col-lg-3">
-                <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Costo transaccional visible</div>
-                    <div class="h6 mb-1">ARS {{ operations_execution_analytics.fees_ars_total|currency:2 }}</div>
-                    <div class="h6 mb-0">USD {{ operations_execution_analytics.fees_usd_total|currency:2 }}</div>
-                    <div class="small text-muted mt-2">{{ operations_execution_analytics.fee_visible_count }} operaciones con aranceles visibles.</div>
-                </div>
-            </div>
-            <div class="col-lg-3">
-                <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Fills visibles</div>
-                    <div class="h4 mb-1">{{ operations_execution_analytics.fills_visible_count }}</div>
-                    <div class="small text-muted">Promedio {{ operations_execution_analytics.avg_fills_per_visible }} fills por operación con fills visibles.</div>
-                </div>
-            </div>
-            <div class="col-lg-3">
-                <div class="border rounded p-3 h-100">
-                    <div class="small text-muted">Fragmentación histórica</div>
-                    <div class="h4 mb-1">{{ operations_execution_analytics.fragmented_pct }}%</div>
-                    <div class="small text-muted">{{ operations_execution_analytics.fragmented_count }} de {{ operations_execution_analytics.fills_visible_count }} operaciones con fills visibles tienen múltiples fills.</div>
-                </div>
-            </div>
-        </div>
-        {% if operations_execution_analytics.type_groups %}
-        <div class="mt-3 pt-3 border-top">
-            <div class="small text-muted mb-2">Desagregado por familia operativa</div>
-            <div class="row g-3">
-                {% for item in operations_execution_analytics.type_groups %}
-                <div class="col-lg-3">
-                    <div class="border rounded p-3 h-100">
-                        <div class="small text-muted">{{ item.label }}</div>
-                        <div class="h5 mb-1">{{ item.count }}</div>
-                        <div class="small text-muted">{{ item.pct }}% del subset filtrado</div>
-                        <div class="small mt-2">Monto visible: {{ item.executed_amount_total|currency:2 }}</div>
-                        <div class="small text-muted">Promedio visible: {{ item.avg_visible_amount|currency:2 }}</div>
-                        <div class="small">ARS {{ item.fees_ars_total|currency:2 }} · USD {{ item.fees_usd_total|currency:2 }}</div>
-                        <div class="small text-muted mt-1">Aranceles visibles: {{ item.fee_visible_pct }}%</div>
-                        <div class="small text-muted">Fee / monto visible: {{ item.fee_over_visible_amount_pct }}%</div>
-                        <div class="small text-muted">Fills visibles: {{ item.fills_visible_count }} ({{ item.fills_visible_pct }}%)</div>
-                        <div class="small text-muted">Promedio de fills visibles: {{ item.avg_fills_per_visible }}</div>
-                        <div class="small text-muted">Fragmentación visible: {{ item.fragmented_pct }}%</div>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
+<section id="operaciones-totales" class="row g-3 mb-4">
+    {% for tarjeta in totales.tarjetas %}
+    <div class="col-6 col-lg-3">
+        <div class="card h-100"><div class="card-body">
+            <div class="small text-muted">{{ tarjeta.nombre }}</div>
+            <div class="fw-semibold">{{ tarjeta.ars|currency:0 }}</div>
+            <div class="fw-semibold">US{{ tarjeta.usd|currency:2 }}</div>
+            <div class="small text-muted mt-1">{{ tarjeta.ayuda }}</div>
+        </div></div>
     </div>
-</div>
+    {% endfor %}
+</section>
 
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-            <div>
-                <h2 class="h5 mb-1">Últimas acciones operativas</h2>
-                <p class="text-muted small mb-0">Estado reciente de sync remoto, enriquecimiento batch y backfill de `pais_consulta`.</p>
-            </div>
-            <div class="d-flex flex-wrap gap-2 small">
-                <span class="badge text-bg-success">{{ operations_audit_summary.summary.success_count }} OK</span>
-                <span class="badge text-bg-danger">{{ operations_audit_summary.summary.failed_count }} fallo{{ operations_audit_summary.summary.failed_count|pluralize }}</span>
-                <span class="badge text-bg-secondary">{{ operations_audit_summary.summary.missing_count }} sin registro</span>
-            </div>
-        </div>
-        <div class="row g-3">
-            {% for item in operations_audit_summary.rows %}
-            <div class="col-lg-4">
-                <div class="border rounded p-3 h-100">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                        <div>
-                            <div class="small text-muted">{{ item.label }}</div>
-                            <div class="fw-semibold">{{ item.created_at_label }}</div>
-                        </div>
-                        <span class="badge bg-{{ item.status_tone }}">{{ item.status_label }}</span>
-                    </div>
-                    <div class="small text-muted mt-2">Usuario: {{ item.user_label }}</div>
-                    <div class="small text-muted mt-1">{{ item.filters_label }}</div>
-                    <div class="small mt-2">{{ item.summary_label }}</div>
-                    {% if item.failed_items_label %}
-                    <div class="small text-danger mt-1">{{ item.failed_items_label }}</div>
-                    {% endif %}
-                </div>
-            </div>
+<section id="operaciones-tabla" class="card mb-4"><div class="card-body">
+    <h2 class="h5 mb-3">{{ totales.cantidad }} operaci{{ totales.cantidad|pluralize:"ón,ones" }}</h2>
+    {% if filas %}
+    <table class="table table-sm align-middle planeacion-tabla mb-0">
+        <thead><tr><th>Activo</th><th>Fecha</th><th>Tipo</th><th class="text-end">Cantidad</th><th class="text-end">Precio</th><th class="text-end">Monto</th><th class="text-end">Comisiones y gastos</th></tr></thead>
+        <tbody>
+            {% for fila in filas %}
+            <tr>
+                <td><a class="fw-semibold" href="{% url 'operaciones_iol:operacion_detail' fila.operacion.numero %}">{{ fila.simbolo }}</a>{% if fila.estado %} <span class="badge text-bg-warning">{{ fila.estado }}</span>{% endif %}</td>
+                <td data-label="Fecha">{{ fila.operacion.fecha_orden|date:"d/m/y" }}</td>
+                <td data-label="Tipo">{{ fila.operacion.tipo }}</td>
+                <td class="text-end{% if not fila.cantidad %} d-none d-sm-table-cell{% endif %}" data-label="Cantidad">{% if fila.cantidad %}{{ fila.cantidad|floatformat:"-4g" }}{% else %}-{% endif %}</td>
+                <td class="text-end{% if not fila.precio %} d-none d-sm-table-cell{% endif %}" data-label="Precio">{% if fila.precio %}{% if fila.signo == 'US$' %}US{% endif %}{{ fila.precio|currency:2 }}{% else %}-{% endif %}</td>
+                <td class="text-end" data-label="Monto">{% if fila.monto %}<strong>{% if fila.signo == 'US$' %}US{% endif %}{{ fila.monto|currency:2 }}</strong>{% else %}<span class="text-muted">{{ fila.nota }}</span>{% endif %}</td>
+                <td class="text-end{% if not fila.gasto_ars and not fila.gasto_usd %} d-none d-sm-table-cell{% endif %}" data-label="Gastos"><span>{% if fila.gasto_ars %}{{ fila.gasto_ars|currency:2 }}{% endif %}{% if fila.gasto_ars and fila.gasto_usd %} + {% endif %}{% if fila.gasto_usd %}US{{ fila.gasto_usd|currency:2 }}{% endif %}{% if not fila.gasto_ars and not fila.gasto_usd %}-{% endif %}</span></td>
+            </tr>
             {% endfor %}
-        </div>
-    </div>
-</div>
+        </tbody>
+    </table>
+    <p class="small text-muted mt-3 mb-0">IOL reparte algunos cobros en varias filas. «Solo gastos» son las comisiones e impuestos de un cobro, y «Baja del título» es un bono que venció: la plata figura en otra fila.</p>
+    {% else %}
+    <p class="text-muted mb-0">No hay operaciones{% if filtros.has_active_filters %} con esos filtros{% endif %}.</p>
+    {% endif %}
 
-<div class="card shadow-sm">
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-striped table-hover align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th>Número</th>
-                        <th>Fecha orden</th>
-                        <th>Tipo</th>
-                        <th>Símbolo</th>
-                        <th class="text-end">Monto</th>
-                        <th>Estado</th>
-                        <th>País IOL</th>
-                        <th>Detalle IOL</th>
-                        <th>Ejecución</th>
-                        <th class="text-end">Aranceles</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in operation_rows %}
-                    <tr>
-                        <td>
-                            <a href="{% url 'operaciones_iol:operacion_detail' row.operacion.numero %}" class="fw-semibold text-decoration-none">
-                                {{ row.operacion.numero }}
-                            </a>
-                        </td>
-                        <td>{{ row.operacion.fecha_orden|date:"d/m/Y H:i" }}</td>
-                        <td>
-                            <div>{{ row.operacion.tipo }}</div>
-                            <div class="small text-muted">{{ row.operacion.modalidad }}</div>
-                        </td>
-                        <td>
-                            <div class="fw-semibold">{{ row.operacion.simbolo }}</div>
-                            <div class="small text-muted">{{ row.operacion.mercado }}</div>
-                        </td>
-                        <td class="text-end">
-                            {% if row.operacion.monto_operado is not None %}
-                            {{ row.operacion.monto_operado|currency:2 }}
-                            <div class="small text-muted">Operado</div>
-                            {% elif row.operacion.monto is not None %}
-                            {{ row.operacion.monto|currency:2 }}
-                            {% else %}
-                            -
-                            {% endif %}
-                        </td>
-                        <td>
-                            <span class="badge bg-{{ row.status_tone }}">{{ row.operacion.estado_actual|default:row.operacion.estado }}</span>
-                        </td>
-                        <td>
-                            <span class="badge {% if row.has_country %}text-bg-light border{% else %}bg-secondary{% endif %}">{{ row.country_label }}</span>
-                        </td>
-                        <td>
-                            <span class="badge bg-{{ row.detail_tone }}">{{ row.detail_status_label }}</span>
-                        </td>
-                        <td>
-                            <div>{{ row.execution_label }}</div>
-                            {% if row.fills_count > 0 %}
-                            <div class="small text-muted">{{ row.fills_count }} fill{{ row.fills_count|pluralize }}</div>
-                            {% endif %}
-                        </td>
-                        <td class="text-end">
-                            {% if row.fees_ars or row.fees_usd %}
-                                {% if row.fees_ars %}<div>ARS {{ row.fees_ars|currency:2 }}</div>{% endif %}
-                                {% if row.fees_usd %}<div>USD {{ row.fees_usd|currency:2 }}</div>{% endif %}
-                            {% else %}
-                            -
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="10" class="text-center py-4">No hay operaciones para mostrar.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
+    {% if is_paginated %}
+    <nav aria-label="Páginas de operaciones" class="d-flex justify-content-between align-items-center gap-2 mt-3">
+        {% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?{% if filtros.query_string %}{{ filtros.query_string }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>{% else %}<span></span>{% endif %}
+        <span class="small text-muted">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?{% if filtros.query_string %}{{ filtros.query_string }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>{% else %}<span></span>{% endif %}
+    </nav>
+    {% endif %}
+</div></section>
 
-{% if is_paginated %}
-<nav aria-label="Paginación" class="mt-3">
-    <ul class="pagination mb-0">
-        {% if page_obj.has_previous %}
-        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Anterior</a></li>
-        {% endif %}
-        <li class="page-item active"><span class="page-link">{{ page_obj.number }}</span></li>
-        {% if page_obj.has_next %}
-        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Siguiente</a></li>
-        {% endif %}
-    </ul>
-</nav>
+{% if mantenimiento %}
+<details class="planeacion-detalle">
+    <summary>Mantenimiento <span>Para completar datos que IOL no mandó</span></summary>
+    <div class="d-flex flex-wrap gap-2 my-3">
+        <form method="post" action="{% url 'operaciones_iol:enrich_operaciones_filtered_details' %}" class="m-0" data-espera>
+            {% csrf_token %}<input type="hidden" name="buscar" value="{{ filtros.values.buscar }}"><input type="hidden" name="tipo" value="{{ filtros.values.tipo }}"><input type="hidden" name="fecha_desde" value="{{ filtros.values.fecha_desde }}"><input type="hidden" name="fecha_hasta" value="{{ filtros.values.fecha_hasta }}"><input type="hidden" name="page" value="{{ page_obj.number|default:1 }}">
+            <button type="submit" class="btn btn-sm btn-outline-secondary">Completar los detalles de esta página</button>
+        </form>
+        <form method="post" action="{% url 'operaciones_iol:backfill_operaciones_filtered_country' %}" class="m-0" data-espera>
+            {% csrf_token %}<input type="hidden" name="buscar" value="{{ filtros.values.buscar }}"><input type="hidden" name="tipo" value="{{ filtros.values.tipo }}"><input type="hidden" name="fecha_desde" value="{{ filtros.values.fecha_desde }}"><input type="hidden" name="fecha_hasta" value="{{ filtros.values.fecha_hasta }}"><input type="hidden" name="page" value="{{ page_obj.number|default:1 }}">
+            <button type="submit" class="btn btn-sm btn-outline-secondary">Completar el país de esta página</button>
+        </form>
+    </div>
+    <h2 class="h6">Últimas veces que se usó</h2>
+    <table class="table table-sm align-middle planeacion-tabla mb-0">
+        <thead><tr><th>Acción</th><th>Cuándo</th><th>Filtros</th><th>Resultado</th></tr></thead>
+        <tbody>
+            {% for accion in mantenimiento.rows %}
+            <tr>
+                <td><strong>{{ accion.label }}</strong></td>
+                <td data-label="Cuándo">{{ accion.created_at_label }}</td>
+                <td data-label="Filtros">{{ accion.filters_label }}</td>
+                <td data-label="Resultado"><span>{% if accion.status != 'missing' %}{{ accion.status_label }}. {% endif %}{{ accion.summary_label }}{% if accion.failed_items_label %}. {{ accion.failed_items_label }}{% endif %}</span></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</details>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Consultar a IOL puede tardar: se evita un segundo clic.
+document.querySelectorAll('form[data-espera]').forEach(form => form.addEventListener('submit', event => {
+    document.querySelectorAll('button[type="submit"]').forEach(boton => { boton.disabled = true; });
+    if (event.submitter) event.submitter.textContent = 'Consultando IOL…';
+}));
+window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
+</script>
 {% endblock %}
