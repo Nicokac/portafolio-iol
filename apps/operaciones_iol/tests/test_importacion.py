@@ -71,7 +71,11 @@ def test_flows_are_classified_without_bank_names():
         ("titulos_recibidos", "ARS", None, "GD30", "5.0000"),
     ]
     assert "Inventado" not in str(datos)
-    assert datos["ignorados"] == {"Caución": 1, "Liquidación de Caución": 1, "Sin terminar": 1}
+    assert datos["ignorados"] == {"Sin terminar": 1}
+    assert [(item["numero"], item["tipo"], item["monto"]) for item in datos["cauciones"]] == [
+        ("4", "colocacion", "500.0000"),
+        ("4", "liquidacion", "501.0000"),
+    ]
     assert (datos["desde"], datos["hasta"]) == ("2026-03-01", "2026-03-31")
 
 
@@ -128,7 +132,7 @@ def test_importing_twice_adds_nothing_and_keeps_existing_operations():
     assert (segunda.operaciones_nuevas, segunda.flujos_nuevos) == (0, 0)
     assert OperacionIOL.objects.get(numero="5").monto_operado == 1
     assert OperacionIOL.objects.get(numero="6").cantidad_operada == Decimal("4.9086")
-    assert separar_nuevos(datos) == {"operaciones": [], "flujos": []}
+    assert separar_nuevos(datos) == {"operaciones": [], "flujos": [], "cauciones": []}
 
 
 @pytest.mark.django_db

@@ -13,6 +13,7 @@ from typing import Dict, List
 import pandas as pd
 from django.db.models.functions import Coalesce
 
+from apps.core.models import MacroSeriesSnapshot
 from apps.core.services.account_valuation import (
     convert_usd_positions_to_ars,
     get_usd_ars_rate,
@@ -20,7 +21,7 @@ from apps.core.services.account_valuation import (
     normalize_currency,
 )
 from apps.core.services.dolar_history import MARGEN_DIAS, get_dolar
-from apps.core.services.flujos_externos import get_flujos
+from apps.core.services.flujos_externos import get_cobertura, get_flujos
 from apps.core.services.patrimonio_history import dia_local, get_titulos_eeuu_ars, keep_latest_extraction
 from apps.operaciones_iol.models import FlujoExterno, OperacionIOL
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
@@ -31,6 +32,8 @@ _SUFIJO_COBRO_DOLAR = " US$"
 # AL30D y AL30C son el bono AL30 operado en dolares (MEP y cable).
 _BONO_EN_DOLARES = re.compile(r"^(?P<base>[A-Z0-9]*\d)[CD]$")
 TOLERANCIA_CANTIDAD = 0.01
+# Parte de lo que se tiene hoy que puede quedar sin explicar para medir desde el principio.
+MAXIMO_SIN_EXPLICAR = 0.05
 
 
 @dataclass
@@ -51,7 +54,43 @@ def get_ganancias(desde: date, hasta: date) -> Dict | None:
     if not inicio or not fin or desde >= hasta:
         return None
 
-    movimientos = _get_movimientos(inicio["momento"], fin["momento"])
+    movimientos = _leer_operaciones(_operaciones().filter(fecha__gt=inicio["momento"], fecha__lte=fin["momento"]))
+    return _medir(inicio["posiciones"], fin["posiciones"], movimientos, desde, hasta)
+
+
+def get_ganancias_desde_inicio(hasta: date) -> Dict | None:
+    """Ganancia de cada activo desde la primera operacion, en pesos, en dolares y descontada la inflacion.
+
+    Como se empezo de cero no hacen falta posiciones viejas. None si los movimientos importados no
+    llegan hasta el principio: se nota porque no explican lo que se tiene hoy.
+    """
+    cobertura, fin = get_cobertura(), _get_foto(hasta)
+    if not cobertura or not fin:
+        return None
+    movimientos = _leer_operaciones(_operaciones().filter(fecha__lte=fin["momento"]))
+    antes_de_todo = cobertura[0] - timedelta(days=1)
+    if not movimientos or dia_local(movimientos[0].momento) < cobertura[0]:
+        return None
+    flujos = get_flujos(antes_de_todo, hasta)
+    primero = min([dia_local(movimientos[0].momento), *(flujo["fecha"] for flujo in flujos)])
+    unidades = {"dolares": get_dolar(primero, hasta)["serie"], "real": _get_uva(primero, hasta)}
+    resultado = _medir({}, fin["posiciones"], movimientos, antes_de_todo, hasta, unidades)
+    tenencia = sum(fila["final"] for fila in resultado["activos"])
+    if sum(fila["sin_explicar"] for fila in resultado["activos"]) > tenencia * MAXIMO_SIN_EXPLICAR:
+        return None
+    return {
+        **resultado,
+        "desde": primero,
+        # Lo mismo para todo el patrimonio: lo que se tiene menos lo que se puso.
+        "medir_total": lambda final: _medir_unidades(
+            [(flujo["fecha"], flujo["monto"] or 0) for flujo in flujos], final, hasta, unidades
+        ),
+    }
+
+
+def _medir(
+    iniciales: Dict, finales: Dict, movimientos: List[Movimiento], desde: date, hasta: date, unidades: Dict | None = None
+) -> Dict:
     sin_valuar = {item.simbolo for item in movimientos if item.monto is None}
     movimientos = [item for item in movimientos if item.monto is not None]
     compras_de_dolares = _separar_compras_de_dolares(movimientos)
@@ -67,23 +106,27 @@ def get_ganancias(desde: date, hasta: date) -> Dict | None:
         transferidos[flujo["simbolo"]].append(flujo)
 
     activos = []
-    for simbolo in {*inicio["posiciones"], *fin["posiciones"], *por_simbolo, *transferidos}:
+    for simbolo in {*iniciales, *finales, *por_simbolo, *transferidos}:
         fila = _armar_fila(
             simbolo,
-            inicio["posiciones"].get(simbolo, {}),
-            fin["posiciones"].get(simbolo, {}),
+            iniciales.get(simbolo, {}),
+            finales.get(simbolo, {}),
             por_simbolo[simbolo],
             transferidos[simbolo],
+            hasta,
+            unidades,
         )
         if any(fila[campo] for campo in ("inicial", "compras", "ventas", "cobros", "final")):
             activos.append(fila)
 
     eeuu = _armar_fila(
         "EE.UU.",
-        {"valor": float(get_titulos_eeuu_ars(desde))},
+        {"valor": 0.0 if unidades else float(get_titulos_eeuu_ars(desde))},
         {"valor": float(get_titulos_eeuu_ars(hasta))},
         [item for item in movimientos if item.en_eeuu],
         [],
+        hasta,
+        unidades,
     )
     return {
         "desde": desde,
@@ -92,7 +135,7 @@ def get_ganancias(desde: date, hasta: date) -> Dict | None:
         "eeuu": eeuu if any(eeuu[campo] for campo in ("inicial", "compras", "final")) else None,
         "compras_de_dolares": compras_de_dolares,
         "sin_valuar": sorted(sin_valuar),
-        "sin_explicar": sorted(fila["simbolo"] for fila in activos if not fila["cantidad_explicada"]),
+        "sin_explicar": sorted(fila["simbolo"] for fila in activos if fila["sin_explicar"]),
     }
 
 
@@ -147,8 +190,39 @@ def _costo_en_pesos(movimientos: List[Movimiento], cantidad_actual: float) -> fl
     return costo if costo > 0 and abs(cantidad - cantidad_actual) <= TOLERANCIA_CANTIDAD else None
 
 
+def _medir_unidades(puesto: List[tuple], final: float, hasta: date, unidades: Dict) -> Dict:
+    """Ganancia en pesos y en cada unidad. `puesto` es lo invertido en cada fecha; negativo, lo que volvio.
+
+    La ganancia real queda en pesos de hoy. Una unidad sin dato en alguna fecha da None.
+    """
+    ganancia = {"ganancia": final - sum(monto for _, monto in puesto)}
+    for nombre, serie in unidades.items():
+        actual = _nivel_del_dia(serie, hasta)
+        niveles = [(monto, _nivel_del_dia(serie, fecha)) for fecha, monto in puesto if monto]
+        if not actual or any(not nivel for _, nivel in niveles):
+            ganancia[f"ganancia_{nombre}"] = None
+            continue
+        valor = final / actual - sum(monto / nivel for monto, nivel in niveles)
+        ganancia[f"ganancia_{nombre}"] = valor * actual if nombre == "real" else valor
+    return ganancia
+
+
+def _get_uva(desde: date, hasta: date) -> pd.Series:
+    filas = MacroSeriesSnapshot.objects.filter(
+        series_key="uva", value__gt=0, fecha__gte=desde - timedelta(days=MARGEN_DIAS), fecha__lte=hasta
+    ).order_by("fecha")
+    valores = dict(filas.values_list("fecha", "value"))
+    return pd.Series([float(valor) for valor in valores.values()], index=pd.to_datetime(list(valores)), dtype=float)
+
+
 def _armar_fila(
-    simbolo: str, inicio: Dict, fin: Dict, movimientos: List[Movimiento], transferencias: List[Dict]
+    simbolo: str,
+    inicio: Dict,
+    fin: Dict,
+    movimientos: List[Movimiento],
+    transferencias: List[Dict],
+    hasta: date,
+    unidades: Dict | None = None,
 ) -> Dict:
     montos = {"compra": 0.0, "venta": 0.0, "cobro": 0.0}
     for item in movimientos:
@@ -158,6 +232,11 @@ def _armar_fila(
     inicial, final = inicio.get("valor", 0.0), fin.get("valor", 0.0)
     invertido = inicial + montos["compra"]
     ganancia = final - invertido + montos["venta"] + montos["cobro"]
+    extra = {}
+    if unidades:
+        puesto = [(dia_local(i.momento), i.monto if i.clase == "compra" else -i.monto) for i in movimientos]
+        puesto += [(flujo["fecha"], flujo["monto"] or 0) for flujo in transferencias]
+        extra = _medir_unidades(puesto, final, hasta, unidades)
     vencio = any(item.es_amortizacion for item in movimientos) and not montos["venta"]
     return {
         "simbolo": simbolo,
@@ -170,18 +249,27 @@ def _armar_fila(
         "ganancia": ganancia,
         "pct": ganancia / invertido * 100 if invertido > 0 else None,
         "estado": "" if final else "Vencido" if vencio else "Vendido",
-        "cantidad_explicada": _cantidad_explicada(
-            inicio.get("cantidad", 0.0), fin.get("cantidad", 0.0), movimientos, transferencias, vencio
+        "sin_explicar": _valor_sin_explicar(
+            inicio.get("cantidad", 0.0), fin.get("cantidad", 0.0), movimientos, transferencias, vencio,
+            final or montos["venta"] + montos["cobro"], invertido,
         ),
-    }
+        **extra,
+    }  # fmt: skip
 
 
-def _cantidad_explicada(
-    inicial: float, final: float, movimientos: List[Movimiento], transferencias: List[Dict], vencio: bool
-) -> bool:
-    """Si no, falta importar alguna operacion y la ganancia esta mal. Un split no es una operacion."""
+def _valor_sin_explicar(
+    inicial: float,
+    final: float,
+    movimientos: List[Movimiento],
+    transferencias: List[Dict],
+    vencio: bool,
+    valor: float,
+    invertido: float,
+) -> float:
+    """Valor de los titulos que las operaciones no explican: falta importar algo. Un split no es una operacion."""
     if not final and vencio:
-        return True
+        # Vencio algo que nunca se compro.
+        return 0.0 if invertido else valor
     cambios = [
         (item.momento.date(), item.cantidad if item.clase == "compra" else -item.cantidad)
         for item in movimientos
@@ -193,15 +281,15 @@ def _cantidad_explicada(
     cambios = [cambio for _, cambio in sorted(cambios, key=lambda item: item[0])]
     esperada = inicial + sum(cambios)
     if abs(esperada - final) <= TOLERANCIA_CANTIDAD:
-        return True
+        return 0.0
     # El split pudo ser antes o despues de cada operacion: 3 a 1, o 1 a 10 si es inverso.
     for corte in range(len(cambios) + 1):
         antes, despues = inicial + sum(cambios[:corte]), final - sum(cambios[corte:])
         if antes > 0 and despues > 0:
             razon = max(antes / despues, despues / antes)
             if razon >= 1.5 and abs(razon * 2 - round(razon * 2)) < 0.01:
-                return True
-    return False
+                return 0.0
+    return valor * min(1.0, abs(esperada - final) / max(final, abs(esperada)))
 
 
 def _separar_compras_de_dolares(movimientos: List[Movimiento]) -> List[str]:
@@ -257,10 +345,6 @@ def _operaciones():
     return OperacionIOL.objects.annotate(fecha=Coalesce("fecha_operada", "fecha_orden"))
 
 
-def _get_movimientos(desde: datetime, hasta: datetime) -> List[Movimiento]:
-    return _leer_operaciones(_operaciones().filter(fecha__gt=desde, fecha__lte=hasta))
-
-
 def _leer_operaciones(consulta) -> List[Movimiento]:
     """Operaciones terminadas con el simbolo de la posicion y el monto en pesos, de la mas vieja a la mas nueva."""
     operaciones = [
@@ -281,7 +365,7 @@ def _leer_operaciones(consulta) -> List[Movimiento]:
         en_dolares = _es_en_dolares(operacion, fondos_en_dolares)
         monto = float(operacion.monto_operado)
         if en_dolares:
-            cotizacion = _dolar_del_dia(dolar, dia_local(operacion.fecha))
+            cotizacion = _nivel_del_dia(dolar, dia_local(operacion.fecha))
             monto = monto * cotizacion if cotizacion else None
         movimientos.append(
             Movimiento(
@@ -331,6 +415,6 @@ def _simbolo_base(simbolo: str, en_dolares: bool) -> str:
     return bono["base"] if bono else simbolo
 
 
-def _dolar_del_dia(serie: pd.Series, dia: date) -> float | None:
+def _nivel_del_dia(serie: pd.Series, dia: date) -> float | None:
     cercanas = serie.loc[pd.Timestamp(dia - timedelta(days=MARGEN_DIAS)) : pd.Timestamp(dia)]
     return float(cercanas.iloc[-1]) if len(cercanas) else None

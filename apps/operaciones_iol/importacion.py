@@ -19,7 +19,7 @@ from openpyxl import load_workbook
 from openpyxl.utils.datetime import from_excel
 from openpyxl.utils.exceptions import InvalidFileException
 
-from apps.operaciones_iol.models import FlujoExterno, ImportacionMovimientos, OperacionIOL
+from apps.operaciones_iol.models import FlujoExterno, ImportacionMovimientos, MovimientoCaucion, OperacionIOL
 
 TAMANO_MAXIMO = 10 * 1024 * 1024
 # Un .xlsx es un zip: se limita tambien lo que ocupa descomprimido.
@@ -38,7 +38,11 @@ _FLUJOS = (
     ("transferencia de titulos out", FlujoExterno.Tipo.TITULOS_ENVIADOS),
 )
 _TITULOS = {FlujoExterno.Tipo.TITULOS_RECIBIDOS, FlujoExterno.Tipo.TITULOS_ENVIADOS}
-_COMPRA_VENTA = {"compra", "venta", "suscripcion fci", "rescate fci"}
+_COMPRA_VENTA = {"compra", "venta", "suscripcion fci", "suscripcion primaria", "rescate fci"}
+_CAUCIONES = (
+    ("liquidacion de caucion", MovimientoCaucion.Tipo.LIQUIDACION),
+    ("caucion", MovimientoCaucion.Tipo.COLOCACION),
+)
 
 
 class PlanillaInvalida(Exception):
@@ -46,7 +50,7 @@ class PlanillaInvalida(Exception):
 
 
 def leer_planilla(archivo) -> Dict:
-    """Devuelve `{desde, hasta, operaciones, flujos, ignorados}`, listo para guardar en la sesion."""
+    """Devuelve `{desde, hasta, operaciones, flujos, cauciones, ignorados}`, listo para guardar en la sesion."""
     movimientos, operaciones = _leer_hojas(archivo)
     if movimientos is None:
         raise PlanillaInvalida(
@@ -60,7 +64,7 @@ def leer_planilla(archivo) -> Dict:
         if boleto:
             boletos.setdefault(boleto, fila)
 
-    resultado_operaciones, flujos, ignorados, fechas = {}, {}, {}, []
+    resultado_operaciones, flujos, cauciones, ignorados, fechas = {}, {}, {}, {}, []
     for fila in filas:
         numero, fecha = _numero(fila["nro. de mov."]), _fecha(fila["concert."])
         if not numero or not fecha:
@@ -73,6 +77,10 @@ def leer_planilla(archivo) -> Dict:
         flujo = _armar_flujo(numero, fecha, texto, fila)
         if flujo:
             flujos.setdefault((numero, flujo["tipo"], flujo["moneda"]), flujo)
+            continue
+        caucion = _armar_caucion(numero, fecha, texto, fila)
+        if caucion:
+            cauciones.setdefault((numero, caucion["tipo"]), caucion)
             continue
         operacion = _armar_operacion(numero, fecha, texto, fila, boletos)
         if not operacion:
@@ -91,6 +99,7 @@ def leer_planilla(archivo) -> Dict:
         "hasta": hasta.isoformat(),
         "operaciones": list(resultado_operaciones.values()),
         "flujos": list(flujos.values()),
+        "cauciones": list(cauciones.values()),
         "ignorados": ignorados,
     }
 
@@ -100,10 +109,14 @@ def separar_nuevos(datos: Dict) -> Dict:
     numeros = [operacion["numero"] for operacion in datos["operaciones"]]
     existentes = set(OperacionIOL.objects.filter(numero__in=numeros).values_list("numero", flat=True))
     flujos_existentes = set(FlujoExterno.objects.values_list("numero", "tipo", "moneda"))
+    cauciones_existentes = set(MovimientoCaucion.objects.values_list("numero", "tipo"))
     return {
         "operaciones": [item for item in datos["operaciones"] if item["numero"] not in existentes],
         "flujos": [
             item for item in datos["flujos"] if (item["numero"], item["tipo"], item["moneda"]) not in flujos_existentes
+        ],
+        "cauciones": [
+            item for item in datos["cauciones"] if (item["numero"], item["tipo"]) not in cauciones_existentes
         ],
     }
 
@@ -122,6 +135,8 @@ def armar_vista_previa(datos: Dict) -> Dict:
         "hasta": date.fromisoformat(datos["hasta"]),
         "flujos": flujos,
         "flujos_repetidos": len(datos["flujos"]) - len(flujos),
+        "cauciones": len(nuevos["cauciones"]),
+        "cauciones_repetidas": len(datos["cauciones"]) - len(nuevos["cauciones"]),
         "operaciones": len(nuevos["operaciones"]),
         "operaciones_repetidas": len(datos["operaciones"]) - len(nuevos["operaciones"]),
         "operaciones_por_tipo": sorted(por_tipo.items(), key=lambda item: -item[1]),
@@ -134,11 +149,13 @@ def guardar(datos: Dict) -> ImportacionMovimientos:
     nuevos = separar_nuevos(datos)
     OperacionIOL.objects.bulk_create([_operacion_desde_datos(item) for item in nuevos["operaciones"]])
     FlujoExterno.objects.bulk_create([FlujoExterno(**item) for item in nuevos["flujos"]])
+    MovimientoCaucion.objects.bulk_create([MovimientoCaucion(**item) for item in nuevos["cauciones"]])
     return ImportacionMovimientos.objects.create(
         desde=datos["desde"],
         hasta=datos["hasta"],
         operaciones_nuevas=len(nuevos["operaciones"]),
         flujos_nuevos=len(nuevos["flujos"]),
+        con_cauciones=True,
     )
 
 
@@ -202,6 +219,20 @@ def _armar_flujo(numero: str, fecha: datetime, texto: str, fila: Dict) -> Dict |
         "monto": None if es_titulo else _decimal(fila["monto"]),
         "simbolo": simbolo[1].strip().upper()[:20] if simbolo else "",
         "cantidad": _decimal(fila.get("cant. titulos")) if es_titulo else None,
+    }
+
+
+def _armar_caucion(numero: str, fecha: datetime, texto: str, fila: Dict) -> Dict | None:
+    normalizado, monto = _normalizar(texto), _decimal(fila["monto"])
+    tipo = next((tipo for prefijo, tipo in _CAUCIONES if normalizado.startswith(prefijo)), None)
+    if tipo is None or monto is None:
+        return None
+    return {
+        "numero": numero,
+        "tipo": str(tipo),
+        "fecha": fecha.date().isoformat(),
+        "moneda": "USD" if _es_dolar(fila) else "ARS",
+        "monto": monto,
     }
 
 

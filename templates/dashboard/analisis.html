@@ -83,11 +83,12 @@
     <div class="card"><div class="card-body">
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
             <h2 class="h5 mb-0">Qué activos ganaron y perdieron</h2>
-            {% if evolucion.ganancias|length > 1 %}
+            {% if evolucion.ganancias|length > 1 or evolucion.ganancias_inicio %}
             <div>
                 <label class="form-label small mb-1" for="ganancias-periodo">Período</label>
                 <select class="form-select form-select-sm" id="ganancias-periodo">
                     {% for bloque in evolucion.ganancias %}<option value="ganancias-{{ forloop.counter }}">Desde el {{ bloque.desde|date:"d/m/y" }}</option>{% endfor %}
+                    {% if evolucion.ganancias_inicio %}<option value="ganancias-inicio">Desde el principio ({{ evolucion.ganancias_inicio.desde|date:"d/m/y" }})</option>{% endif %}
                 </select>
             </div>
             {% endif %}
@@ -115,7 +116,8 @@
             <dl class="planeacion-impacto mb-0">
                 <dt>Activos de la cuenta argentina</dt><dd>{{ bloque.de_activos|currency:0 }}</dd>
                 {% if bloque.de_eeuu is not None %}<dt>Títulos de la cuenta de EE.UU.</dt><dd>{{ bloque.de_eeuu|currency:0 }}</dd>{% endif %}
-                <dt data-bs-toggle="tooltip" title="Intereses de la caución, cambios en el valor de los dólares en cuenta y comisiones. Es lo que falta para llegar al total.">Caución, dólares y otros</dt><dd>{{ bloque.otros|currency:0 }}</dd>
+                {% if bloque.intereses is not None %}<dt>Intereses de la caución</dt><dd>{{ bloque.intereses|currency:0 }}</dd>
+                <dt data-bs-toggle="tooltip" title="Comisiones, lo que costó pasar pesos a dólares y los cambios en el valor de los dólares en cuenta. Es lo que falta para llegar al total.">Comisiones, dólares y otros</dt>{% else %}<dt data-bs-toggle="tooltip" title="Intereses de la caución, cambios en el valor de los dólares en cuenta y comisiones. Es lo que falta para llegar al total.">Caución, dólares y otros</dt>{% endif %}<dd>{{ bloque.otros|currency:0 }}</dd>
                 <dt><strong>{% if bloque.total < 0 %}Perdieron tus inversiones{% else %}Ganaron tus inversiones{% endif %}</strong></dt><dd>{{ bloque.total|currency:0 }}</dd>
             </dl>
             <details class="mt-4">
@@ -141,6 +143,9 @@
             {% if bloque.compras_de_dolares %}<p class="small text-muted mt-3 mb-0">Lo que compraste en pesos y vendiste el mismo día en dólares ({{ bloque.compras_de_dolares|join:", " }}) cuenta como compra de dólares, no como inversión en el bono.</p>{% endif %}
         </div>
         {% endfor %}
+        {% if evolucion.ganancias_inicio %}
+        <div id="ganancias-inicio" data-ganancias hidden>{% include 'dashboard/partials/ganancias_inicio.html' with bloque=evolucion.ganancias_inicio %}</div>
+        {% endif %}
     </div></div>
 </section>
 {% endif %}

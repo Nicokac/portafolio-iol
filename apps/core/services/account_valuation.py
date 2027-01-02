@@ -1,15 +1,17 @@
 """Valuacion en pesos de cuentas y posiciones en dolares.
 
 IOL informa `totalEnPesos` para las cuentas argentinas (pesos + dolares), sin incluir
-la cuenta de Estados Unidos. De ahi se deduce el tipo de cambio que aplica IOL.
+la cuenta de Estados Unidos. De ahi se deduce el tipo de cambio que aplica IOL, que es mas bajo
+que el MEP. La app valua todo al MEP, que es al que se compran y venden dolares.
 """
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db.models import Max
+from django.utils import timezone
 
 from apps.core.models import MacroSeriesSnapshot
 from apps.resumen_iol.models import ResumenCuentaSnapshot
@@ -19,6 +21,8 @@ logger = logging.getLogger(__name__)
 # Con saldos menores, el redondeo a centavos distorsiona el tipo de cambio deducido.
 MIN_USD_FOR_IMPLIED_RATE = Decimal("10")
 FALLBACK_RATE_SERIES = ("usdars_mep", "usdars_oficial")
+# Un feriado largo no deja un hueco mayor.
+MAX_MEP_AGE_DAYS = 7
 
 _CURRENCY_ALIASES = {
     "ARS": "ARS",
@@ -68,7 +72,17 @@ def get_implied_usd_ars_rate(resumen: list) -> Decimal | None:
 
 
 def get_usd_ars_rate(resumen: list, *, as_of: date | None = None) -> Decimal | None:
-    """Tipo de cambio de IOL; si no se puede deducir, ultimo MEP u oficial persistido."""
+    """MEP del dia del resumen; si falta, el que aplica IOL; si no, el ultimo MEP u oficial guardado."""
+    dia = as_of or _get_resumen_date(resumen) or timezone.localdate()
+    mep = (
+        MacroSeriesSnapshot.objects.filter(
+            series_key="usdars_mep", value__gt=0, fecha__lte=dia, fecha__gte=dia - timedelta(days=MAX_MEP_AGE_DAYS)
+        )
+        .order_by("-fecha")
+        .first()
+    )
+    if mep is not None:
+        return _decimal(mep.value)
     implied = get_implied_usd_ars_rate(resumen)
     if implied is not None:
         return implied
@@ -80,6 +94,29 @@ def get_usd_ars_rate(resumen: list, *, as_of: date | None = None) -> Decimal | N
         if latest is not None:
             return _decimal(latest.value)
     return None
+
+
+def _get_resumen_date(resumen: list) -> date | None:
+    momentos = [cuenta.fecha_extraccion for cuenta in resumen if getattr(cuenta, "fecha_extraccion", None)]
+    return timezone.localtime(max(momentos)).date() if momentos else None
+
+
+def get_total_cuentas_ars(resumen: list, usd_ars_rate: Decimal | None) -> Decimal | None:
+    """Total de todas las cuentas, con los dolares a `usd_ars_rate`. None si IOL no informo el total en pesos."""
+    total = get_total_en_pesos(resumen)
+    if not total:
+        return None
+    rate = usd_ars_rate or Decimal("1")
+    implied = get_implied_usd_ars_rate(resumen)
+    if implied is not None and usd_ars_rate:
+        # IOL ya sumo los dolares locales a su tipo de cambio.
+        dolares = sum(
+            _decimal(getattr(cuenta, "total", 0))
+            for cuenta in resumen
+            if not is_us_account(cuenta) and normalize_currency(cuenta.moneda) == "USD"
+        )
+        total += dolares * (rate - implied)
+    return total + get_us_account_total_usd(resumen) * rate
 
 
 def convert_usd_positions_to_ars(portafolio: list, usd_ars_rate: Decimal | None) -> list:

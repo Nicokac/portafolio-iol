@@ -94,6 +94,31 @@ class FlujoExterno(models.Model):
         return f"{self.get_tipo_display()} - {self.fecha}"
 
 
+class MovimientoCaucion(models.Model):
+    """Plata colocada en caucion y su devolucion con intereses. Las dos filas llevan el mismo numero."""
+
+    class Tipo(models.TextChoices):
+        COLOCACION = 'colocacion', 'Colocación'
+        LIQUIDACION = 'liquidacion', 'Liquidación'
+
+    numero = models.CharField(max_length=50)
+    tipo = models.CharField(max_length=20, choices=Tipo.choices)
+    fecha = models.DateField()
+    moneda = models.CharField(max_length=3)
+    monto = models.DecimalField(max_digits=20, decimal_places=2)
+
+    class Meta:
+        ordering = ['-fecha']
+        indexes = [models.Index(fields=['fecha'])]
+        constraints = [
+            models.UniqueConstraint(fields=['numero', 'tipo'], name='movimiento_caucion_unico'),
+            models.CheckConstraint(condition=models.Q(monto__gte=0), name='movimiento_caucion_non_negative_amount'),
+        ]
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} de caución - {self.fecha}"
+
+
 class ImportacionMovimientos(models.Model):
     """Periodo cubierto por cada planilla importada: fuera de el no se sabe si hubo aportes o retiros."""
 
@@ -102,6 +127,8 @@ class ImportacionMovimientos(models.Model):
     creada = models.DateTimeField(auto_now_add=True)
     operaciones_nuevas = models.PositiveIntegerField(default=0)
     flujos_nuevos = models.PositiveIntegerField(default=0)
+    # Las primeras importaciones no guardaban las cauciones.
+    con_cauciones = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['desde']

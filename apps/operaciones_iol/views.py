@@ -127,7 +127,7 @@ class ImportarMovimientosView(StaffRequiredMixin, View):
 
     def _confirmar(self, request) -> HttpResponse:
         datos = request.session.pop(self.session_key, None)
-        if not datos:
+        if not datos or 'cauciones' not in datos:
             messages.warning(request, 'La vista previa venció. Subí la planilla de nuevo.')
             return redirect('operaciones_iol:importar_movimientos')
         importacion = guardar(datos)

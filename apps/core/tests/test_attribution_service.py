@@ -94,7 +94,7 @@ def test_attribution_service_asset_and_bucket_attribution():
 
 @pytest.mark.django_db
 def test_attribution_service_flow_split():
-    now = timezone.now()
+    now = timezone.localtime()  # La fecha UTC ya es la del dia siguiente a la noche.
     day1 = now - timedelta(days=1)
     day2 = now
 

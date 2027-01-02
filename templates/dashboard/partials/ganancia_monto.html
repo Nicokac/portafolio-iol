@@ -1,0 +1,1 @@
+{% if monto is None %}-{% else %}<span class="{% if monto > 0 %}text-success{% elif monto < 0 %}text-danger{% endif %}">{% if usd %}{% if monto < 0 %}-US$ {{ monto|floatformat:"0g"|slice:"1:" }}{% else %}US$ {{ monto|floatformat:"0g" }}{% endif %}{% else %}{{ monto|currency:0 }}{% endif %}</span>{% endif %}

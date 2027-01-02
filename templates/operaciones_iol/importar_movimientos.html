@@ -44,6 +44,9 @@
     {% endif %}
     {% if vista_previa.operaciones_repetidas %}<p class="small text-muted">Otras {{ vista_previa.operaciones_repetidas }} ya estaban guardadas y no se modifican.</p>{% endif %}
 
+    {% if vista_previa.cauciones %}<h3 class="h6 mt-3">Movimientos de caución nuevos: {{ vista_previa.cauciones }}</h3>{% endif %}
+    {% if vista_previa.cauciones_repetidas %}<p class="small text-muted">Otros {{ vista_previa.cauciones_repetidas }} de caución ya estaban guardados.</p>{% endif %}
+
     {% if vista_previa.ignorados %}
     <p class="small text-muted">Quedan afuera los que no hacen falta para el cálculo: {% for tipo, cantidad in vista_previa.ignorados %}{{ tipo }} ({{ cantidad }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p>
     {% endif %}

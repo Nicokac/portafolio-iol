@@ -24,8 +24,13 @@ from apps.core.services.actualizacion_service import get_ultima_actualizacion_au
 from apps.core.services.benchmark_series_service import BenchmarkSeriesService
 from apps.core.services.data_quality.snapshot_integrity import SnapshotIntegrityService
 from apps.core.services.dolar_history import get_dolar
-from apps.core.services.flujos_externos import get_cobertura, get_flujos
-from apps.core.services.ganancias_activos import get_cobros, get_ganancias, medir_ganancia_en_pesos
+from apps.core.services.flujos_externos import get_cobertura, get_flujos, get_intereses_caucion
+from apps.core.services.ganancias_activos import (
+    get_cobros,
+    get_ganancias,
+    get_ganancias_desde_inicio,
+    medir_ganancia_en_pesos,
+)
 from apps.core.services.patrimonio_history import build_patrimonio_series, daily_returns
 from apps.core.services.iol_mep_service import IOLMEPService
 from apps.core.services.finviz import (
@@ -215,7 +220,7 @@ from apps.dashboard.portfolio_enrichment import (
 )
 from apps.dashboard.portfolio_table import build_cartera_rows
 from apps.dashboard.evolucion_page import build_evolucion_page
-from apps.dashboard.ganancias_page import build_ganancias_periodos
+from apps.dashboard.ganancias_page import build_ganancias_desde_inicio, build_ganancias_periodos
 from apps.dashboard.risk_page import build_riesgo_page
 from apps.dashboard.strategy_summary import (
     build_composicion,
@@ -632,8 +637,8 @@ MACRO_STALE_DAYS = {
 MERCADO_STALE_DAYS = BenchmarkSeriesService.STALE_DAYS
 MOVIMIENTOS_STALE_DAYS = 31
 _USO_MACRO = {
-    "usdars_oficial": ("Dólar oficial", "Resumen y comparación con el mercado"),
-    "usdars_mep": ("Dólar MEP", "Evolución en dólares"),
+    "usdars_oficial": ("Dólar oficial", "Resumen"),
+    "usdars_mep": ("Dólar MEP", "Valor de tus dólares en toda la app"),
     "usdars_ccl": ("Dólar CCL", "Dólar financiero en Resumen"),
     "uva": ("UVA", "Evolución sin inflación"),
     "ipc_nacional": ("IPC", "Inflación en Resumen y Estrategia"),
@@ -910,7 +915,8 @@ def get_evolucion_page(days: int = 365) -> Dict:
             mercado_hasta=ultimo_precio["hasta"],
             dias_requeridos=VolatilityService.MIN_OBSERVATIONS,
         )
-        page["ganancias"] = build_ganancias_periodos(page, get_ganancias)
+        page["ganancias"] = build_ganancias_periodos(page, get_ganancias, get_intereses_caucion)
+        page["ganancias_inicio"] = build_ganancias_desde_inicio(page, get_ganancias_desde_inicio, get_intereses_caucion)
         return page
 
     return _get_cached_selector_result(f"evolucion_page:{days}", build)

@@ -33,10 +33,10 @@
     <div class="col-md-4">
         <div class="card h-100 kpi-card">
             <div class="card-body">
-                <div class="text-muted" data-bs-toggle="tooltip" title="Todo lo que tenés en IOL, incluida la cuenta de EE.UU. Los dólares se convierten al tipo de cambio que aplica IOL.">Patrimonio total</div>
+                <div class="text-muted" data-bs-toggle="tooltip" title="Todo lo que tenés en IOL, incluida la cuenta de EE.UU. Los dólares se convierten al MEP. IOL usa su propio tipo de cambio, por eso en su web el total es distinto.">Patrimonio total</div>
                 <div class="kpi-value kpi-value-main">{{ kpis.total_patrimonio_modelado|currency:0 }}</div>
                 <div class="text-muted small">
-                    {% if macro_local.total_iol_usd %}US$ {{ macro_local.total_iol_usd|floatformat:"0g" }} a {{ macro_local.total_iol_usd_rate|currency:0 }} por dólar (IOL){% else %}Sin tipo de cambio: los dólares no están convertidos{% endif %}
+                    {% if macro_local.total_iol_usd %}US$ {{ macro_local.total_iol_usd|floatformat:"0g" }} a {{ macro_local.total_iol_usd_rate|currency:0 }} por dólar{% else %}Sin tipo de cambio: los dólares no están convertidos{% endif %}
                 </div>
             </div>
         </div>
@@ -200,7 +200,7 @@
 </section>
 
 <section class="mb-4">
-    {% include 'dashboard/operations_flow_panel.html' with title='Actividad' subtitle='Últimos 30 días. Los dólares se convierten al tipo de cambio de IOL.' analytics_mensual=actividad_reciente period_label='en los últimos 30 días' net_label='Compras netas' row_limit=':3' panel_mode='compact' %}
+    {% include 'dashboard/operations_flow_panel.html' with title='Actividad' subtitle='Últimos 30 días. Los dólares se convierten al MEP.' analytics_mensual=actividad_reciente period_label='en los últimos 30 días' net_label='Compras netas' row_limit=':3' panel_mode='compact' %}
 </section>
 
 {% if market_snapshot_feature.has_cached_snapshot %}

@@ -16,9 +16,9 @@ from django.utils import timezone
 
 from apps.core.services.account_valuation import (
     convert_usd_positions_to_ars,
+    get_total_cuentas_ars,
     get_total_en_pesos,
     get_us_account_titles_usd,
-    get_us_account_total_usd,
     get_usd_ars_rate,
     normalize_currency,
 )
@@ -44,9 +44,9 @@ def keep_latest_extraction(rows: list) -> list:
 def total_patrimonio_ars(resumen: list, portafolio: list, usd_ars_rate: Decimal | None) -> Decimal:
     """Total de todas las cuentas. `portafolio` ya debe estar en pesos; solo se usa si IOL no informo el total."""
     rate = usd_ars_rate or 1
-    total_en_pesos = get_total_en_pesos(resumen)
-    if total_en_pesos:
-        return total_en_pesos + get_us_account_total_usd(resumen) * rate
+    total_cuentas = get_total_cuentas_ars(resumen, usd_ars_rate)
+    if total_cuentas is not None:
+        return total_cuentas
     cash_ars = sum(c.disponible for c in resumen if normalize_currency(c.moneda) == "ARS")
     cash_usd = sum(c.disponible for c in resumen if normalize_currency(c.moneda) == "USD") * rate
     return sum(activo.valorizado for activo in portafolio) + cash_ars + cash_usd

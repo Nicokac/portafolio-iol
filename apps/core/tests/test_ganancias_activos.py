@@ -6,8 +6,13 @@ import pytest
 from django.utils import timezone
 
 from apps.core.models import MacroSeriesSnapshot
-from apps.core.services.ganancias_activos import get_cobros, get_ganancias, medir_ganancia_en_pesos
-from apps.operaciones_iol.models import FlujoExterno, OperacionIOL
+from apps.core.services.ganancias_activos import (
+    get_cobros,
+    get_ganancias,
+    get_ganancias_desde_inicio,
+    medir_ganancia_en_pesos,
+)
+from apps.operaciones_iol.models import FlujoExterno, ImportacionMovimientos, OperacionIOL
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
 pytestmark = pytest.mark.django_db
@@ -131,6 +136,62 @@ def test_us_account_is_reported_apart_and_missing_rates_are_flagged():
     assert set(filas) == {"AAA"}
     assert resultado["eeuu"]["compras"] == 200000
     assert resultado["sin_valuar"] == []
+
+
+def importar(desde="2026-03-01"):
+    ImportacionMovimientos.objects.create(desde=desde, hasta="2026-03-31")
+
+
+def uva(dia, valor):
+    MacroSeriesSnapshot.objects.create(
+        series_key="uva", source="test", external_id="uva", frequency="D", fecha=date(2026, 3, dia), value=valor
+    )
+
+
+def test_since_the_start_measures_pesos_dollars_and_inflation():
+    for dia, valor in ((3, 1000), (10, 1250), (17, 1250), (24, 2000), (30, 2000)):
+        dolar(dia, valor)
+    for dia, valor in ((3, 100), (10, 100), (30, 200)):
+        uva(dia, valor)
+    posicion(30, "AAA", 20, 4000)
+    operacion(3, "Compra", "AAA", 1000, 10)
+    operacion(10, "Compra", "AAA", 1250, 10)
+    FlujoExterno.objects.create(numero="1", tipo="aporte", fecha=date(2026, 3, 2), moneda="ARS", monto=1)
+    FlujoExterno.objects.create(numero="2", tipo="aporte", fecha=date(2026, 3, 3), moneda="ARS", monto=2250)
+    importar()
+
+    resultado = get_ganancias_desde_inicio(FIN)
+    (fila,) = resultado["activos"]
+
+    assert resultado["desde"] == date(2026, 3, 2)
+    assert fila["ganancia"] == 1750
+    assert fila["ganancia_dolares"] == pytest.approx(0)
+    assert fila["ganancia_real"] == pytest.approx(4000 - 4500)
+    total = resultado["medir_total"](4000)
+    assert total["ganancia"] == 1749
+    assert total["ganancia_dolares"] is None  # El 2 todavia no habia dolar.
+
+
+def test_since_the_start_needs_the_whole_history():
+    dolar(3, 1000)
+    posicion(30, "AAA", 20, 4000)
+    operacion(5, "Compra", "AAA", 1000, 7)
+    assert get_ganancias_desde_inicio(FIN) is None
+    importar("2026-03-08")
+    assert get_ganancias_desde_inicio(FIN) is None
+    importar("2026-03-01")
+    assert get_ganancias_desde_inicio(FIN) is None  # Faltan 13: no se sabe cuanto costo.
+
+    operacion(6, "Compra", "AAA", 900, 12.5)
+    assert get_ganancias_desde_inicio(FIN)["sin_explicar"] == ["AAA"]
+
+
+def test_a_maturity_without_its_purchase_is_reported():
+    posicion(2, "AAA", 10, 1000)
+    posicion(30, "AAA", 10, 1000)
+    operacion(20, "Pago de Amortización", "LETRA", 560)
+
+    assert get_ganancias(INICIO, FIN)["sin_explicar"] == ["LETRA"]
 
 
 def test_both_days_need_saved_positions():

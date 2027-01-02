@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from apps.core.config.parametros_macro_local import ParametrosMacroLocal
 from apps.core.models import MacroSeriesSnapshot
+from apps.core.services.dolar_history import get_dolar
 from apps.core.services.local_macro_context import (
     annualize_change_pct,
     build_context_summary,
@@ -268,21 +269,17 @@ class LocalMacroSeriesService:
         return rate_series / periods_per_year
 
     def build_fx_returns(self, dates) -> pd.Series:
-        """Variacion del dolar oficial entre cada fecha y la anterior; sin dato reciente queda NaN."""
+        """Variacion del dolar (MEP, o el oficial si no cubre el periodo) entre cada fecha y la anterior; sin dato reciente queda NaN."""
         normalized_dates = pd.to_datetime(list(dates))
         if len(normalized_dates) == 0:
             return pd.Series(dtype=float)
 
         start = normalized_dates.min() - pd.Timedelta(days=1)
-        rows = MacroSeriesSnapshot.objects.filter(
-            series_key="usdars_oficial",
-            fecha__range=((start - pd.Timedelta(days=7)).date(), normalized_dates.max().date()),
-        ).order_by("fecha")
-        values = {pd.Timestamp(fecha): float(value) for fecha, value in rows.values_list("fecha", "value")}
-        if not values:
+        values = get_dolar(start.date(), normalized_dates.max().date())["serie"]
+        if values.empty:
             return pd.Series(dtype=float)
 
-        levels = pd.Series(values).resample("D").last().ffill(limit=7)
+        levels = values.resample("D").last().ffill(limit=7)
         sampled = levels.reindex(normalized_dates.insert(0, start), method="ffill", tolerance=pd.Timedelta(days=7))
         return sampled.pct_change(fill_method=None).iloc[1:]
 

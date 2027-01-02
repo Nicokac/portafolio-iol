@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import Dict, List
 
-from apps.core.services.account_valuation import get_us_account_titles_usd, get_us_account_total_usd
+from apps.core.services.account_valuation import get_total_cuentas_ars, get_us_account_titles_usd
 from apps.core.services.fci_classification import CASH_MANAGEMENT_FCI_SYMBOLS, INVESTMENT_FCI_SYMBOLS
 from apps.dashboard.portfolio_distribution import _normalize_account_currency
 
@@ -189,9 +189,7 @@ def build_dashboard_kpis(
 
     total_activos_valorizados = sum(activo.valorizado for activo in portafolio)
     total_iol_calculado = total_activos_valorizados + cash_ars + cash_usd_en_pesos + titulos_eeuu
-    # `totalEnPesos` de IOL no incluye la cuenta de EE.UU.: se suma aparte.
-    total_eeuu = get_us_account_total_usd(resumen) * rate
-    total_iol = total_broker_en_pesos + total_eeuu if total_broker_en_pesos > 0 else total_iol_calculado
+    total_iol = get_total_cuentas_ars(resumen, usd_ars_rate) or total_iol_calculado
 
     caucion_valor = sum(
         item['activo'].valorizado
@@ -317,7 +315,7 @@ def build_dashboard_kpis(
             'performance_family_comparison': 'retorno temporal sobre patrimonio total usando PortfolioSnapshot.total_iol',
             'pct_liquidez_total': '(liquidez operativa + cash management) / total iol',
             'pct_portafolio_invertido': 'portafolio invertido / total iol',
-            'total_iol': 'total_en_pesos de estadocuenta + cuenta EE.UU. al tipo de cambio de IOL; si no existe, fallback a activos + cash inmediato',
+            'total_iol': 'total_en_pesos de estadocuenta + cuenta EE.UU., con los dolares al MEP; si no existe, fallback a activos + cash inmediato',
             'total_patrimonio_modelado': 'portafolio invertido + cash disponible broker + caucion colocada + fci cash management',
             'pct_liquidez_operativa': 'cash disponible broker / total patrimonio modelado',
             'pct_caucion_colocada': 'caucion colocada / total patrimonio modelado',

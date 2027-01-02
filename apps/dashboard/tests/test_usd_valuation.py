@@ -11,6 +11,7 @@ from apps.core.models import MacroSeriesSnapshot
 from apps.core.services.account_valuation import (
     convert_usd_positions_to_ars,
     get_implied_usd_ars_rate,
+    get_total_cuentas_ars,
     get_us_account_titles_usd,
     get_us_account_total_usd,
     get_usd_ars_rate,
@@ -90,7 +91,18 @@ def test_rate_falls_back_to_mep_then_official_respecting_date():
     _macro("usdars_mep", date(2026, 3, 20), 1480)
     assert get_usd_ars_rate([]) == Decimal("1480")
     assert get_usd_ars_rate([], as_of=date(2026, 3, 15)) == Decimal("1450")
+    # Ese MEP ya es viejo para hoy: antes se usa el tipo de cambio de IOL.
     assert get_usd_ars_rate(_resumen_iol()) == Decimal("1500.00")
+    assert get_usd_ars_rate(_resumen_iol(), as_of=date(2026, 3, 22)) == Decimal("1480")
+
+
+def test_total_restates_iol_dollars_at_the_given_rate():
+    resumen = _resumen_iol()
+
+    # 10.000 ARS + US$ 150 a 1.600, aunque IOL haya sumado los suyos a 1.500.
+    assert get_total_cuentas_ars(resumen, Decimal("1600")) == Decimal("250000")
+    assert get_total_cuentas_ars(resumen, Decimal("1500")) == Decimal("235000")
+    assert get_total_cuentas_ars([_cuenta("ARS", 10)], Decimal("1500")) is None
 
 
 def test_convert_positions_only_touches_usd():

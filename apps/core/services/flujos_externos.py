@@ -8,16 +8,19 @@ import pandas as pd
 
 from apps.core.services.account_valuation import normalize_currency
 from apps.core.services.dolar_history import get_dolar
-from apps.operaciones_iol.models import FlujoExterno, ImportacionMovimientos
+from apps.operaciones_iol.models import FlujoExterno, ImportacionMovimientos, MovimientoCaucion, OperacionIOL
 from apps.portafolio_iol.models import ActivoPortafolioSnapshot
 
 _SALIDAS = {FlujoExterno.Tipo.RETIRO, FlujoExterno.Tipo.TITULOS_ENVIADOS}
 
 
-def get_cobertura() -> tuple[date, date] | None:
+def get_cobertura(con_cauciones: bool = False) -> tuple[date, date] | None:
     """Ultimo periodo continuo con movimientos importados."""
     cobertura = None
-    for desde, hasta in ImportacionMovimientos.objects.order_by("desde", "hasta").values_list("desde", "hasta"):
+    importaciones = ImportacionMovimientos.objects.all()
+    if con_cauciones:
+        importaciones = importaciones.filter(con_cauciones=True)
+    for desde, hasta in importaciones.order_by("desde", "hasta").values_list("desde", "hasta"):
         if cobertura and desde <= cobertura[1] + timedelta(days=1):
             cobertura = (cobertura[0], max(cobertura[1], hasta))
         else:
@@ -46,6 +49,23 @@ def get_flujos(desde: date, hasta: date) -> List[Dict]:
     return flujos
 
 
+def get_intereses_caucion(desde: date, hasta: date) -> float | None:
+    """Intereses, en pesos, de las cauciones liquidadas despues de `desde`. None si falta importar alguna."""
+    cobertura = get_cobertura(con_cauciones=True)
+    if not cobertura or cobertura[0] > desde + timedelta(days=1):
+        return None
+    liquidaciones = list(
+        MovimientoCaucion.objects.filter(
+            tipo=MovimientoCaucion.Tipo.LIQUIDACION, fecha__gt=desde, fecha__lte=hasta, moneda="ARS"
+        )
+    )
+    colocado = dict(
+        MovimientoCaucion.objects.filter(tipo=MovimientoCaucion.Tipo.COLOCACION).values_list("numero", "monto")
+    )
+    # Sin la colocacion no se sabe cuanto fue interes.
+    return float(sum(item.monto - colocado[item.numero] for item in liquidaciones if item.numero in colocado))
+
+
 def get_flujos_por_fecha(fechas: pd.DatetimeIndex) -> pd.Series:
     """Flujo neto entre cada fecha y la anterior, en pesos."""
     netos = pd.Series(0.0, index=fechas)
@@ -57,16 +77,27 @@ def get_flujos_por_fecha(fechas: pd.DatetimeIndex) -> pd.Series:
 
 
 def _valor_titulos(flujo: FlujoExterno) -> float | None:
-    """Usa el valor por unidad de la foto de cartera mas cercana a la transferencia."""
+    """Usa el valor por unidad mas cercano a la transferencia: de una foto de cartera o de una compra."""
     fotos = ActivoPortafolioSnapshot.objects.filter(simbolo=flujo.simbolo, cantidad__gt=0, valorizado__gt=0)
     posterior = fotos.filter(fecha_extraccion__date__gte=flujo.fecha).order_by("fecha_extraccion").first()
     anterior = fotos.filter(fecha_extraccion__date__lt=flujo.fecha).order_by("-fecha_extraccion").first()
-    candidatas = [foto for foto in (posterior, anterior) if foto]
+    candidatas = [
+        (foto.fecha_extraccion.date(), foto.valorizado / foto.cantidad, foto.moneda)
+        for foto in (posterior, anterior)
+        if foto
+    ]
+    compras = OperacionIOL.objects.filter(
+        simbolo=flujo.simbolo, tipo__istartswith="compra", estado__iexact="terminada", fecha_operada__isnull=False,
+        moneda__in=("ARS", "peso_Argentino"), cantidad_operada__gt=0, monto_operado__gt=0,
+    )  # fmt: skip
+    candidatas += [
+        (compra.fecha_operada.date(), compra.monto_operado / compra.cantidad_operada, compra.moneda) for compra in compras
+    ]
     if not candidatas or not flujo.cantidad:
         return None
-    foto = min(candidatas, key=lambda item: abs((item.fecha_extraccion.date() - flujo.fecha).days))
-    valor = float(foto.valorizado / foto.cantidad * flujo.cantidad)
-    return _a_pesos(valor, flujo.fecha) if normalize_currency(foto.moneda) == "USD" else valor
+    _, por_unidad, moneda = min(candidatas, key=lambda item: abs((item[0] - flujo.fecha).days))
+    valor = float(por_unidad * flujo.cantidad)
+    return _a_pesos(valor, flujo.fecha) if normalize_currency(moneda) == "USD" else valor
 
 
 def _a_pesos(monto: float, fecha: date) -> float | None:

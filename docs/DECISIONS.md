@@ -818,3 +818,29 @@ Saldos y posiciones en dolares se sumaban como si fueran pesos. El total omitia 
 - el valor de las posiciones en dolares usa el tipo de cambio que aplica IOL, mas bajo que el MEP, para sumar igual que el patrimonio
 - el porcentaje es sobre lo que habia mas lo comprado, sin ponderar por dias
 - comprar y vender el mismo bono el mismo dia en monedas distintas siempre se toma como compra de dolares
+
+---
+
+## D-027 - Todo al MEP y ganancia desde el principio
+
+**Fecha:** 2027-01-01
+**Estado:** Implementado
+
+### Decision
+
+- los dolares valen el MEP del dia en toda la app; si falta (mas de 7 dias), el cambio que aplica IOL; si no, el ultimo guardado. Reemplaza lo decidido en D-012
+- el total que informa IOL se corrige: a los dolares que ya sumo a su cambio se les agrega la diferencia con el MEP
+- la comparacion con el mercado usa el MEP, o el oficial si el MEP no cubre el periodo
+- Evolucion agrega "Desde el principio": con todos los movimientos importados no hacen falta posiciones viejas. Mide en pesos, en dolares y descontada la inflacion (UVA), llevando cada movimiento a la unidad de su dia
+- se muestra solo si los titulos que las operaciones no explican valen menos del 5% de la cartera
+- se ordena por lo que se gano sobre la inflacion: en pesos siempre gana lo mas viejo
+- el importador guarda las cauciones y las suscripciones primarias. El interes de una caucion es lo devuelto menos lo colocado, el dia que se liquida
+- los titulos transferidos se valuan con el precio mas cercano, de una foto o de una compra
+
+### Riesgo aceptado
+
+- el total no coincide con el de la web de IOL
+- las importaciones hechas antes de esta version no tienen cauciones: hay que volver a subir las planillas
+- las comisiones no se descuentan de cada activo: quedan en "otros"
+- las cauciones en dolares no suman intereses
+- si falta importar justo la mitad de los titulos de un activo, parece un split 2 a 1 y no se avisa
