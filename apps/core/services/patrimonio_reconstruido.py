@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date
-from typing import Dict
+from typing import Callable, Dict
 
 import numpy as np
 import pandas as pd
@@ -56,14 +56,40 @@ def get_patrimonio_desde_inicio(fotos: pd.Series) -> Dict | None:
         return None
     serie = {**{dia: calculados[dia] for dia in fin_de_mes if calculados.get(dia, 0) > 0}, **reales}
     dias = sorted(serie)
-    niveles = [nivel_del_dia(dolar, dia) for dia in dias]
+    uva = historia["unidades"]["real"]
     return {
         "fechas": [dia.isoformat() for dia in dias],
-        "pesos": [round(serie[dia], 2) for dia in dias],
-        "dolares": [round(serie[dia] / nivel, 2) if nivel else None for dia, nivel in zip(dias, niveles)],
         "calculado": [dia not in reales for dia in dias],
         "primera_foto": min(reales),
+        "pesos": _medir(serie, historia["flujos"], lambda dia: 1.0),
+        "dolares": _medir(serie, historia["flujos"], lambda dia: nivel_del_dia(dolar, dia)),
+        "pesos_de_hoy": _medir(serie, historia["flujos"], lambda dia: nivel_del_dia(uva, dia), nivel_del_dia(uva, hasta)),
     }
+
+
+def _medir(
+    serie: Dict[date, float], flujos: list[Dict], get_nivel: Callable[[date], float | None], actual: float | None = 1.0
+) -> Dict[str, list]:
+    """Patrimonio e ingresado (aportes menos retiros, acumulados) en una unidad. Cada flujo, al valor de su dia.
+
+    Lo ingresado queda en None desde el primer flujo que no se puede valuar.
+    """
+
+    def pasar(monto: float | None, dia: date) -> float | None:
+        nivel = get_nivel(dia)
+        return None if monto is None or not nivel or not actual else monto / nivel * actual
+
+    pendientes = sorted(flujos, key=lambda flujo: flujo["fecha"])
+    patrimonio, ingresado, acumulado = [], [], 0.0
+    for dia in sorted(serie):
+        while pendientes and pendientes[0]["fecha"] <= dia:
+            flujo = pendientes.pop(0)
+            monto = pasar(flujo["monto"], flujo["fecha"])
+            acumulado = None if acumulado is None or monto is None else acumulado + monto
+        valor = pasar(serie[dia], dia)
+        patrimonio.append(None if valor is None else round(valor, 2))
+        ingresado.append(None if acumulado is None else round(acumulado, 2))
+    return {"patrimonio": patrimonio, "ingresado": ingresado}
 
 
 def _get_saldos(cortes: list[date]) -> Dict[str, list[float]]:

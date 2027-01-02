@@ -70,6 +70,11 @@
                 <h2 class="h5 mb-1">Evolución del patrimonio</h2>
                 {% if patrimonio_historico %}
                 <div class="d-flex flex-wrap gap-2 mb-2">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Qué mostrar">
+                        <button type="button" class="btn btn-outline-secondary active" data-evolucion-vista="patrimonio" aria-pressed="true">Patrimonio</button>
+                        <button type="button" class="btn btn-outline-secondary" data-evolucion-vista="comparar" aria-pressed="false">Ingresado y ganancia</button>
+                        <button type="button" class="btn btn-outline-secondary" data-evolucion-vista="ganancia" aria-pressed="false">Solo ganancia</button>
+                    </div>
                     <div class="btn-group btn-group-sm" role="group" aria-label="Período">
                         <button type="button" class="btn btn-outline-secondary active" data-evolucion-periodo="todo" aria-pressed="true">Desde el principio</button>
                         <button type="button" class="btn btn-outline-secondary" data-evolucion-periodo="anio" aria-pressed="false">Último año</button>
@@ -77,12 +82,14 @@
                     <div class="btn-group btn-group-sm" role="group" aria-label="Moneda">
                         <button type="button" class="btn btn-outline-secondary active" data-evolucion-moneda="pesos" aria-pressed="true">Pesos</button>
                         <button type="button" class="btn btn-outline-secondary" data-evolucion-moneda="dolares" aria-pressed="false">Dólares</button>
+                        <button type="button" class="btn btn-outline-secondary" data-evolucion-moneda="pesos_de_hoy" aria-pressed="false">Pesos de hoy</button>
                     </div>
                 </div>
                 <div class="chart-container">
                     <canvas id="evolucionResumenChart" role="img" aria-label="Evolución del patrimonio total desde la primera operación"></canvas>
                 </div>
-                <p class="text-muted small mt-2 mb-0">La app guarda tu patrimonio desde el {{ patrimonio_historico.primera_foto|date:"d/m/y" }}. Los círculos vacíos son cierres de mes calculados con tus movimientos y los precios de cada fecha. Incluye tus aportes y retiros.</p>
+                <p class="text-muted small mt-2 mb-0">La app guarda tu patrimonio desde el {{ patrimonio_historico.primera_foto|date:"d/m/y" }}. Los círculos vacíos son cierres de mes calculados con tus movimientos y los precios de cada fecha. </p>
+                <p class="text-muted small mt-1 mb-0" id="evolucionAyuda" aria-live="polite"></p>
                 {% elif evolucion_historica_obj.tiene_datos %}
                 <p class="text-muted small mb-3">Último año · {{ evolucion_historica_obj.fechas|length }} días con datos. {{ evolucion_historica_obj.huecos_texto }}</p>
                 <div class="chart-container">
@@ -342,15 +349,52 @@ function createResumenEvolutionChart() {
     const canvas = document.getElementById('evolucionResumenChart');
     if (!canvas) return;
     const historico = patrimonioHistorico.fechas ? patrimonioHistorico : null;
-    const vista = { periodo: 'todo', moneda: 'pesos' };
-    const armarPuntos = () => {
-        const ultima = Date.parse(historico.fechas[historico.fechas.length - 1]);
-        const desde = vista.periodo === 'anio' ? ultima - 365 * 86400000 : 0;
-        return historico.fechas
-            .map((fecha, i) => ({ x: Date.parse(fecha), y: historico[vista.moneda][i], calculado: historico.calculado[i] }))
-            .filter(punto => punto.x >= desde && punto.y !== null);
+    const eleccion = { vista: 'patrimonio', periodo: 'todo', moneda: 'pesos' };
+    const AYUDA_VISTA = {
+        patrimonio: 'Patrimonio: todo lo que tenés, con tus aportes y retiros incluidos.',
+        comparar: 'Ingresado: tus aportes menos tus retiros. La distancia entre las dos líneas es la ganancia o, en rojo, la pérdida.',
+        ganancia: 'Ganancia acumulada desde el principio: patrimonio menos lo ingresado. En rojo, pérdida.',
     };
-    const formatear = value => window.formatCurrencyAr(value, 0, historico && vista.moneda === 'dolares' ? 'US$' : '$');
+    const AYUDA_MONEDA = {
+        pesos: 'En pesos, parte de la ganancia es inflación.',
+        dolares: 'Cada importe pasa al dólar del día en que entró o salió.',
+        pesos_de_hoy: 'Todo está al valor de la plata de hoy, según la inflación (UVA).',
+    };
+    const armarPuntos = calcular => {
+        const ultima = Date.parse(historico.fechas[historico.fechas.length - 1]);
+        const desde = eleccion.periodo === 'anio' ? ultima - 365 * 86400000 : 0;
+        const { patrimonio, ingresado } = historico[eleccion.moneda];
+        return historico.fechas
+            .map((fecha, i) => ({
+                x: Date.parse(fecha),
+                y: patrimonio[i] === null || ingresado[i] === null && calcular !== 'patrimonio' ? null
+                    : { patrimonio: patrimonio[i], ingresado: ingresado[i], ganancia: patrimonio[i] - ingresado[i] }[calcular],
+                calculado: historico.calculado[i],
+            }))
+            .filter(punto => punto.x >= desde);
+    };
+    const armarSeries = () => {
+        const principal = eleccion.vista === 'ganancia' ? 'ganancia' : 'patrimonio';
+        const ROJO = 'rgba(220,38,38,0.18)';
+        const series = [{
+            label: principal === 'ganancia' ? 'Ganancia' : 'Patrimonio',
+            data: armarPuntos(principal),
+            borderColor: '#2563EB',
+            backgroundColor: gradient,
+            fill: { patrimonio: true, comparar: { target: 1, above: 'rgba(37,99,235,0.18)', below: ROJO }, ganancia: { target: 'origin', above: 'rgba(37,99,235,0.18)', below: ROJO } }[eleccion.vista],
+            tension: 0,
+            pointRadius: ctx => esCalculado(ctx) ? 2.5 : 3,
+            pointBackgroundColor: ctx => esCalculado(ctx) ? '#fff' : '#2563EB',
+        }];
+        if (eleccion.vista === 'comparar') {
+            series.push({ label: 'Ingresado', data: armarPuntos('ingresado'), borderColor: '#64748B', backgroundColor: '#64748B', borderDash: [6, 4], fill: false, tension: 0, pointRadius: 0 });
+        }
+        return series;
+    };
+    const mostrarAyuda = () => {
+        document.getElementById('evolucionAyuda').textContent = `${AYUDA_VISTA[eleccion.vista]} ${eleccion.moneda === 'pesos' && eleccion.vista === 'patrimonio' ? '' : AYUDA_MONEDA[eleccion.moneda]}`;
+    };
+    const formatear = value => window.formatCurrencyAr(value, 0, historico && eleccion.moneda === 'dolares' ? 'US$' : '$');
     const esCalculado = ctx => Boolean(ctx.raw && ctx.raw.calculado);
     const ctx = canvas.getContext('2d');
     const gradient = ctx.createLinearGradient(0, 0, 0, 320);
@@ -360,16 +404,15 @@ function createResumenEvolutionChart() {
     const chart = new Chart(ctx, {
         type: 'line',
         data: {
-            datasets: [{
+            datasets: historico ? armarSeries() : [{
                 label: 'Patrimonio',
-                data: historico ? armarPuntos() : resumenEvolution.fechas.map((fecha, i) => ({ x: Date.parse(fecha), y: resumenEvolution.total_iol[i] })),
+                data: resumenEvolution.fechas.map((fecha, i) => ({ x: Date.parse(fecha), y: resumenEvolution.total_iol[i] })),
                 borderColor: '#2563EB',
                 backgroundColor: gradient,
                 fill: true,
-                segment: historico ? undefined : window.dashedGaps(resumenEvolution.huecos),
+                segment: window.dashedGaps(resumenEvolution.huecos),
                 tension: 0,
-                pointRadius: ctx => esCalculado(ctx) ? 2.5 : 3,
-                pointBackgroundColor: ctx => esCalculado(ctx) ? '#fff' : '#2563EB',
+                pointRadius: 3,
             }]
         },
         options: {
@@ -377,11 +420,12 @@ function createResumenEvolutionChart() {
             maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
             plugins: {
-                legend: { display: false },
+                legend: { display: false, position: 'bottom', align: 'start', labels: { usePointStyle: true, pointStyle: 'line' } },
                 tooltip: {
                     callbacks: {
-                        title: items => formatResumenDate(items[0].parsed.x),
-                        label: function(ctx) { return ` ${formatear(ctx.parsed.y)}${esCalculado(ctx) ? ' (calculado)' : ''}`; }
+                        title: items => formatResumenDate(items[0].parsed.x) + (esCalculado(items[0]) ? ' (calculado)' : ''),
+                        footer: items => items.length === 2 ? `Ganancia: ${formatear(items[0].parsed.y - items[1].parsed.y)}` : '',
+                        label: function(ctx) { return ` ${ctx.dataset.label}: ${formatear(ctx.parsed.y)}`; }
                     }
                 }
             },
@@ -392,16 +436,20 @@ function createResumenEvolutionChart() {
         }
     });
 
-    for (const opcion of ['periodo', 'moneda']) {
+    if (!historico) return;
+    mostrarAyuda();
+    for (const opcion of ['vista', 'periodo', 'moneda']) {
         const botones = document.querySelectorAll(`[data-evolucion-${opcion}]`);
         botones.forEach(boton => boton.addEventListener('click', () => {
-            vista[opcion] = boton.getAttribute(`data-evolucion-${opcion}`);
+            eleccion[opcion] = boton.getAttribute(`data-evolucion-${opcion}`);
             botones.forEach(otro => {
                 otro.classList.toggle('active', otro === boton);
                 otro.setAttribute('aria-pressed', String(otro === boton));
             });
-            chart.data.datasets[0].data = armarPuntos();
+            chart.data.datasets = armarSeries();
+            chart.options.plugins.legend.display = eleccion.vista === 'comparar';
             chart.update();
+            mostrarAyuda();
         }));
     }
 }
